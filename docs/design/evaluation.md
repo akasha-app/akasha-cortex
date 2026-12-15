@@ -6,9 +6,9 @@ behavior. It does not establish that dreaming helps a real user.
 
 ## Observe the graph without questions
 
-Take a snapshot outside the dream loop. The existing `inspect` stream
-can supply the inputs. A proposed aggregate could compute these numbers
-without returning IDs or text. No prompts, embeddings or relevance labels
+Take a snapshot outside the dream loop. Send
+`{"aggregate":"structure"}` to `cortex inspect` to compute the following
+summary without returning IDs or text. No prompts, embeddings or relevance labels
 are required. Start with the explicit association step in
 [`lexical_graph` and `graph`](local-search.md). Exclude document order,
 self-loops and zero weights. Collapse parallel edges to the strongest
@@ -23,8 +23,8 @@ scope and report the memory count and number of distinct pairs.
 2. **How selective is each choice?** For a source with k destinations,
    divide each weight by the outgoing sum to obtain p. Compute disparity
    Y = sum of squared probabilities. Equal weights give 1/k. Concentration
-   approaches 1 as one edge dominates. Report the distribution of
-   (kY − 1)/(k − 1) for k > 1, grouped by degree. This rescaling is a
+   approaches 1 as one edge dominates. The CLI reports the mean of
+   (kY − 1)/(k − 1) for k > 1. Grouping by degree is a possible follow-up. This rescaling is a
    reporting choice. [Serrano, Boguñá and Vespignani](https://pmc.ncbi.nlm.nih.gov/articles/PMC2672499/)
    use local weight heterogeneity and a null model to study backbones.
    Their significance test is not an acceptance rule for a memory.

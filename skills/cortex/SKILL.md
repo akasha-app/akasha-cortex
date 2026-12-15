@@ -18,7 +18,9 @@ for stdin, as in `cortex fragment - b.md < a.md`. Prefer file operands
 for repeat runs. File identity follows the canonical path, while stdin
 identity follows the bytes. Check both exit statuses and match receipts
 to inputs in order. Earlier documents stay committed on failure.
-An unchanged retry skips prior work. On `source_changed`, report the
+Read the optional final association summary separately and use its version.
+An unchanged retry preserves dream edits. An edited file updates its blocks.
+Default Markdown ingestion suggests lexical links at end of input. On `source_changed`, report the
 conflict instead of bypassing it with another key. Keep the original
 documents and leave semantic reorganization to a separate dream.
 

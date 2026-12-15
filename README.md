@@ -36,7 +36,11 @@ cortex fragment a.md b.md | cortex mutate
 cortex fragment - a.md b.md < document.md | cortex mutate
 ```
 
-Each batch commits independently. See [document identity and retries](docs/spec/memory.md#fragment-markdown)
+Each batch commits independently. At end of input, Cortex suggests lexical
+links for new Markdown memories. Use `cortex mutate --connect defer` to
+postpone this work. Inspect structure without returning memory text with
+`echo '{"aggregate":"structure"}' | cortex inspect`.
+See [document identity and retries](docs/spec/memory.md#fragment-markdown)
 before running a pipeline again.
 
 ## Agent skills

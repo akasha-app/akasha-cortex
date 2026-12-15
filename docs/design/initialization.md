@@ -1,14 +1,24 @@
 # Import again, connect once, keep learning
 
-**Proposed design.** An agent can feed the same documents to Cortex
+An agent can feed the same documents to Cortex
 whenever it wants. Reuse what the store already knows. Give new memories
 a few editable routes into the graph. Let a short [dream](dreams.md)
 try different routes without having to rebuild the starting arrangement.
 
-The [current CLI](../spec/memory.md#fragment-markdown) still rejects a
-changed document under a known key. It creates document-order links and
-samples a starting point for exploration. Reconciliation, initial
-associations and random _neighbors_ below are proposed changes.
+The [CLI contract](../spec/memory.md#fragment-markdown) covers the
+implemented subset. The prototype matches exact heading-qualified text
+within one trust domain. It records current occurrences, keeps document
+order as source-tagged links between memories and uses the graph version
+for guarded edits. It does not infer independent evidence, dates, permissions
+or equivalent claims. Identical wording can hide different contexts.
+A shared memory can expose several documents' routes in an unrestricted
+view. Existing distinct IDs from older stores remain distinct on migration.
+
+The first implementation drains all pending work at end of input. Bounded
+drains, explicit source withdrawal, occurrence-level traversal and tracking
+dependencies of derived summaries remain design goals. Equal vectors share
+ranking work in memory. They do not force a merge or deduplicate the
+persistent encoder cache by vector value.
 
 ## What should become one?
 
@@ -148,15 +158,15 @@ supply another occurrence without reopening a completed initialization. It never
 already processed memory because its weight fell, a link disappeared or
 the model changed. If initial processing was lexical only, a later dream
 can explore semantic candidates. Index rebuilding cannot overwrite learned
-weights. Start with a bounded drain and expose pending work in the receipt.
+weights. Consider a bounded drain if end-of-input latency becomes a problem.
 Measure the cost of exact vector comparisons on large imports before
 choosing an approximate index. The number of retained links is linear
 for fixed fan-out, but exhaustive candidate scoring can still be quadratic.
 
 ## Keep discovery open
 
-`explore` already samples a seed or accepts `--from`. Also try sampling
-an unrelated eligible memory **inside** the response when room permits.
+`explore` already samples a seed or accepts `--from`. It can also sample
+an unlinked eligible memory **inside** the response when room permits.
 Replace the last suggested neighbor, never the seed. Avoid duplicates and
 self-pairs. Show why the item appeared. Sampling is ephemeral. It never
 changes ordinary recall, stored weights or evidence. If every eligible

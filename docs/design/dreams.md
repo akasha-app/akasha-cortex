@@ -29,7 +29,7 @@ result separately. Neither is a fourth duty of a dream.
 
 [Initial associations](initialization.md) let a dream adjust a guess as
 soon as a memory arrives. Reimporting the same evidence preserves the
-current arrangement. A proposed random neighbor gives the agent a chance
+current arrangement. An optional random neighbor gives the agent a chance
 to see beyond the lexical and semantic candidates even for a fixed seed.
 The agent can keep, weaken or ignore a suggested link without proving why
 it was initialized. No initialization or import runs on the dream path.
@@ -130,7 +130,7 @@ The agent can use the existing write contract directly.
   neighbors outside those edges. Deduplicate memories. Start with local
   lexical ranking and interleave the two lists while both have results.
   Preserve the distinction between a stored edge and a search hit.
-  Exploration itself never writes an edge. Initial links are a separate write-time proposal.
+  Exploration itself never writes an edge. Initialization writes suggestions after ingestion.
 - Apply any source restriction to the seed and candidate memories before
   ranking. Only include permitted edges between returned endpoints. Count
   the seed in the item limit. Bound total response bytes including edges.

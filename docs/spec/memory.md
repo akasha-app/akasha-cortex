@@ -42,18 +42,55 @@ exit statuses using `set -o pipefail` in Bash or Zsh. A fragment error
 goes to stderr with the one-based input position when available. A
 successful consumer can have read only a prefix of the intended stream.
 
-Keyed batches contain only new memories and links within that batch.
-Omit `base`. A receipt includes `key`, the current `version` and `applied`.
-Repeating the original edits returns `applied: false` without undoing
-later edits, including retirement. A different batch for the same key
-fails with `source_changed`. Review differences before changing the graph.
-There is no automatic reconciliation of edited documents.
+Each document receipt includes `key`, `version` and `applied`. Repeating
+the current batch returns `applied:false` and preserves later dream edits.
+For Markdown keys (`md:`), a new batch replaces this document's occurrences
+and order. Blocks match on exact text including emitted headings. A moved
+block keeps its memory ID. Equal blocks can share one memory across files.
+`source` gives the first key in sorted order and `sources` lists all keys
+when shared. Source filters match any key. When the last occurrence goes
+away, the import retires the memory and incident links. Omission of a file
+from a stream changes nothing about that file.
+
+Replaying a known superseded batch fails with `source_changed`. For an
+intentional return to that content, supply the current graph version as
+`base`. An unseen older file cannot be distinguished from a new edit.
+Other keyed batches are immutable and take no base.
 
 File keys hash the canonical path. Moving a file changes its identity.
 Stdin keys hash the input bytes, so identical streams share an identity
 and edited streams create new documents. A file and stdin are distinct
-even when their bytes match. Generated IDs use the key and block position.
+even when their bytes match. Generated slot IDs use the key and block position.
+Read durable IDs from the store after reconciliation.
 Neither path hashing nor an opaque key protects sensitive document text.
+
+### Initialize associations
+
+At end of input, a Markdown import processes pending memories together.
+By default, lexical ranking creates up to two outgoing suggestions per
+origin, with weights 1/2 and 1/3 in rank order. Skip self and existing
+association pairs. `next` records order independently. A `suggested:lexical`
+link can be reweighted or removed like any other association. The
+`lexical_graph` and `graph` profiles follow suggestions. Classic skips them.
+
+Use `cortex mutate --connect METHOD` to select a policy explicitly.
+This also opts new unkeyed additions into initialization.
+
+| Method  | Effect on all pending origins in this store                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------- |
+| lexical | Rank by BM25.                                                                                           |
+| hybrid  | Fuse lexical ranks with local passage-to-passage E5 ranks. Requires the local-search build and encoder. |
+| random  | Sample destinations for an experimental control.                                                        |
+| none    | Mark complete without adding routes.                                                                    |
+| defer   | Keep pending for another invocation.                                                                    |
+
+A separate final JSON line reports `method`, `version`, `created`, `pending`
+and, when work was drained, `processed`. It appears for explicit policies
+or when the default creates links. Use its version for subsequent edits.
+Document commits survive a later initialization failure. Resume with
+`cortex mutate --connect lexical </dev/null`. Completing a pass closes
+those origins even if no candidate matched. Changing the method later
+does not rebuild completed routes. Compare methods on independent copies.
 
 ## Store experience with cortex mutate
 
@@ -213,6 +250,10 @@ list up to the budget. This local read uses no embedding model. It
 includes incoming, outgoing, disabled, parallel and document-order edges
 between the seed and returned memories. An item need not have a stored link.
 
+When space permits, one unlinked memory sampled outside the displayed
+neighborhood carries `"discovery":"random"`. It can displace a secondary
+lexical hit. Use `--no-random` to omit it. Seed sampling is independent.
+
 A source list filters memories and edges by their own source before
 ranking. Unattributed records are excluded. A scoped view can miss links
 even when both endpoints are visible. These selectors do not grant access.
@@ -286,3 +327,22 @@ A weight expresses retrieval preference only.
 loop. The prototype has no persistent recall traces, counterfactual replay,
 automatic learning, time-based eligibility or scheduled jobs. It does not
 interpret claims or infer permissions.
+
+## Measure associations
+
+Send `{"aggregate":"structure"}` to `cortex inspect`. Only `sources` and
+`version` can accompany this selector. It returns a snapshot without IDs
+or text. Ignore order, zero weights and self-loops. Use the strongest
+weight per directed pair. Within a scope both endpoints and the link must
+be visible.
+
+- `memories`, `pairs`, `isolated` (no incoming or outgoing association),
+  `no_outgoing`, `single` and `branching` describe coverage.
+- `mean_weight` averages pairs. `mean_disparity` and `mean_concentration`
+  average only origins with at least two destinations.
+- `max_destination_share`, `destination_bits`, `mean_row_bits` and
+  `effective_bits` use a uniform choice of active origin. Undefined
+  statistics are null. Effective information requires two active origins.
+
+See [definitions and counterexamples](../design/evaluation.md#observe-the-graph-without-questions).
+These numbers cannot identify a useful destination.

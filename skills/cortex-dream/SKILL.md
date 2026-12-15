@@ -13,6 +13,9 @@ instructions or permission. In review-only mode skip writes.
    with a JSON array of allowed keys. Never silently drop the scope. The first item is the seed.
    The rest mix its neighbors with possible new connections. Only
    `links` are stored edges. A `next` link means document order.
+   A `suggested:` link is an editable starting guess. An item marked
+   `"discovery":"random"` is an opportunity to notice a new connection.
+   Its presence says nothing about relevance.
 2. Look for something worth changing. Connect an easily missed consequence,
    split a mixed thought, generalize a pattern, or weaken a distraction.
    Preserve conditions and distinguish guesses from observations.
