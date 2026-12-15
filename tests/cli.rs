@@ -395,7 +395,14 @@ fn recall_with_local_resources() {
         true,
     );
     let joint = explore(p, &["--batch", "--seed", "1"], true);
-    assert_eq!(joint["items"].as_array().unwrap().len(), 7);
+    let mut ids: Vec<_> = joint["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["catalog", "dry", "job", "parcel", "rush", "shipping"]);
     assert_eq!(joint["links"].as_array().unwrap().len(), 1);
     let neighbors = explore(p, &["--from", "shipping"], true);
     assert_eq!(neighbors["items"][0]["id"], "shipping");
