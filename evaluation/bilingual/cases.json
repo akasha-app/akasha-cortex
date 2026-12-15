@@ -1,0 +1,258 @@
+[
+  {
+    "group": "direct",
+    "anchor": 17,
+    "decision": 65,
+    "context": 30,
+    "foil": 93,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "direct",
+    "anchor": 5,
+    "decision": 7,
+    "context": 71,
+    "foil": 40,
+    "direction": "en-en"
+  },
+  {
+    "group": "direct",
+    "anchor": 117,
+    "decision": 11,
+    "context": 32,
+    "foil": 77,
+    "direction": "ja-en"
+  },
+  {
+    "group": "direct",
+    "anchor": 41,
+    "decision": 43,
+    "context": 23,
+    "foil": 109,
+    "direction": "en-ja"
+  },
+  {
+    "group": "bridge",
+    "anchor": 90,
+    "decision": 118,
+    "context": 50,
+    "foil": 119,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "bridge",
+    "anchor": 123,
+    "decision": 52,
+    "context": 102,
+    "foil": 1,
+    "direction": "en-en"
+  },
+  {
+    "group": "bridge",
+    "anchor": 56,
+    "decision": 120,
+    "context": 104,
+    "foil": 38,
+    "direction": "ja-en"
+  },
+  {
+    "group": "bridge",
+    "anchor": 13,
+    "decision": 83,
+    "context": 67,
+    "foil": 63,
+    "direction": "en-ja"
+  },
+  {
+    "group": "cross",
+    "anchor": 25,
+    "decision": 49,
+    "context": 96,
+    "foil": 122,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "cross",
+    "anchor": 62,
+    "decision": 0,
+    "context": 60,
+    "foil": 78,
+    "direction": "en-en"
+  },
+  {
+    "group": "cross",
+    "anchor": 4,
+    "decision": 15,
+    "context": 81,
+    "foil": 126,
+    "direction": "ja-en"
+  },
+  {
+    "group": "cross",
+    "anchor": 112,
+    "decision": 87,
+    "context": 6,
+    "foil": 59,
+    "direction": "en-ja"
+  },
+  {
+    "group": "change",
+    "anchor": 91,
+    "decision": 95,
+    "context": 113,
+    "foil": 39,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "change",
+    "anchor": 3,
+    "decision": 98,
+    "context": 116,
+    "foil": 111,
+    "direction": "en-en"
+  },
+  {
+    "group": "change",
+    "anchor": 115,
+    "decision": 89,
+    "context": 42,
+    "foil": 53,
+    "direction": "ja-en"
+  },
+  {
+    "group": "change",
+    "anchor": 14,
+    "decision": 36,
+    "context": 80,
+    "foil": 82,
+    "direction": "en-ja"
+  },
+  {
+    "group": "exception",
+    "anchor": 51,
+    "decision": 37,
+    "context": 35,
+    "foil": 110,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "exception",
+    "anchor": 85,
+    "decision": 88,
+    "context": 74,
+    "foil": 125,
+    "direction": "en-en"
+  },
+  {
+    "group": "exception",
+    "anchor": 105,
+    "decision": 54,
+    "context": 103,
+    "foil": 31,
+    "direction": "ja-en"
+  },
+  {
+    "group": "exception",
+    "anchor": 10,
+    "decision": 124,
+    "context": 19,
+    "foil": 94,
+    "direction": "en-ja"
+  },
+  {
+    "group": "identity",
+    "anchor": 27,
+    "decision": 55,
+    "context": 18,
+    "foil": 100,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "identity",
+    "anchor": 2,
+    "decision": 101,
+    "context": 61,
+    "foil": 58,
+    "direction": "en-en"
+  },
+  {
+    "group": "identity",
+    "anchor": 47,
+    "decision": 121,
+    "context": 73,
+    "foil": 34,
+    "direction": "ja-en"
+  },
+  {
+    "group": "identity",
+    "anchor": 72,
+    "decision": 99,
+    "context": 68,
+    "foil": 24,
+    "direction": "en-ja"
+  },
+  {
+    "group": "pattern",
+    "anchor": 9,
+    "decision": 21,
+    "context": 86,
+    "foil": 69,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "pattern",
+    "anchor": 75,
+    "decision": 8,
+    "context": 79,
+    "foil": 26,
+    "direction": "en-en"
+  },
+  {
+    "group": "pattern",
+    "anchor": 44,
+    "decision": 16,
+    "context": 92,
+    "foil": 12,
+    "direction": "ja-en"
+  },
+  {
+    "group": "pattern",
+    "anchor": 106,
+    "decision": 48,
+    "context": 97,
+    "foil": 64,
+    "direction": "en-ja"
+  },
+  {
+    "group": "expiry",
+    "anchor": 66,
+    "decision": 127,
+    "context": 20,
+    "foil": 76,
+    "direction": "ja-ja"
+  },
+  {
+    "group": "expiry",
+    "anchor": 22,
+    "decision": 46,
+    "context": 57,
+    "foil": 45,
+    "direction": "en-en"
+  },
+  {
+    "group": "expiry",
+    "anchor": 70,
+    "decision": 28,
+    "context": 108,
+    "foil": 33,
+    "direction": "ja-en"
+  },
+  {
+    "group": "expiry",
+    "anchor": 114,
+    "decision": 29,
+    "context": 107,
+    "foil": 84,
+    "direction": "en-ja"
+  }
+]

@@ -4,6 +4,42 @@ use serde_json::Value;
 fn frozen_cases_cover_four_distinct_blocks_each() {
     let doc = include_str!("../evaluation/year.md");
     let cases: Vec<Value> = serde_json::from_str(include_str!("../evaluation/cases.json")).unwrap();
+    check(doc, &cases);
+}
+
+#[test]
+fn bilingual_directions_are_balanced_within_every_group() {
+    let doc = include_str!("../evaluation/bilingual/memories.md");
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../evaluation/bilingual/cases.json")).unwrap();
+    check(doc, &cases);
+    let texts: Vec<_> = doc.trim().split("\n\n").collect();
+    assert_eq!(texts.iter().filter(|t| t.is_ascii()).count(), 64);
+    assert_eq!(
+        texts
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        128
+    );
+    let mut strata = std::collections::BTreeSet::new();
+    for case in cases {
+        let lang = |k: &str| {
+            if texts[case[k].as_u64().unwrap() as usize].is_ascii() {
+                "en"
+            } else {
+                "ja"
+            }
+        };
+        assert_eq!(
+            case["direction"],
+            format!("{}-{}", lang("anchor"), lang("decision"))
+        );
+        assert!(strata.insert((case["group"].to_string(), case["direction"].to_string())));
+    }
+}
+
+fn check(doc: &str, cases: &[Value]) {
     let blocks = fragment::fragment("year", doc).unwrap();
     let records: Vec<_> = blocks["changes"]
         .as_array()
