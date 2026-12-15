@@ -91,6 +91,12 @@ fn main() {
         views::prepare(method);
         return;
     }
+    if let [cmd, scope] = args.as_slice()
+        && cmd == "schedule"
+    {
+        schedule(scope);
+        return;
+    }
     let start: usize = args[0].parse().unwrap();
     assert!(
         start > 0 && (args.len() == 1 || args.len() == 12),
@@ -142,6 +148,81 @@ fn main() {
     }
     if args.len() > 1 {
         let batch = json!({"base":base,"changes":changes});
+        if !changes.is_empty() {
+            cli(&["mutate"], &batch.to_string());
+        }
+        println!("{batch}");
+    }
+}
+#[test]
+fn review_window_controls_eligible_pairs() {
+    let rows = vec![vec!["a", "b"], vec!["c", "d"]];
+    let prior = std::collections::BTreeSet::from(["e".to_owned()]);
+    assert!(eligible("view", "b", "a", &rows, &prior));
+    assert!(!eligible("view", "a", "d", &rows, &prior));
+    assert!(eligible("batch", "a", "d", &rows, &prior));
+    assert!(!eligible("batch", "e", "a", &rows, &prior));
+    assert!(eligible("history", "e", "a", &rows, &prior));
+    assert!(!eligible("history", "e", "f", &rows, &prior));
+}
+fn eligible(
+    scope: &str,
+    a: &str,
+    b: &str,
+    rows: &[Vec<&str>],
+    prior: &std::collections::BTreeSet<String>,
+) -> bool {
+    if scope == "view" {
+        return rows
+            .iter()
+            .any(|row| (row[0] == a || row[0] == b) && row.contains(&a) && row.contains(&b));
+    }
+    [a, b].into_iter().all(|id| {
+        rows.iter().any(|row| row.contains(&id)) || (scope == "history" && prior.contains(id))
+    })
+}
+
+fn schedule(scope: &str) {
+    assert!(matches!(scope, "view" | "batch" | "history"));
+    let proposals: Vec<(String, String, f64)> = io::read_to_string(io::stdin())
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let mut prior = std::collections::BTreeSet::new();
+    let mut used = std::collections::BTreeSet::new();
+    for start in (1..=100).step_by(10) {
+        let views = views::batch(start);
+        let rows: Vec<Vec<_>> = views
+            .iter()
+            .map(|v| {
+                v["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| item["id"].as_str().unwrap())
+                    .collect()
+            })
+            .collect();
+        let mut changes = vec![];
+        for i in 0..10 {
+            let window = if scope == "view" {
+                &rows[i..=i]
+            } else {
+                &rows[..]
+            };
+            if let Some((a, b, w)) = proposals
+                .iter()
+                .find(|(a, b, _)| !used.contains(&(a, b)) && eligible(scope, a, b, window, &prior))
+            {
+                used.insert((a, b));
+                changes.push(
+                    json!({"op":"link","id":format!("r{}",start+i),"from":a,"to":b,"weight":w}),
+                );
+            }
+        }
+        prior.extend(rows.into_iter().flatten().map(str::to_owned));
+        let batch = json!({"base":views[0]["version"],"changes":changes});
         if !changes.is_empty() {
             cli(&["mutate"], &batch.to_string());
         }

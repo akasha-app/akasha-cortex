@@ -173,3 +173,88 @@ Useful links can amplify irrelevant lexical matches.
 This tests retrieval after editing, not successful downstream decisions.
 The same cases informed selection of the centered variant. The run
 does not isolate quantization, reviewer effects or generalization.
+
+## One hundred semantic neighborhoods
+
+The goal is mean nDCG@5 of at least 0.8 by view 100 on the same 32
+tasks. Keep lexical graph scoring unchanged so a better query encoder
+cannot hide poor graph edits. The initial score was 0.2936 and lexical
+retrieval without edges stayed there. Use E5 INT8 with default settings.
+The prepared plans use the production encoder and centered index, with
+the same candidate policy as `explore --dense --no-random`. Neither
+ordinary exploration nor classic recall automatically loads a model.
+
+### Reviewed links
+
+The [repeated draw](centered-100.jsonl) extends the earlier 50 centered
+views. The [distinct draw](coverage-100.jsonl) skips repeated starts in
+the same deterministic stream until it has 100. Each view contains the
+start and five neighbors. At most one directed edit may connect the
+start to a visible neighbor. The same reviewer reused choices for shared
+starts, knew the corpus and earlier results, and selected additional
+routes from the candidate lists. The round tool checked each edit against
+the evolving graph. This is a paired exploratory comparison, not a new
+blind test. Replay with the loop above using `centered-100 coverage-100`.
+
+| Starts   | Distinct | Links |     50 |     60 |     70 |     80 |     90 |    100 | Decisions | Cross-language |
+| -------- | -------: | ----: | -----: | -----: | -----: | -----: | -----: | -----: | --------: | -------------: |
+| Repeated |       70 |    45 | 0.5242 | 0.5449 | 0.5605 | 0.5818 | 0.5818 | 0.5909 |     19/32 |           9/16 |
+| Distinct |      100 |    58 | 0.5449 | 0.5851 | 0.5909 | 0.5930 | 0.6025 | 0.6324 |     20/32 |          10/16 |
+
+Distinct starts improved 21 cases and tied 11 relative to the empty
+graph. Neither run reached 0.8. Both still returned a foil in 11 cases.
+
+### Visibility diagnostic with oracle-quality proposals
+
+Fix the [ordered proposals](proposals.jsonl) before varying the window.
+They were assembled with full corpus access after inspecting earlier
+results. They cover **all 32 decision links and all 32 context links**
+plus 22 other links. This deliberately favorable diagnostic measures
+access to useful pairs, not the ability to discover them. It is neither
+a blind review nor a mathematical upper bound. Never supply this list
+to a live reviewer.
+
+Keep the distinct plan and ten edits per ten views. Select the first
+unused eligible proposal each time. In `view`, each slot must touch
+that view's start and one of its neighbors. In `batch`, any two IDs
+visible in the current ten views qualify. In `history`, any two IDs
+seen so far qualify. The latter two also relax the one-edit-per-start
+constraint. Additional links can change later neighborhoods.
+
+| Window  | Links |     10 |     30 |     50 |     70 |    100 | Decisions | Cross-language |
+| ------- | ----: | -----: | -----: | -----: | -----: | -----: | --------: | -------------: |
+| View    |    52 | 0.3494 | 0.4565 | 0.5408 | 0.5921 | 0.6384 |     20/32 |          10/16 |
+| Batch   |    82 | 0.3709 | 0.6251 | 0.8004 | 0.8538 | 0.9109 |     30/32 |          15/16 |
+| History |    86 | 0.3709 | 0.6820 | 0.8863 | 0.9616 | 0.9667 |     32/32 |          16/16 |
+
+To reproduce, build the CLI and examples with `--features local-search`.
+Set `fixture` to the absolute bilingual fixture directory and run each
+condition in its own fresh directory with the three binaries and trusted
+local model settings. On a separate fresh import, use `./score --bilingual replay < trace.jsonl`
+to recover all checkpoints. Replayed final snapshots matched the originals.
+
+```sh
+export AKASHA_DATA="$PWD/data"
+./round init none < "$fixture/memories.md"
+./round prepare coverage > views.json
+./round schedule batch < "$fixture/proposals.jsonl" > trace.jsonl
+./score --bilingual
+```
+
+Replace `batch` with `view` or `history` to change eligibility. Dropping
+every fifth proposal before batch scheduling, once per offset with
+`awk -v i=0 '(NR-1)%5 != i'` for i from 0 to 4, gave final scores
+0.7846, 0.8346, 0.8133, 0.8132 and 0.8045. This models omissions only.
+Ordering is structured and the five offsets are not independent trials.
+Wrong links and real reviewer cost remain unmeasured.
+
+### Next test
+
+Prefer ten views together over an unbounded review history. Deduplicate
+visible IDs, retain the original evidence and permit up to ten directed
+edits among them. Keep the same scope and snapshot for all ten views.
+Use a fresh reviewer without the proposal list, previous judgments or
+scores on unseen cases. Compare against single-view review at equal
+display and edit budgets. Record elapsed time, tokens, regressions,
+foil hits and the first checkpoint above 0.8 as well as the final score.
+A larger editable window alone does not establish better decisions.
