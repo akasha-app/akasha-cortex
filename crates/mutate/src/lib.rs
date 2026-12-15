@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Batch {
+    pub key: Option<String>,
     pub base: Option<i64>,
     pub changes: Vec<Change>,
 }

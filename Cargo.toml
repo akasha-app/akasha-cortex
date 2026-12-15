@@ -9,6 +9,7 @@ name = "cortex"
 path = "src/main.rs"
 
 [dependencies]
+fragment = { package = "akasha-cortex-fragment", path = "crates/fragment" }
 graph.workspace = true
 store = { package = "akasha-cortex-store", path = "crates/store" }
 recall = { package = "akasha-cortex-recall", path = "crates/recall" }

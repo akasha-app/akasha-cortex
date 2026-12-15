@@ -1,4 +1,5 @@
 mod inspect;
+mod pipeline;
 mod root;
 
 use graph::Graph;
@@ -47,14 +48,8 @@ fn storage_error(error: store::Error) -> &'static str {
 enum Request {
     Recall(Recall),
     Inspect(inspect::Query),
-    Mutate(mutate::Batch),
 }
-fn request() -> Result<Request> {
-    let mut args = std::env::args_os().skip(1);
-    let cmd = args.next().ok_or("invalid_command")?;
-    if args.next().is_some() {
-        return Err("invalid_command");
-    }
+fn request(cmd: &str) -> Result<Request> {
     const MAX: u64 = 1 << 20;
     let mut bytes = Vec::new();
     io::stdin()
@@ -69,25 +64,19 @@ fn request() -> Result<Request> {
     if !bytes.trim_ascii_start().starts_with(b"{") {
         return Err("invalid_request");
     }
-    match cmd.to_str() {
-        Some("recall") => serde_json::from_slice(&bytes).map(Request::Recall),
-        Some("inspect") => serde_json::from_slice(&bytes).map(Request::Inspect),
-        Some("mutate") => serde_json::from_slice(&bytes).map(Request::Mutate),
+    match cmd {
+        "recall" => serde_json::from_slice(&bytes).map(Request::Recall),
+        "inspect" => serde_json::from_slice(&bytes).map(Request::Inspect),
         _ => return Err("invalid_command"),
     }
     .map_err(|_| "invalid_request")
 }
-fn run() -> Result<Value> {
-    let request = request()?;
-    let mut store = Store::open(&root::database()?).map_err(storage_error)?;
+fn query(cmd: &str) -> Result<Value> {
+    let request = request(cmd)?;
+    let store = Store::open(&root::database()?).map_err(storage_error)?;
     let graph = store.load().map_err(storage_error)?;
     match request {
         Request::Inspect(q) => inspect::inspect(&store, &graph, q),
-        Request::Mutate(batch) => {
-            let proposed = mutate::prepare(&graph, batch)?;
-            store.commit(&proposed).map_err(storage_error)?;
-            Ok(json!({"version":graph.version+1}))
-        }
         Request::Recall(q) => {
             check_version(&graph, q.version)?;
             let seed = match (q.cue.as_deref(), q.from.as_deref()) {
@@ -102,8 +91,24 @@ fn run() -> Result<Value> {
     }
 }
 fn main() -> ExitCode {
-    let (code, response) = match run() {
-        Ok(value) => (ExitCode::SUCCESS, value),
+    let mut args = std::env::args_os().skip(1);
+    let cmd = args.next();
+    let result = match cmd.as_deref().and_then(|s| s.to_str()) {
+        Some("fragment") => match pipeline::fragments(args.collect()) {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(error) => {
+                let _ = writeln!(io::stderr().lock(), "{error}");
+                return ExitCode::FAILURE;
+            }
+        },
+        Some(_) if args.next().is_some() => Err("invalid_command"),
+        Some("mutate") => pipeline::mutations().map(|_| None),
+        Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some),
+        _ => Err("invalid_command"),
+    };
+    let (code, response) = match result {
+        Ok(None) => return ExitCode::SUCCESS,
+        Ok(Some(value)) => (ExitCode::SUCCESS, value),
         Err(error) => (ExitCode::FAILURE, json!({"error":error})),
     };
     if writeln!(io::stdout().lock(), "{response}").is_err() {

@@ -1,0 +1,142 @@
+use crate::{Result, root, storage_error};
+use graph::Graph;
+use serde_json::{Value, json};
+use std::{
+    ffi::OsString,
+    fs,
+    io::{self, BufRead, Read, Write},
+    path::Path,
+};
+use store::Store;
+
+fn emit(bytes: &[u8]) -> Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(bytes)
+        .and_then(|_| out.write_all(b"\n"))
+        .and_then(|_| out.flush())
+        .map_err(|_| "output_error")
+}
+
+fn document(reader: impl Read) -> Result<String> {
+    let mut text = String::new();
+    reader
+        .take(fragment::MAX_BATCH as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| "input_error")?;
+    if text.len() > fragment::MAX_BATCH {
+        return Err("input_too_large");
+    }
+    Ok(text)
+}
+
+pub fn fragments(args: Vec<OsString>) -> std::result::Result<(), Value> {
+    if args.is_empty() || args.iter().filter(|a| *a == "-").count() > 1 {
+        return Err(json!({"error":"invalid_inputs"}));
+    }
+    for (index, arg) in args.into_iter().enumerate() {
+        fragment_one(arg).map_err(|error| json!({"error":error,"input":index+1}))?;
+    }
+    Ok(())
+}
+
+fn fragment_one(arg: OsString) -> Result<()> {
+    let (source, text) = if arg == "-" {
+        let text = document(io::stdin().lock())?;
+        (
+            format!("stdin:{}", fragment::fingerprint(text.as_bytes())),
+            text,
+        )
+    } else {
+        let path = Path::new(&arg).canonicalize().map_err(|_| "input_error")?;
+        if !path.is_file() {
+            return Err("input_error");
+        }
+        let file = fs::File::open(&path).map_err(|_| "input_error")?;
+        (
+            format!("file:{}", path.to_str().ok_or("invalid_path")?),
+            document(file)?,
+        )
+    };
+    let batch = fragment::fragment(&source, &text)?;
+    let bytes = serde_json::to_vec(&batch).map_err(|_| "output_error")?;
+    if bytes.len() > fragment::MAX_BATCH {
+        return Err("batch_too_large");
+    }
+    emit(&bytes)
+}
+
+fn apply(store: &mut Store, mut batch: mutate::Batch) -> Result<Value> {
+    if let Some(key) = batch.key.take() {
+        if key.trim().is_empty() || batch.base.is_some() {
+            return Err("invalid_request");
+        }
+        // Keyed documents are self-contained. No read of the live graph is needed.
+        let additions = mutate::prepare(&Graph::default(), batch)?;
+        let digest = fragment::fingerprint(
+            &serde_json::to_vec(&additions.entries).map_err(|_| "invalid_request")?,
+        );
+        let (version, applied) = store
+            .append(&key, &digest, &additions)
+            .map_err(storage_error)?;
+        Ok(json!({"version":version,"applied":applied,"key":key}))
+    } else {
+        let graph = store.load().map_err(storage_error)?;
+        let proposed = mutate::prepare(&graph, batch)?;
+        store.commit(&proposed).map_err(storage_error)?;
+        Ok(json!({"version":graph.version+1}))
+    }
+}
+
+pub fn mutations() -> Result<()> {
+    let mut input = io::stdin().lock();
+    let mut store = None;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let cap = fragment::MAX_BATCH as u64;
+        if input
+            .by_ref()
+            .take(cap + 2)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| "input_error")?
+            == 0
+        {
+            return if store.is_some() {
+                Ok(())
+            } else {
+                Err("invalid_request")
+            };
+        }
+        let payload = line.strip_suffix(b"\n").unwrap_or(&line);
+        if payload.strip_suffix(b"\r").unwrap_or(payload).len() > fragment::MAX_BATCH {
+            return Err("input_too_large");
+        }
+        if line.trim_ascii().is_empty() {
+            continue;
+        }
+        if !line.trim_ascii_start().starts_with(b"{") {
+            return Err("invalid_request");
+        }
+        let batch = match serde_json::from_slice::<mutate::Batch>(&line) {
+            Ok(batch) => batch,
+            // Preserve a single multi-line JSON request. JSONL uses complete lines.
+            Err(e) if e.is_eof() && store.is_none() => {
+                input
+                    .by_ref()
+                    .take((cap + 2).saturating_sub(line.len() as u64))
+                    .read_to_end(&mut line)
+                    .map_err(|_| "input_error")?;
+                if line.len() > fragment::MAX_BATCH + 1 {
+                    return Err("input_too_large");
+                }
+                serde_json::from_slice(&line).map_err(|_| "invalid_request")?
+            }
+            _ => return Err("invalid_request"),
+        };
+        if store.is_none() {
+            store = Some(Store::open(&root::database()?).map_err(storage_error)?);
+        }
+        let receipt = apply(store.as_mut().unwrap(), batch)?;
+        emit(receipt.to_string().as_bytes())?;
+    }
+}

@@ -22,7 +22,9 @@ pub fn fragment(source: &str, doc: &str) -> Result<Value, &'static str> {
     let mut add = |headings: &[(usize, String)], body: &str| -> Result<(), &'static str> {
         let len = headings.iter().map(|(_, h)| h.len() + 3).sum::<usize>() + body.len();
         context_bytes = context_bytes.saturating_add(len);
-        if context_bytes > MAX_BATCH {
+        // Bound allocations even for inputs made up of tiny paragraphs.
+        // Every generated memory contains at least two copies of the key.
+        if context_bytes + (edits.len() + 1) * 2 * key.len() > MAX_BATCH {
             return Err("batch_too_large");
         }
         let mut text = headings
