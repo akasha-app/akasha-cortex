@@ -181,7 +181,7 @@ tasks. Keep lexical graph scoring unchanged so a better query encoder
 cannot hide poor graph edits. The initial score was 0.2936 and lexical
 retrieval without edges stayed there. Use E5 INT8 with default settings.
 The prepared plans use the production encoder and centered index, with
-the same candidate policy as `explore --no-random` with a configured encoder. Score with the model-free build.
+the same candidate policy as `explore` with a configured encoder. Score with the model-free build.
 
 ### Reviewed links
 

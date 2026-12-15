@@ -397,7 +397,7 @@ fn recall_with_local_resources() {
     let joint = explore(p, &["--batch", "--seed", "1"], true);
     assert_eq!(joint["items"].as_array().unwrap().len(), 7);
     assert_eq!(joint["links"].as_array().unwrap().len(), 1);
-    let neighbors = explore(p, &["--from", "shipping", "--no-random"], true);
+    let neighbors = explore(p, &["--from", "shipping"], true);
     assert_eq!(neighbors["items"][0]["id"], "shipping");
     assert!(neighbors["items"].as_array().unwrap().len() > 1);
     let qs = ["送料を抑えたい", "PX-17 Frost", "lower shipping expenses"]
@@ -765,11 +765,7 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
             "invalid_request"
         );
     }
-    for args in [
-        vec!["--batch", "--no-random"],
-        vec!["--dense"],
-        vec!["--semantic"],
-    ] {
+    for args in [vec!["--no-random"], vec!["--dense"], vec!["--semantic"]] {
         assert_eq!(explore(p, &args, false)["error"], "invalid_request");
     }
 }

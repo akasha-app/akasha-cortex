@@ -215,14 +215,13 @@ An empty result only describes this step. No read changes graph weights.
 ```sh
 cortex explore
 cortex explore --from b --limit 10
-cortex explore --no-random
 cortex explore --sources-from scope.json --version 8
 ```
 
 This command takes options and reads no stdin. Omit `--from` to let Cortex
 choose a memory. It currently samples at random, including isolated entries.
 Repeats are possible. Pass `--seed N` (unsigned 64-bit integer) to
-reproduce both the starting draw and random discovery for the same
+reproduce the starting draw for the same
 snapshot, scope, options and binary. An explicit `--from` still sets the
 starting point. This option has no effect on stored links. Use `--version` to require the current generation.
 `--limit` accepts 1 through 1000, default six including the seed.
@@ -233,14 +232,10 @@ empty lists. An absent or out-of-scope explicit seed returns `missing_memory`.
 
 One snapshot supplies `version`, `items`, `links` and `limited`. The seed
 comes first. Alternate distinct adjacent memories in ID order with
-unconnected BM25 matches for the seed text, then exhaust the remaining
+unconnected search matches for the seed text, then exhaust the remaining
 list up to the budget. Use [semantic ranking](../design/local-search.md) when a local encoder is configured, otherwise BM25. Exploration
 includes incoming, outgoing, disabled, parallel and document-order edges
 between the seed and returned memories. An item need not have a stored link.
-
-When space permits, one unlinked memory sampled outside the displayed
-neighborhood carries `"discovery":"random"`. It can displace a secondary
-search hit. Use `--no-random` to omit it. Seed sampling is independent.
 
 A source list filters memories and edges by their own source before
 ranking. Unattributed records are excluded. A scoped view can miss links
@@ -257,8 +252,8 @@ cortex explore --batch --seed 1 --offset 10
 each (default six), and returns their union once in the usual response.
 Process starts first, then each successive rank in start order. Include
 all in-scope links between displayed memories within the byte budget.
-There is no distinguished first cue or extra random neighbor in this
-mode. Do not combine `--batch` with `--from` or `--no-random`.
+There is no distinguished first cue in this
+mode. Do not combine `--batch` with `--from`.
 
 For repeated batches, choose a fixed unsigned seed and advance `--offset`
 by ten. The offset counts distinct starts in the stream of consecutive

@@ -33,8 +33,7 @@ or the requested budget. Link-only changes preserve the start order.
 Restart sampling if the scoped memory IDs change.
 
 For a focused pass use `cortex explore --from show --limit 6` without
-`--batch`. Here the first item is the seed and `"discovery":"random"`
-marks a chance encounter. If asked to consolidate, consider splitting
+`--batch`. Here the first item is the seed. If asked to consolidate, consider splitting
 a mixed thought or generalizing a pattern while preserving its conditions.
 Leave full scans, history and scoring for explicit investigations.
 

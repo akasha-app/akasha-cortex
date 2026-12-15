@@ -213,7 +213,7 @@ fn initial_routes_are_editable_and_never_regenerated_on_reimport() {
     assert_eq!(inspect(p, json!({})), before);
 }
 #[test]
-fn exploration_can_discover_an_unrelated_memory_without_a_write() {
+fn focused_exploration_omits_unrelated_memories() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     let o = run(
@@ -223,9 +223,7 @@ fn exploration_can_discover_an_unrelated_memory_without_a_write() {
     );
     assert!(o.status.success());
     let r = lines(&run(p, &["explore", "--from", "a"], b""))[0].clone();
-    assert_eq!(r["items"][1]["discovery"], "random");
-    let control = lines(&run(p, &["explore", "--from", "a", "--no-random"], b""));
-    assert_eq!(control[0]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(r["items"].as_array().unwrap().len(), 1);
     assert_eq!(r["links"], json!([]));
     assert_eq!(inspect(p, json!({}))["version"], 1);
 }
@@ -291,7 +289,7 @@ fn split_and_merge_survive_replaying_the_document() {
     assert_eq!(inspect(p, json!({})), consolidated);
 }
 #[test]
-fn seeded_exploration_repeats_the_start_and_discovery() {
+fn seeded_exploration_repeats_the_start() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     import(p, "sky.md", "sun\n\nmoon\n\nsand\n\nriver\n\nwind");
@@ -299,13 +297,7 @@ fn seeded_exploration_repeats_the_start_and_discovery() {
     let first = sample("42");
     assert!(first.status.success());
     assert_eq!(first.stdout, sample("42").stdout);
-    assert!(
-        lines(&first)[0]["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item["discovery"] == "random")
-    );
+    assert!(!lines(&first)[0]["items"].as_array().unwrap().is_empty());
     assert!(!sample("bad").status.success());
 }
 #[test]

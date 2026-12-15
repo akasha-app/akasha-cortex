@@ -11,7 +11,6 @@ use store::Store;
 #[derive(Default)]
 struct Query {
     from: Option<String>,
-    no_random: bool,
     batch: bool,
     offset: Option<usize>,
     seed: Option<u64>,
@@ -26,10 +25,6 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     while let Some(flag) = args.next() {
         if flag == "--batch" && !q.batch {
             q.batch = true;
-            continue;
-        }
-        if flag == "--no-random" && !q.no_random {
-            q.no_random = true;
             continue;
         }
         let value = args.next().ok_or("invalid_request")?;
@@ -62,9 +57,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             _ => return Err("invalid_request"),
         }
     }
-    if (q.batch && (q.from.is_some() || q.no_random))
-        || (q.offset.is_some() && (!q.batch || q.seed.is_none()))
-    {
+    if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
         return Err("invalid_request");
     }
     if let Some(path) = file {
@@ -140,12 +133,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     if seeds.is_empty() {
         return Ok(out);
     }
-    // Random discovery must exclude every incident endpoint, including hidden ones.
-    let cap = if q.batch || q.no_random {
-        n + 1
-    } else {
-        usize::MAX
-    };
+    let cap = n + 1;
     let mut groups: Vec<_> = if crate::search::has_model() {
         #[cfg(not(feature = "local-search"))]
         return Err("local_search_disabled");
@@ -166,7 +154,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             })
             .collect()
     };
-    let mut neighbors = if q.batch {
+    let neighbors = if q.batch {
         let mut seen = BTreeSet::new();
         let mut merged = vec![];
         for i in 0..n {
@@ -185,31 +173,6 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     } else {
         groups.pop().unwrap()
     };
-    let mut random = None;
-    if !q.batch && n > 1 && !q.no_random {
-        let seen: BTreeSet<_> = neighbors.iter().take(n).map(|(id, _)| *id).collect();
-        let linked: BTreeSet<_> = neighbors
-            .iter()
-            .filter(|(_, links)| !links.is_empty())
-            .map(|(id, _)| *id)
-            .collect();
-        random = docs
-            .ids()
-            .iter()
-            .copied()
-            .filter(|id| !seen.contains(id) && !linked.contains(id))
-            .min_by_key(|id| draw(&format!("neighbor:{id}")));
-        if let Some(id) = random {
-            if neighbors.len() < n {
-                neighbors.push((id, vec![]))
-            } else if let Some(j) = (1..n).filter(|&j| neighbors[j].1.is_empty()).skip(1).last() {
-                neighbors[j] = (id, vec![]);
-                out["limited"] = json!(true);
-            } else {
-                random = None
-            }
-        }
-    }
     let mut visible = BTreeSet::new();
     let budget = if q.batch { 10 * MAX_BYTES } else { MAX_BYTES };
     let mut remaining = budget - out.to_string().len() - 1;
@@ -224,9 +187,6 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         };
         let end = text.floor_char_boundary(PREVIEW);
         let mut item = json!({"id":id,"rev":entry.rev,"type":"memory","text":&text[..end]});
-        if random == Some(id) {
-            item["discovery"] = json!("random");
-        }
         if let Some(source) = &entry.source {
             item["source"] = json!(source)
         }
