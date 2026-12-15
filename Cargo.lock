@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "akasha-cortex"
+version = "0.0.0"
+dependencies = [
+ "akasha-cortex-graph",
+ "akasha-cortex-mutate",
+ "akasha-cortex-recall",
+ "akasha-cortex-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "akasha-cortex-graph"
 version = "0.0.0"
 dependencies = [

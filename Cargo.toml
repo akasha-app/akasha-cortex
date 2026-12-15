@@ -1,3 +1,24 @@
+[package]
+name = "akasha-cortex"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "cortex"
+path = "src/main.rs"
+
+[dependencies]
+graph.workspace = true
+store = { package = "akasha-cortex-store", path = "crates/store" }
+recall = { package = "akasha-cortex-recall", path = "crates/recall" }
+mutate = { package = "akasha-cortex-mutate", path = "crates/mutate" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
 [workspace]
 members = ["crates/*"]
 resolver = "3"

@@ -1,0 +1,45 @@
+use crate::Result;
+use std::{env, fs, path::PathBuf};
+
+pub fn database() -> Result<PathBuf> {
+    let root = match env::var_os("AKASHA_DATA") {
+        Some(path) => PathBuf::from(path),
+        None => env::home_dir()
+            .ok_or("invalid_root")?
+            .join(".local/share/akasha"),
+    };
+    if !root.is_absolute() || root.is_symlink() {
+        return Err("invalid_root");
+    }
+    let dir = root.join("cortex");
+    if dir.is_symlink() {
+        return Err("invalid_root");
+    }
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir).map_err(|_| "storage_error")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if dir
+            .metadata()
+            .map_err(|_| "storage_error")?
+            .permissions()
+            .mode()
+            & 0o077
+            != 0
+        {
+            return Err("insecure_directory");
+        }
+    }
+    let db = dir.join("graph.sqlite3");
+    if db.is_symlink() || (db.exists() && !db.is_file()) {
+        return Err("invalid_root");
+    }
+    Ok(db)
+}
