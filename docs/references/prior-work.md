@@ -22,6 +22,32 @@ commitment.
 | Git pull and push, union of lines, checked commits, history and repository lock | Retain validation, recovery and serialized mutation. Retire Git as the memory protocol. Union can retain conflicting IDs, frequent weight writes create churn and permanent history defeats erasure. |
 | Go single binary, no cgo, agent-driven code evolution | Keep direct CLI use in Rust. Go build constraints do not transfer. Learning changes data under fixed validation rules and cannot edit its evaluator, code or access policy. |
 
+## Independent implementations reviewed
+
+These observations come from static inspection of the linked revisions.
+They are comparison questions for an independent design. No benchmark
+result or compatibility claim follows from reading the source.
+
+| Reference | Question for Cortex | License evidence at that revision |
+| --- | --- | --- |
+| [Alaya retrieval](https://github.com/SecurityRonin/alaya/blob/7e43e0b955dc28a63d5412ff05c7ceb5e8207403/alaya/src/retrieval/pipeline.rs#L176-L195) | Can replay avoid changing access strength and associations between results? | [MIT license text and notice](https://github.com/SecurityRonin/alaya/blob/7e43e0b955dc28a63d5412ff05c7ceb5e8207403/LICENSE) |
+| [MemCore sleep procedure](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/SLEEP.md) | Which inspection and mutation operations let an external agent review memory safely? | [Manifest](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/Cargo.toml#L6) and README declare MIT. No standalone license file found. |
+| [Ghost context assembly](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/context.go#L956-L990) | How does credit for a direct search hit differ from evidence of a better decision? | [README](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/README.md#license) declares MIT. No standalone license file found. |
+
+### Reference and reuse policy
+
+Describe behavior in original language and cite the source. Write Cortex
+code, tests, fixtures, prompts and documentation independently. Do not
+copy, translate or port material from the comparison projects. Use invented
+scenarios for comparisons. A repository label alone does not establish
+the terms for bundled models, datasets or third-party files.
+
+Before adopting a separate component, record its exact release, origin,
+applicable terms and required notices. Check transitive dependencies,
+model weights and data separately for the intended use and distribution.
+Preserve required notices and satisfy any source distribution conditions.
+Leave material with unclear or incompatible terms out until resolved.
+
 ## What an observer can see
 
 The existing Akasha parsers in `internal/collect/transcripts.go` select

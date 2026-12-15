@@ -52,6 +52,7 @@ later dreams from new observations. No dedicated coordinator is required.
 
 ## Reading guide
 
+- [Why Cortex owns the memory core](adr/20261215-implement-the-adaptive-memory-core-independently.md)
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
 - [How retrieval could learn](design/learning.md)
