@@ -56,6 +56,8 @@ Each directory is self-contained. Make the desired skill directories
 available to your agent and put the built `cortex` binary on its PATH.
 Both skills use the same CLI. Neither schedules work or grants access.
 
+See the [fictional year benchmark](evaluation/README.md) to record and replay blind association edits.
+
 ## Development
 
 | Package                | Role                                                  |

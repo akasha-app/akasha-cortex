@@ -236,7 +236,10 @@ cortex explore --sources-from scope.json --version 8
 
 This command takes options and reads no stdin. Omit `--from` to let Cortex
 choose a memory. It currently samples at random, including isolated entries.
-Repeats are possible. Use `--version` to require the current generation.
+Repeats are possible. Pass `--seed N` (unsigned 64-bit integer) to
+reproduce both the starting draw and random discovery for the same
+snapshot, scope, options and binary. An explicit `--from` still sets the
+starting point. This option has no effect on stored links. Use `--version` to require the current generation.
 `--limit` accepts 1 through 1000, default six including the seed.
 Repeat `--source KEY` or use `--sources-from FILE` for a JSON array of
 source keys up to 1 MiB. An empty array selects nothing. Avoid sensitive
