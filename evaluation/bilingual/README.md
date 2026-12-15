@@ -1,5 +1,8 @@
 # Bilingual discovery benchmark
 
+See the [standalone encoder comparison](embeddings.md) for a matched
+translation, paraphrase and association test without dreams.
+
 The [128 fictional memories](memories.md) are split evenly between
 Japanese and English. The [answer key](cases.json) contains eight tasks
 in each direction from the cue to the decision-changing memory. Within
