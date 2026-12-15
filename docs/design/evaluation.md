@@ -76,6 +76,27 @@ justified abstention and unnecessary questions. Pair each decision with a
 no-memory trial. Count both wrong-to-right and right-to-wrong changes.
 Distinguish an intervention in replay from observed real-world causality.
 
+## Compare memory units
+
+Use the [late studio correction](../references/cognitive-architectures.md#one-change-three-different-things-to-preserve)
+as a separate end-to-end scenario. Hold inputs, retrieval budget, disclosure
+policy and caller fixed. Compare a versioned note per topic, independently
+revisable conditional claims, and those same claims plus learned cues to
+decision keys. Give the note baseline the same source history. Charge for
+splitting, joining, reviewing and correcting claims in the other arms.
+
+Check both views of day 11, a different show, a missing copy type, an
+unrelated drying note and a forwarded duplicate. Change only the stock
+value, then withdraw only the drying note. Inspect unintended changes to
+unrelated claims, stale shortcuts, duplicate support, lost qualifications,
+tokens and review effort. Replay must leave learned strength unchanged.
+Repeat with increasingly common cues to isolate any benefit of fan penalties.
+
+Keep a versioned note if smaller units add review cost without improving
+decisions or correction accuracy. Keep claims without learned cues if
+keyed lookup performs as well. Never trade away a disclosure or correction
+guarantee to meet a cost target.
+
 ## Measures and rejection criteria
 
 Run a separate [agent integration comparison](dreams.md#evaluation-and-withdrawal)

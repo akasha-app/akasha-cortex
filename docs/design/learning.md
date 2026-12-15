@@ -54,6 +54,45 @@ meaning. A reason for a preference is a separate claim. Losing the reason
 triggers review, and only withdraws the preference if it depended entirely
 on that reason. Preserve an opaque episode when splitting requires guessing.
 
+## What changes together
+
+The [architecture comparison](../references/cognitive-architectures.md)
+suggests a split by what can be corrected independently. These are logical
+roles. The storage engine can keep them in a common representation.
+
+| Role | Identity and update | What must survive a correction |
+| --- | --- | --- |
+| Episode | A permitted event or decision with its own origin and observation time | The evidence available at the time, subject to retention and erasure |
+| Claim | A scoped assertion with an independently revisable value | Earlier revisions, their sources and unaffected intervals |
+| Retrieval cue | A condition that suggests a decision key or a related fragment | Its own justification and observed benefit, if still applicable |
+| Task view | A temporary selection of authorized revisions for this request | Only the permitted trace needed to explain the selection |
+
+Keep text for nuance. Supply structured fields for any distinction Cortex
+must enforce without interpretation. For example, the key can be proof
+stock, the scope a particular show and copy type, and the value ivory.
+Treat the scope and value as one conditional assertion. Splitting the
+condition away would turn an exception into an unconditional preference.
+An unparsed note can be found as text but cannot silently become a
+registered constraint.
+
+Use different operations for three superficially similar cases.
+
+- **Duplicate.** A retry of the same source revision has no effect. An
+  independently sourced equivalent assertion can add a justification.
+- **Abstraction.** A reviewing agent proposes a new, independently
+  addressable claim with source revisions, counterexamples and a proposed
+  scope. Retain the examples. Reject any unsupported expansion of scope.
+- **Repeated joint use.** First assemble the items together at read time.
+  A validated cue may later make this cheaper. Co-use alone cannot merge
+  identities. A drying note and a stock exception can be useful together
+  even though either may change tomorrow.
+
+After a correction, recheck cues against their targets. A cue pointing to
+the stock key can resolve the new value. A cue tied to the retired revision
+must stop returning it. Do not transfer that revision's learned credit to
+its replacement. If this separation has no measurable benefit, retain the
+[simpler representation](evaluation.md#compare-memory-units).
+
 ## Retrieve under a shared budget
 
 Represent each relation as a separately identified directed edge with type,

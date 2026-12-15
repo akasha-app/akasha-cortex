@@ -33,6 +33,7 @@ result or compatibility claim follows from reading the source.
 | [Alaya retrieval](https://github.com/SecurityRonin/alaya/blob/7e43e0b955dc28a63d5412ff05c7ceb5e8207403/alaya/src/retrieval/pipeline.rs#L176-L195) | Can replay avoid changing access strength and associations between results? | [MIT license text and notice](https://github.com/SecurityRonin/alaya/blob/7e43e0b955dc28a63d5412ff05c7ceb5e8207403/LICENSE) |
 | [MemCore sleep procedure](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/SLEEP.md) | Which inspection and mutation operations let an external agent review memory safely? | [Manifest](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/Cargo.toml#L6) and README declare MIT. No standalone license file found. |
 | [Ghost context assembly](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/context.go#L956-L990) | How does credit for a direct search hit differ from evidence of a better decision? | [README](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/README.md#license) declares MIT. No standalone license file found. |
+| [Graphiti temporal relations](https://github.com/getzep/graphiti/blob/7a8efd5b27a24be9f9e9201568b7d3a09a67a6bf/graphiti_core/edges.py#L76-L105) | How can the system reconstruct a decision made before a late correction? | [Apache License 2.0](https://github.com/getzep/graphiti/blob/7a8efd5b27a24be9f9e9201568b7d3a09a67a6bf/LICENSE) |
 
 ### Reference and reuse policy
 
@@ -65,6 +66,9 @@ calls and results. A dream cannot infer invocation coverage from it alone.
 Neither interface establishes that a result influenced a decision.
 
 ## Retrieval and learning
+
+See [What is one memory?](cognitive-architectures.md) for the differences
+between ACT-R chunks, Soar rules and LIDA's temporary situations.
 
 - [Gutiérrez et al., HippoRAG (2024)](https://arxiv.org/abs/2405.14831)
   uses LLM extraction, a knowledge graph and query-personalized PageRank

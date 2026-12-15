@@ -56,6 +56,7 @@ or hooks require separate authority. No dedicated coordinator is required.
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
 - [How retrieval could learn](design/learning.md)
+- [Memory units in ACT-R, Soar and LIDA](references/cognitive-architectures.md)
 - [Dreams, missed calls and integration changes](design/dreams.md)
 - [Storage, deletion and recovery](design/storage.md)
 - [Experiments and adoption gates](design/evaluation.md)
