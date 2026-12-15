@@ -3,11 +3,6 @@ use graph::{Data, Entry, Graph};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub enum Seed<'a> {
-    Cue(&'a str),
-    From(&'a str),
-}
-
 #[derive(Debug, Serialize)]
 pub struct Results<'a> {
     pub items: Vec<Hit<'a>>,
@@ -59,100 +54,81 @@ fn terms(text: &str) -> BTreeSet<String> {
 enum Rank {
     SharedTerm(std::cmp::Reverse<usize>),
     Explicit(u64),
-    Direct(usize),
 }
 
-pub fn recall<'a>(
+pub fn follow<'a>(
     g: &'a Graph,
-    seed: Seed<'_>,
+    id: &str,
     exclude: &[String],
     limit: usize,
 ) -> Result<Results<'a>, &'static str> {
     if limit == 0 {
         return Err("invalid_limit");
     }
-    let mut postings = BTreeMap::<String, Vec<&str>>::new();
-    let mut words = BTreeMap::new();
-    for (id, entry) in &g.entries {
+    let Some((
+        key,
+        Entry {
+            data: Data::Memory { text },
+            ..
+        },
+    )) = g.entries.get_key_value(id)
+    else {
+        return Err("missing_memory");
+    };
+    let from = key.as_str();
+    // Only terms in the starting memory can supply an implicit route.
+    let mut postings: BTreeMap<_, Vec<&str>> =
+        terms(text).into_iter().map(|t| (t, Vec::new())).collect();
+    for (key, entry) in &g.entries {
         if let Data::Memory { text } = &entry.data {
-            let tokens = terms(text);
-            for token in &tokens {
-                postings.entry(token.clone()).or_default().push(id.as_str());
+            for t in terms(text) {
+                if let Some(ids) = postings.get_mut(&t) {
+                    ids.push(key);
+                }
             }
-            words.insert(id.as_str(), tokens);
         }
     }
     let mut found = BTreeMap::<&str, (Rank, Option<Via>)>::new();
-    let mut seeds = Vec::new();
-    match seed {
-        Seed::Cue(cue) => {
-            if cue.trim().is_empty() {
-                return Err("empty_cue");
-            }
-            let tokens = terms(cue);
-            let cue = cue.to_lowercase();
-            for (&id, words) in &words {
-                let Data::Memory { text } = &g.entries[id].data else {
-                    unreachable!()
-                };
-                let exact = text.to_lowercase().contains(&cue);
-                let score =
-                    words.intersection(&tokens).count() + if exact { tokens.len() + 1 } else { 0 };
-                if score > 0 {
-                    found.insert(id, (Rank::Direct(score), None));
-                    seeds.push(id);
-                }
-            }
-            seeds.sort_by_key(|id| std::cmp::Reverse(found[id].0));
-            seeds.truncate(limit);
-        }
-        Seed::From(id) => {
-            let Some((&id, _)) = words.get_key_value(id) else {
-                return Err("missing_memory");
-            };
-            seeds.push(id);
-        }
-    }
     let mut offer = |id: &'a str, via: Via<'a>, r: Rank| {
         if found.get(id).is_none_or(|(prev, _)| *prev < r) {
             found.insert(id, (r, Some(via)));
         }
     };
-    for &from in &seeds {
-        for (link, entry) in g.incident(from) {
-            if let Data::Link {
-                from: src,
+    for (link, entry) in g.incident(from) {
+        if let Data::Link {
+            from: src,
+            to,
+            weight,
+            kind,
+        } = &entry.data
+            && !kind.starts_with("suggested:")
+            && src == from
+            && to != from
+            && *weight > 0.
+            && matches!(
+                g.entries.get(to).map(|e| &e.data),
+                Some(Data::Memory { .. })
+            )
+        {
+            // Positive finite weights sort in the same order as their bits.
+            offer(
                 to,
-                weight,
-                kind,
-            } = &entry.data
-                && !kind.starts_with("suggested:")
-                && src == from
-                && to != from
-                && *weight > 0.
-                && words.contains_key(to.as_str())
-            {
-                // Positive finite weights sort in the same order as their bits.
-                offer(
-                    to,
-                    Via::Link { from, link },
-                    Rank::Explicit(weight.to_bits()),
-                );
-            }
+                Via::Link { from, link },
+                Rank::Explicit(weight.to_bits()),
+            );
         }
-        for term in &words[from] {
-            let ids = &postings[term];
-            for &id in ids {
-                if id != from {
-                    offer(
-                        id,
-                        Via::Term {
-                            from,
-                            term: term.clone(),
-                        },
-                        Rank::SharedTerm(std::cmp::Reverse(ids.len())),
-                    );
-                }
+    }
+    for (term, ids) in &postings {
+        for &id in ids {
+            if id != from {
+                offer(
+                    id,
+                    Via::Term {
+                        from,
+                        term: term.clone(),
+                    },
+                    Rank::SharedTerm(std::cmp::Reverse(ids.len())),
+                );
             }
         }
     }
@@ -222,15 +198,15 @@ mod tests {
         g
     }
     #[test]
-    fn lexical_seeds_expand_once_and_explain_why() {
+    fn following_an_id_explains_shared_terms() {
         let g = sample();
-        let hits = recall(&g, Seed::Cue("exhibit"), &[], 10).unwrap();
+        let hits = follow(&g, "b", &[], 10).unwrap();
         assert_eq!(
             hits.items.iter().map(|h| h.id).collect::<Vec<_>>(),
-            ["b", "c", "a"]
+            ["c", "a"]
         );
         assert!(matches!(
-            hits.items[2].via,
+            hits.items[1].via,
             Some(Via::Term { from: "b", .. })
         ));
         assert!(!hits.limited);
@@ -238,29 +214,21 @@ mod tests {
     #[test]
     fn directed_parallel_links_keep_the_strongest_path() {
         let g = sample();
-        let hits = recall(&g, Seed::From("a"), &[], 1).unwrap();
+        let hits = follow(&g, "a", &[], 1).unwrap();
         assert!(hits.limited);
         assert!(matches!(
             hits.items[0].via,
             Some(Via::Link { link: "af", .. })
         ));
-        assert!(
-            recall(&g, Seed::From("c"), &[], 10)
-                .unwrap()
-                .items
-                .is_empty()
-        );
-        let more = recall(&g, Seed::From("a"), &["f".into(), "b".into()], 10).unwrap();
+        assert!(follow(&g, "c", &[], 10).unwrap().items.is_empty());
+        let more = follow(&g, "a", &["f".into(), "b".into()], 10).unwrap();
         assert_eq!(more.items.len(), 1);
         assert_eq!(more.items[0].id, "c");
     }
     #[test]
     fn japanese_cues_work_without_whitespace() {
         let g = sample();
-        let hits = recall(&g, Seed::Cue("海外"), &[], 10).unwrap();
-        assert_eq!(
-            hits.items.iter().map(|h| h.id).collect::<Vec<_>>(),
-            ["e", "d"]
-        );
+        let hits = follow(&g, "e", &[], 10).unwrap();
+        assert_eq!(hits.items.iter().map(|h| h.id).collect::<Vec<_>>(), ["d"]);
     }
 }

@@ -12,7 +12,6 @@ use store::Store;
 struct Query {
     from: Option<String>,
     no_random: bool,
-    dense: bool,
     batch: bool,
     offset: Option<usize>,
     seed: Option<u64>,
@@ -27,10 +26,6 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     while let Some(flag) = args.next() {
         if flag == "--batch" && !q.batch {
             q.batch = true;
-            continue;
-        }
-        if flag == "--dense" && !q.dense {
-            q.dense = true;
             continue;
         }
         if flag == "--no-random" && !q.no_random {
@@ -67,7 +62,9 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             _ => return Err("invalid_request"),
         }
     }
-    if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
+    if (q.batch && (q.from.is_some() || q.no_random))
+        || (q.offset.is_some() && (!q.batch || q.seed.is_none()))
+    {
         return Err("invalid_request");
     }
     if let Some(path) = file {
@@ -143,16 +140,12 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     if seeds.is_empty() {
         return Ok(out);
     }
-    let mut groups: Vec<_> = if q.dense {
+    let mut groups: Vec<_> = if crate::search::has_model() {
         #[cfg(not(feature = "local-search"))]
         return Err("local_search_disabled");
         #[cfg(feature = "local-search")]
         {
-            let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
-                .map_err(|_| "model_error")?;
-            let vectors = recall::search::Vectors::new(
-                encoder.index(&docs.texts).map_err(|_| "embedding_error")?,
-            );
+            let (_, vectors) = crate::search::encode(&docs.texts)?;
             seeds
                 .iter()
                 .map(|&seed| docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed))))

@@ -3,15 +3,13 @@ use crate::{Result, storage_error};
 use graph::{Data, Entry};
 use recall::search::{Corpus, Index};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet, hash_map::RandomState};
-use std::hash::BuildHasher;
+use std::collections::{BTreeMap, HashSet};
 use store::Store;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Method {
     Lexical,
     Hybrid,
-    Random(Option<u64>),
     None,
     Defer,
 }
@@ -19,7 +17,6 @@ impl Method {
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "lexical" => Ok(Self::Lexical),
-            "random" => Ok(Self::Random(None)),
             "none" => Ok(Self::None),
             "defer" => Ok(Self::Defer),
             "hybrid" if cfg!(feature = "local-search") => Ok(Self::Hybrid),
@@ -31,7 +28,6 @@ impl Method {
         match self {
             Self::Lexical => "lexical",
             Self::Hybrid => "hybrid",
-            Self::Random(_) => "random",
             Self::None => "none",
             Self::Defer => "defer",
         }
@@ -54,14 +50,7 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
     let vectors: Option<recall::search::Vectors> = None;
     #[cfg(feature = "local-search")]
     let vectors = if method == Method::Hybrid {
-        let path = crate::root::database()?;
-        let mut encoder =
-            language::Encoder::open(path.parent().unwrap()).map_err(|_| "model_error")?;
-        Some(recall::search::Vectors::new(
-            encoder
-                .index(&corpus.texts)
-                .map_err(|_| "embedding_error")?,
-        ))
+        Some(crate::search::encode(&corpus.texts)?.1)
     } else {
         None
     };
@@ -74,7 +63,6 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
         }
     }
     let mut edges = BTreeMap::new();
-    let rng = RandomState::new();
     let rev = graph.version.checked_add(1).ok_or("version_exhausted")?;
     for from in &origins {
         let Some(i) = corpus.position(from) else {
@@ -82,20 +70,6 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
         };
         let mut candidates = if let Some(idx) = &index {
             idx.rank(recall::tokens(corpus.texts[i]))
-        } else if let Method::Random(seed) = method {
-            let mut v: Vec<_> = (0..ids.len()).collect();
-            for j in 0..v.len() {
-                let draw = match seed {
-                    None => rng.hash_one((i, j)),
-                    Some(key) => {
-                        let digest = fragment::fingerprint(format!("{key}:{i}:{j}").as_bytes());
-                        u64::from_str_radix(&digest[..16], 16).unwrap()
-                    }
-                };
-                let k = j + (draw % (v.len() - j) as u64) as usize;
-                v.swap(j, k);
-            }
-            v
         } else {
             continue;
         };

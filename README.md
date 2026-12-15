@@ -16,12 +16,13 @@ Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
 The [concept](docs/concept.md) and [evaluation plan](docs/design/evaluation.md)
 describe the research goals.
 
-## Search experiments
+## Recall
 
-Use `lexical_graph` for model-free BM25 with associations. Build with
-`cargo build --release --locked --features local-search` for optional
-[Japanese and semantic search](docs/design/local-search.md). The default
-remains `classic`. See [paired queries](docs/spec/memory.md#compare-recall-profiles)
+Ask with `{"cue":"Frost"}` or follow a memory with `{"from":"a"}`.
+Cortex ranks text matches and follows weighted links. Build with
+`cargo build --release --locked --features local-search` to add
+[local Japanese and semantic evidence](docs/design/local-search.md)
+to the same interface. See [paired queries](docs/spec/memory.md#compare-recall-results)
 and [scoped inspection](docs/spec/memory.md#select-and-summarize).
 
 ## Markdown pipelines
@@ -48,8 +49,7 @@ before running a pipeline again.
 - [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
 - [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
 
-For a [short dream](docs/design/dreams.md), run `cortex explore --batch --dense`
-with local semantic resources or `cortex explore --batch` for lexical search.
+For a [short dream](docs/design/dreams.md), run `cortex explore --batch`.
 Review the union of ten neighborhoods and send any edits to `cortex mutate`
 with the returned version as `base`. For a focused pass use
 `cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)

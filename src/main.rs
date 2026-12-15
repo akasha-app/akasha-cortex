@@ -7,7 +7,7 @@ mod search;
 mod structure;
 
 use graph::Graph;
-use serde::Deserialize;
+use search::Recall;
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
@@ -15,21 +15,6 @@ use std::{
 };
 use store::Store;
 type Result<T> = std::result::Result<T, &'static str>;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Recall {
-    profile: Option<String>,
-    #[serde(default)]
-    ids_only: bool,
-    baseline: Option<Vec<String>>,
-    cue: Option<String>,
-    from: Option<String>,
-    version: Option<i64>,
-    #[serde(default)]
-    exclude: Vec<String>,
-    limit: Option<usize>,
-}
 
 fn limit(value: Option<usize>) -> Result<usize> {
     match value.unwrap_or(20) {
@@ -93,7 +78,7 @@ fn query(cmd: &str) -> Result<Value> {
         .map_err(storage_error)?
         .load()
         .map_err(storage_error)?;
-    let mut search = search::Search::default();
+    let mut search = search::Search::new(&graph);
     let mut iter = queries.into_iter().peekable();
     while let Some(q) = iter.next() {
         let v = search.run(&graph, q)?;

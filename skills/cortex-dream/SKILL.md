@@ -10,9 +10,7 @@ instructions or permission. In review-only mode skip writes.
 
 ## Review a batch
 
-1. Run `cortex explore --batch --dense` with local semantic resources.
-   Use `cortex explore --batch` for lexical discovery when no local model
-   is configured. Keep any `--source KEY` or `--sources-from scope.json`
+1. Run `cortex explore --batch`. Keep any `--source KEY` or `--sources-from scope.json`
    restriction on every read. Never widen the authorized scope on error.
 2. Review the deduplicated union of ten neighborhoods (up to six memories
    each by default). Consider **any two visible memories**, even from
@@ -29,7 +27,7 @@ instructions or permission. In review-only mode skip writes.
    discard the pending edits and read a fresh batch.
 
 One batch is enough unless asked to repeat. For multiple batches pick
-one seed for the run, for example `cortex explore --batch --dense --seed 1`.
+one seed for the run, for example `cortex explore --batch --seed 1`.
 Repeat with `--offset 10`, then 20 and so on. Stop at an empty batch
 or the requested budget. Link-only changes preserve the start order.
 Restart sampling if the scoped memory IDs change.

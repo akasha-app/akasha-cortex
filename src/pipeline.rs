@@ -96,13 +96,6 @@ fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Resul
 pub fn mutations(args: Vec<OsString>) -> Result<()> {
     let method = match args.as_slice() {
         [] => None,
-        [flag, value, opt, seed] if flag == "--connect" && value == "random" && opt == "--seed" => {
-            Some(crate::connect::Method::Random(Some(
-                seed.to_str()
-                    .and_then(|s| s.parse().ok())
-                    .ok_or("invalid_request")?,
-            )))
-        }
         [flag, value] if flag == "--connect" => Some(crate::connect::Method::parse(
             value.to_str().ok_or("invalid_request")?,
         )?),

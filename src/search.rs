@@ -1,81 +1,94 @@
-use crate::{Recall, Result, check_version, limit};
+use crate::{Result, check_version, limit};
 use graph::Graph;
 use recall::search::{Corpus, Index};
+use serde::Deserialize;
 use serde_json::{Value, json};
-#[derive(Default)]
-pub struct Search {
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recall {
+    #[serde(default)]
+    ids_only: bool,
+    baseline: Option<Vec<String>>,
+    cue: Option<String>,
+    from: Option<String>,
+    version: Option<i64>,
+    #[serde(default)]
+    exclude: Vec<String>,
+    limit: Option<usize>,
+}
+
+pub struct Search<'a> {
+    docs: Corpus<'a>,
     lexical: Option<Index>,
     #[cfg(feature = "local-search")]
-    ja: Option<(language::Japanese, Index)>,
+    japanese: Option<language::Japanese>,
     #[cfg(feature = "local-search")]
-    dense: Option<(language::Encoder, recall::search::Vectors)>,
+    semantic: Option<(language::Encoder, recall::search::Vectors)>,
 }
-impl Search {
-    #[cfg(feature = "local-search")]
-    fn local(&mut self, docs: &Corpus, cue: &str, profile: &str) -> Result<Vec<usize>> {
-        let mut ranks = vec![];
-        if profile != "dense" {
-            if self.ja.is_none() {
-                let ja = language::Japanese::open().map_err(|_| "dictionary_error")?;
-                let idx = Index::new(&docs.texts, |s| ja.terms(s));
-                self.ja = Some((ja, idx));
+
+pub fn has_model() -> bool {
+    cfg!(feature = "local-search") && std::env::var_os("ORT_DYLIB_PATH").is_some()
+}
+
+#[cfg(feature = "local-search")]
+pub fn encode(texts: &[&str]) -> Result<(language::Encoder, recall::search::Vectors)> {
+    let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
+        .map_err(|_| "model_error")?;
+    let vectors = encoder.index(texts).map_err(|_| "embedding_error")?;
+    Ok((encoder, recall::search::Vectors::new(vectors)))
+}
+
+impl<'a> Search<'a> {
+    pub fn new(graph: &'a Graph) -> Self {
+        Self {
+            docs: Corpus::new(graph),
+            lexical: None,
+            #[cfg(feature = "local-search")]
+            japanese: None,
+            #[cfg(feature = "local-search")]
+            semantic: None,
+        }
+    }
+    fn rank(&mut self, cue: &str) -> Result<Vec<usize>> {
+        if cue.trim().is_empty() {
+            return Err("empty_cue");
+        }
+        #[cfg(feature = "local-search")]
+        if self.lexical.is_none() && std::env::var_os("CORTEX_IPADIC").is_some() {
+            self.japanese = Some(language::Japanese::open().map_err(|_| "dictionary_error")?);
+        }
+        let analyze = |text: &str| {
+            #[cfg(feature = "local-search")]
+            if let Some(ja) = &self.japanese {
+                return ja.terms(text);
             }
-            let (ja, idx) = self.ja.as_ref().unwrap();
-            ranks = idx.rank(ja.terms(cue));
-            if profile == "japanese" {
-                return Ok(ranks);
+            recall::tokens(text)
+        };
+        let texts = &self.docs.texts;
+        let lexical = self
+            .lexical
+            .get_or_insert_with(|| Index::new(texts, analyze))
+            .rank(analyze(cue));
+        #[cfg(feature = "local-search")]
+        if has_model() {
+            if self.semantic.is_none() {
+                self.semantic = Some(encode(texts)?);
             }
+            let (enc, idx) = self.semantic.as_mut().unwrap();
+            let q = enc.query(cue).map_err(|_| "embedding_error")?;
+            return Ok(recall::search::fuse(&lexical, &idx.rank(&q), texts.len()));
         }
-        if self.dense.is_none() {
-            let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
-                .map_err(|_| "model_error")?;
-            let vectors = encoder.index(&docs.texts).map_err(|_| "embedding_error")?;
-            self.dense = Some((encoder, recall::search::Vectors::new(vectors)));
-        }
-        let (encoder, vectors) = self.dense.as_mut().unwrap();
-        let query = encoder.query(cue).map_err(|_| "embedding_error")?;
-        let dense = vectors.rank(&query);
-        if profile == "dense" {
-            Ok(dense)
-        } else {
-            Ok(recall::search::fuse(&ranks, &dense, docs.texts.len()))
-        }
+        Ok(lexical)
     }
     pub fn run(&mut self, graph: &Graph, q: Recall) -> Result<Value> {
         check_version(graph, q.version)?;
         let n = limit(q.limit)?;
-        let profile = q.profile.as_deref().unwrap_or("classic");
         let hits = match (q.cue.as_deref(), q.from.as_deref()) {
-            (None, Some(id)) if profile == "classic" => {
-                recall::recall(graph, recall::Seed::From(id), &q.exclude, n)?
-            }
-            (Some(cue), None) if profile == "classic" => {
-                recall::recall(graph, recall::Seed::Cue(cue), &q.exclude, n)?
-            }
+            (None, Some(id)) => recall::follow(graph, id, &q.exclude, n)?,
             (Some(cue), None) => {
-                if cue.trim().is_empty() {
-                    return Err("empty_cue");
-                }
-                let docs = Corpus::new(graph);
-                let direct = match profile {
-                    "lexical" | "lexical_graph" => self
-                        .lexical
-                        .get_or_insert_with(|| Index::new(&docs.texts, recall::tokens))
-                        .rank(recall::tokens(cue)),
-                    #[cfg(feature = "local-search")]
-                    "japanese" | "dense" | "hybrid" | "graph" => self.local(&docs, cue, profile)?,
-                    #[cfg(not(feature = "local-search"))]
-                    "japanese" | "dense" | "hybrid" | "graph" => {
-                        return Err("local_search_disabled");
-                    }
-                    _ => return Err("invalid_request"),
-                };
-                docs.results(
-                    direct,
-                    matches!(profile, "graph" | "lexical_graph"),
-                    &q.exclude,
-                    n,
-                )
+                let ranked = self.rank(cue)?;
+                self.docs.results(ranked, true, &q.exclude, n)
             }
             _ => return Err("invalid_request"),
         };

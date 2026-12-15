@@ -180,19 +180,38 @@ fn score(views: Option<usize>, bilingual: bool) {
             "unexpected corpus"
         );
     }
+    let ordered: Vec<_> = items.iter().map(|v| v["text"].as_str().unwrap()).collect();
+    let control = recall::search::Index::new(&ordered, recall::tokens);
     for profile in ["lexical", "lexical_graph"] {
         let requests = cases
             .iter()
             .map(|c| {
                 json!({
-                    "profile":profile, "version":version, "limit":5, "ids_only":true,
+                    "version":version, "limit":5, "ids_only":true,
                     "cue":texts[c.anchor], "exclude":[format!("m{}",c.anchor)]
                 })
                 .to_string()
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let results = cli(&["recall"], &requests);
+        let results = if profile == "lexical" {
+            cases
+                .iter()
+                .map(|c| {
+                    let anchor = format!("m{}", c.anchor);
+                    let ids: Vec<_> = control
+                        .rank(recall::tokens(texts[c.anchor]))
+                        .into_iter()
+                        .map(|i| &items[i]["id"])
+                        .filter(|id| **id != anchor)
+                        .take(5)
+                        .collect();
+                    json!({"version":version,"ids":ids})
+                })
+                .collect()
+        } else {
+            cli(&["recall"], &requests)
+        };
         assert_eq!(results.len(), cases.len());
         let mut unique = BTreeSet::new();
         let mut totals = [0.; 5];

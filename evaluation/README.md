@@ -166,8 +166,8 @@ a performance estimate for dreams nor a theoretical upper bound.
 
 Use a new blind directory and judge for every condition. Replace
 `./round init` in the preparation step with `./round init none`,
-`./round init random`, `./round init lexical` or `./round init hybrid`.
-The random control fixes seed 1. Hybrid initialization requires building
+`./round init lexical` or `./round init hybrid`.
+For the historical random control, initialize with `none` and apply `evaluation/random-initial.jsonl` using the same procedure as the frozen hybrid control. Hybrid initialization requires building
 the binary with `--features local-search` and configuring the
 [local encoder](../docs/design/local-search.md). For a model-free replay
 of the hybrid arm, initialize with `none` and apply the frozen synthetic
@@ -183,7 +183,7 @@ six-item view, one edit opportunity per view and ten views per batch.
 The seeds select identical starting IDs across arms. Candidate memories
 can differ as initial links occupy view slots. Use each arm's own recorded
 edits. Replaying another arm's choices would miss this effect. Only
-initialization uses vectors. All scored graph lookups use `lexical_graph`.
+initialization uses vectors. Use a model-free build for scoring.
 
 Each supplied trace starts from its matching initial store. Run
 `./score replay` in the fresh judge as above. Expect 42 lines per arm,
@@ -197,7 +197,7 @@ one reviewer session each and cannot establish a population effect.
 To separate import cost from review time, emit the fixture once with
 `AKASHA_DATA="$PWD/data" ./round batch < year.md` in a prepared directory
 with a copy of the document. Time the release binary on this batch with
-`./cortex mutate --connect METHOD`, adding `--seed 1` only for random.
+`./cortex mutate --connect METHOD`. Random initialization timings are historical.
 Use a fresh private data root each time. For the cached variant, copy
 only the completed synthetic embedding cache into a fresh private cortex
 directory before timing. Check the full graph against its reference.

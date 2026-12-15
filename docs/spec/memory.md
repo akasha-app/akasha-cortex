@@ -71,7 +71,7 @@ By default, lexical ranking creates up to two outgoing suggestions per
 origin, with weights 1/2 and 1/3 in rank order. Skip self and existing
 association pairs. `next` records order independently. A `suggested:lexical`
 link can be reweighted or removed like any other association. The
-`lexical_graph` and `graph` profiles follow suggestions. Classic skips them.
+Cue lookup follows suggestions. Explicit ID traversal skips them.
 
 Use `cortex mutate --connect METHOD` to select a policy explicitly.
 This also opts new unkeyed additions into initialization.
@@ -80,14 +80,8 @@ This also opts new unkeyed additions into initialization.
 | ------- | ------------------------------------------------------------------------------------------ |
 | lexical | Rank by BM25.                                                                              |
 | hybrid  | Fuse lexical ranks with local semantic ranks. Requires the local-search build and encoder. |
-| random  | Sample destinations for an experimental control.                                           |
 | none    | Mark complete without adding routes.                                                       |
 | defer   | Keep pending for another invocation.                                                       |
-
-For a repeatable random control, use `cortex mutate --connect random --seed 1`.
-The unsigned 64-bit seed applies only to random initialization. The same
-ordered corpus and binary produce the same shuffle. This option is
-independent of the seed used by `explore`.
 
 A separate final JSON line reports `method`, `version`, `created`, `pending`
 and, when work was drained, `processed`. It appears for explicit policies
@@ -113,6 +107,7 @@ no authority. Each operation in a batch targets a different ID.
       "source": "s1"
     },
     { "op": "add", "id": "b", "text": "Frost uses reed stock." },
+    { "op": "link", "id": "ab", "from": "a", "to": "b" },
     { "op": "add", "id": "c", "text": "Allow overnight drying." },
     {
       "op": "link",
@@ -155,44 +150,28 @@ IDs fail even after retirement. No automatic deduplication by text occurs.
       "rev": 1,
       "type": "memory",
       "text": "Frost uses reed stock.",
-      "via": { "from": "a", "term": "frost" }
+      "via": { "from": "a", "link": "ab" }
     }
   ]
 }
 ```
 
-In the default `classic` profile, direct hits come first. Cortex expands the best seeds once. Explicit
-outgoing links rank by weight, followed by shared terms with rarer terms
-first. Each memory appears once with its strongest path. An implicit path
-is computed on demand and has no stored link ID. A match suggests a place
-to look. The caller checks applicability before acting.
+A cue searches the current memories and follows one weighted outgoing
+step from the best 20 matches. The default build uses BM25 over words
+and non-ASCII bigrams. With [local resources](../design/local-search.md),
+the same request can use a Japanese dictionary and semantic evidence.
+A link that improves a rank appears in `via`. Check applicability at the
+source before acting. The examples use the default build.
 
-## Compare recall profiles
+## Compare recall results
 
-Send one object per line to `cortex recall` to share a snapshot, indexes
-and local model across queries. Read one result per input in order.
-Check exit status before using a batch. A later error can follow earlier
-results. Each input can pin `version`. Only `classic` supports `from`.
-
-| Cue profile     | Evidence                                                 |
-| --------------- | -------------------------------------------------------- |
-| `classic`       | Original term, link and shared-term order                |
-| `lexical`       | BM25 on lowercase runs and non-ASCII character bigrams   |
-| `lexical_graph` | Lexical BM25 with a weighted outgoing step               |
-| `japanese`      | BM25 on IPADIC dictionary forms with surface fallback    |
-| `dense`         | Exact cosine ranking of local multilingual E5 embeddings |
-| `hybrid`        | Reciprocal rank fusion of Japanese and dense retrieval   |
-| `graph`         | Hybrid with a weighted outgoing step                     |
-
-The last four require [local search resources](../design/local-search.md).
-Missing resources produce an error. No profile downloads files.
-A vector neighbor may be unrelated. The agent decides whether to use it.
-
-For example, send the following two requests together.
+Send one object per line to share a snapshot, indexes and local model.
+Read one response per input in order. Each request can pin `version`.
+Check exit status because a later error can follow earlier responses.
 
 ```jsonl
-{"cue":"Frost","profile":"lexical","limit":2,"ids_only":true}
-{"cue":"Frost","profile":"lexical_graph","limit":2,"ids_only":true,"baseline":["a","b"]}
+{"cue":"Frost","limit":2,"ids_only":true}
+{"cue":"Drying","limit":2,"ids_only":true,"baseline":["a","b"]}
 ```
 
 `ids_only` replaces `items` with ordered `ids`. Supply the saved ordered
@@ -204,7 +183,7 @@ and controls the comparison. Version checks cannot replay a past query.
 ## Follow a result without guessing a keyword
 
 Send another `cortex recall` request. Choose either `cue` or `from`.
-The agent carries forward the version and any IDs it wants to skip.
+A `from` step returns explicit outgoing routes by weight and then memories sharing rare terms. It needs no encoder. The agent carries forward the version and any IDs it wants to skip.
 
 ```json
 { "from": "b", "version": 1, "exclude": ["a", "b"] }
@@ -236,7 +215,7 @@ An empty result only describes this step. No read changes graph weights.
 ```sh
 cortex explore
 cortex explore --from b --limit 10
-cortex explore --dense --no-random
+cortex explore --no-random
 cortex explore --sources-from scope.json --version 8
 ```
 
@@ -255,7 +234,7 @@ empty lists. An absent or out-of-scope explicit seed returns `missing_memory`.
 One snapshot supplies `version`, `items`, `links` and `limited`. The seed
 comes first. Alternate distinct adjacent memories in ID order with
 unconnected BM25 matches for the seed text, then exhaust the remaining
-list up to the budget. The default uses no model. With `--dense`, use [local semantic ranking](../design/local-search.md) instead of BM25 on the scoped snapshot. Exploration
+list up to the budget. Use [semantic ranking](../design/local-search.md) when a local encoder is configured, otherwise BM25. Exploration
 includes incoming, outgoing, disabled, parallel and document-order edges
 between the seed and returned memories. An item need not have a stored link.
 
@@ -270,8 +249,8 @@ even when both endpoints are visible. These selectors do not grant access.
 ### Joint exploration
 
 ```sh
-cortex explore --batch --dense --seed 1
-cortex explore --batch --dense --seed 1 --offset 10
+cortex explore --batch --seed 1
+cortex explore --batch --seed 1 --offset 10
 ```
 
 `--batch` draws up to ten distinct starts, takes `--limit` items from
@@ -279,7 +258,7 @@ each (default six), and returns their union once in the usual response.
 Process starts first, then each successive rank in start order. Include
 all in-scope links between displayed memories within the byte budget.
 There is no distinguished first cue or extra random neighbor in this
-mode. Omit `--dense` for BM25. Do not combine `--batch` with `--from`.
+mode. Do not combine `--batch` with `--from` or `--no-random`.
 
 For repeated batches, choose a fixed unsigned seed and advance `--offset`
 by ten. The offset counts distinct starts in the stream of consecutive
@@ -352,8 +331,8 @@ cue, then submit a `mutate` batch against the inspected snapshot.
 The last three operations require `base`. Use it for any edit based on
 a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal
 of that link. The same target can still be found by text or another link.
-The default kind is `related`. The new graph profiles skip `next` links.
-Classic traversal still includes them.
+The default kind is `related`. Cue lookup skips `next` links.
+ID traversal still includes them.
 A weight expresses retrieval preference only.
 
 [External dreams](../design/dreams.md) describe the longer-term feedback

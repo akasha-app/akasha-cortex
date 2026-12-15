@@ -14,7 +14,7 @@ fn compare_rank_changes_without_disclosing_text() {
         json!({"changes":[{"op":"add","id":"a","text":"reef reef"},{"op":"add","id":"b","text":"reef dive ocean"},{"op":"add","id":"c","text":"dry"},{"op":"link","id":"l","from":"a","to":"c"}]}),
         true,
     );
-    let q = json!({"cue":"reef","limit":2,"profile":"lexical_graph","ids_only":true,"baseline":["b","a"]});
+    let q = json!({"cue":"reef","limit":2,"ids_only":true,"baseline":["b","a"]});
     let r = run(d.path(), "recall", q, true);
     assert_eq!(r["ids"], json!(["a", "c"]));
     assert_eq!(r["removed"], json!(["b"]));
@@ -212,8 +212,8 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
         true,
     );
     assert_eq!(
-        run(p, "recall", cue.clone(), true)["items"][1]["id"],
-        "show"
+        run(p, "recall", cue.clone(), true)["items"][0]["id"],
+        "proof"
     );
     assert_eq!(run(p, "recall", follow.clone(), true)["items"], json!([]));
     run(p, "mutate", record.clone(), true);
@@ -365,19 +365,19 @@ fn stream_pages_and_compare_associations() {
         p,
         "recall",
         vec![
-            json!({"cue":"Frost","profile":"lexical","ids_only":true}),
-            json!({"cue":"Frost","profile":"lexical_graph"}),
-            json!({"cue":"Frost","profile":"lexical_graph","exclude":["a"],"ids_only":true}),
+            json!({"cue":"Frost","ids_only":true}),
+            json!({"cue":"Frost"}),
+            json!({"cue":"Frost","exclude":["a"],"ids_only":true}),
         ],
     );
-    assert_eq!(rs[0]["ids"], json!(["a", "b"]));
+    assert_eq!(rs[0]["ids"], json!(["a", "c", "b"]));
     assert_eq!(rs[1]["items"][1]["via"]["link"], "l2");
     assert_eq!(rs[2]["ids"], json!(["c", "b"]));
 }
 #[cfg(feature = "local-search")]
 #[test]
 #[ignore = "requires IPADIC, multilingual E5 and ONNX Runtime"]
-fn compare_local_profiles() {
+fn recall_with_local_resources() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     run(
@@ -394,54 +394,18 @@ fn compare_local_profiles() {
         ]}),
         true,
     );
-    let joint = explore(p, &["--batch", "--dense", "--seed", "1"], true);
+    let joint = explore(p, &["--batch", "--seed", "1"], true);
     assert_eq!(joint["items"].as_array().unwrap().len(), 7);
     assert_eq!(joint["links"].as_array().unwrap().len(), 1);
-    let neighbors = explore(p, &["--from", "shipping", "--dense", "--no-random"], true);
+    let neighbors = explore(p, &["--from", "shipping", "--no-random"], true);
     assert_eq!(neighbors["items"][0]["id"], "shipping");
     assert!(neighbors["items"].as_array().unwrap().len() > 1);
-    let profiles = [
-        "classic",
-        "lexical",
-        "lexical_graph",
-        "japanese",
-        "dense",
-        "hybrid",
-        "graph",
-    ];
-    let cues = [
-        "送料を抑えたい",
-        "送る",
-        "PX-17",
-        "PX-17 Frost",
-        "lower shipping expenses",
-        "天体観測",
-    ];
-    let qs = profiles
-        .iter()
-        .flat_map(|profile| {
-            cues.iter()
-                .map(move |cue| json!({"cue":cue,"profile":profile,"limit":2,"ids_only":true}))
-        })
-        .collect();
-    let rs = lines(p, "recall", qs);
-    assert_eq!(rs.len(), profiles.len() * cues.len());
-    for (profile, rows) in profiles.iter().zip(rs.chunks(cues.len())) {
-        println!(
-            "{profile} {:?}",
-            rows.iter()
-                .map(|r| r["ids"].to_string())
-                .collect::<Vec<_>>()
-        );
-    }
-    assert_eq!(rs[3 * cues.len() + 1]["ids"][0], "parcel");
-    assert_eq!(rs[4 * cues.len()]["ids"][0], "shipping");
-    assert_eq!(rs[6 * cues.len() + 3]["ids"], json!(["job", "dry"]));
-    assert_eq!(rs[4 * cues.len() + 4]["ids"][0], "shipping");
-    assert_eq!(
-        rs[6 * cues.len() + 5]["ids"][0],
-        rs[5 * cues.len() + 5]["ids"][0]
-    );
+    let qs = ["送料を抑えたい", "PX-17 Frost", "lower shipping expenses"]
+        .map(|cue| json!({"cue":cue,"limit":2,"ids_only":true}));
+    let rs = lines(p, "recall", qs.into());
+    assert_eq!(rs[0]["ids"][0], "shipping");
+    assert_eq!(rs[1]["ids"], json!(["job", "dry"]));
+    assert_eq!(rs[2]["ids"][0], "shipping");
 }
 fn explore(p: &Path, args: &[&str], ok: bool) -> Value {
     let o = Command::new(env!("CARGO_BIN_EXE_cortex"))
@@ -613,7 +577,7 @@ fn dream_checkpoints_surface_both_recoveries_and_regressions() {
     let evaluate = || {
         let requests = cases
             .iter()
-            .map(|(cue, _)| json!({"profile":"lexical_graph","cue":cue,"limit":2,"ids_only":true}))
+            .map(|(cue, _)| json!({"cue":cue,"limit":2,"ids_only":true}))
             .collect();
         let rows = lines(p, "recall", requests);
         assert_eq!(rows.len(), cases.len());
@@ -784,4 +748,28 @@ fn joint_exploration_bounds_long_text_and_returns_only_visible_links() {
         explore(p, &["--batch", "--seed", "1", "--offset", "100"], true)["items"],
         json!([])
     );
+}
+#[test]
+fn retrieval_names_and_exploration_options_are_unambiguous() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[{"op":"add","id":"a","text":"reef"}]}),
+        true,
+    );
+    for profile in ["classic", "lexical_graph", "semantic", "dense", "graph"] {
+        assert_eq!(
+            run(p, "recall", json!({"cue":"reef","profile":profile}), false)["error"],
+            "invalid_request"
+        );
+    }
+    for args in [
+        vec!["--batch", "--no-random"],
+        vec!["--dense"],
+        vec!["--semantic"],
+    ] {
+        assert_eq!(explore(p, &args, false)["error"], "invalid_request");
+    }
 }
