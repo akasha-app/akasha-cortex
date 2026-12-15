@@ -51,17 +51,17 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
     let index = matches!(method, Method::Lexical | Method::Hybrid)
         .then(|| Index::new(&corpus.texts, recall::tokens));
     #[cfg(not(feature = "local-search"))]
-    let vectors: Option<Vec<Vec<f32>>> = None;
+    let vectors: Option<recall::search::Vectors> = None;
     #[cfg(feature = "local-search")]
     let vectors = if method == Method::Hybrid {
         let path = crate::root::database()?;
         let mut encoder =
             language::Encoder::open(path.parent().unwrap()).map_err(|_| "model_error")?;
-        Some(
+        Some(recall::search::Vectors::new(
             encoder
                 .passages(&corpus.texts)
                 .map_err(|_| "embedding_error")?,
-        )
+        ))
     } else {
         None
     };
@@ -74,7 +74,7 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
         }
     }
     let mut edges = BTreeMap::new();
-    let mut rng = RandomState::new().hash_one(graph.version);
+    let rng = RandomState::new();
     let rev = graph.version.checked_add(1).ok_or("version_exhausted")?;
     for from in &origins {
         let Some(i) = corpus.position(from) else {
@@ -84,16 +84,16 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
             idx.rank(recall::tokens(corpus.texts[i]))
         } else if method == Method::Random {
             let mut v: Vec<_> = (0..ids.len()).collect();
-            for j in (1..v.len()).rev() {
-                rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
-                v.swap(j, rng as usize % (j + 1));
+            for j in 0..v.len() {
+                let k = j + rng.hash_one((i, j)) as usize % (v.len() - j);
+                v.swap(j, k);
             }
             v
         } else {
             continue;
         };
         if let Some(v) = &vectors {
-            let dense = recall::search::dense(v, &v[i]);
+            let dense = v.rank(v.get(i));
             candidates = recall::search::fuse(&candidates, &dense, ids.len());
         }
         for (rank, to) in candidates

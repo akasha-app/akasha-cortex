@@ -59,13 +59,35 @@ impl Index {
         order(&scores)
     }
 }
-pub fn dense(vectors: &[Vec<f32>], query: &[f32]) -> Vec<usize> {
-    order(
-        &vectors
+pub struct Vectors {
+    unique: Vec<Vec<f32>>,
+    members: Vec<usize>,
+}
+impl Vectors {
+    pub fn new(vectors: Vec<Vec<f32>>) -> Self {
+        let mut groups = HashMap::new();
+        let mut unique = Vec::new();
+        let mut members = Vec::with_capacity(vectors.len());
+        for vector in vectors {
+            let bits: Vec<_> = vector.iter().map(|f| f.to_bits()).collect();
+            members.push(*groups.entry(bits).or_insert_with(|| {
+                unique.push(vector);
+                unique.len() - 1
+            }));
+        }
+        Self { unique, members }
+    }
+    pub fn get(&self, i: usize) -> &[f32] {
+        &self.unique[self.members[i]]
+    }
+    pub fn rank(&self, query: &[f32]) -> Vec<usize> {
+        let scores: Vec<_> = self
+            .unique
             .iter()
             .map(|v| 1. + f64::from(v.iter().zip(query).map(|(a, b)| a * b).sum::<f32>()))
-            .collect::<Vec<_>>(),
-    )
+            .collect();
+        order(&self.members.iter().map(|&i| scores[i]).collect::<Vec<_>>())
+    }
 }
 pub fn fuse(left: &[usize], right: &[usize], size: usize) -> Vec<usize> {
     let mut scores = vec![0.; size];
@@ -190,5 +212,15 @@ impl<'a> Corpus<'a> {
             })
             .collect();
         Results { items, limited }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn identical_vectors_share_work_but_keep_both_ids() {
+        let index = Vectors::new(vec![vec![0., 1.], vec![1., 0.], vec![0., 1.]]);
+        assert_eq!(index.unique.len(), 2);
+        assert_eq!(index.rank(index.get(2)), [0, 2, 1]);
     }
 }

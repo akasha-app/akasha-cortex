@@ -8,7 +8,7 @@ pub struct Search {
     #[cfg(feature = "local-search")]
     ja: Option<(language::Japanese, Index)>,
     #[cfg(feature = "local-search")]
-    dense: Option<(language::Encoder, Vec<Vec<f32>>)>,
+    dense: Option<(language::Encoder, recall::search::Vectors)>,
 }
 impl Search {
     #[cfg(feature = "local-search")]
@@ -32,11 +32,11 @@ impl Search {
             let vectors = encoder
                 .passages(&docs.texts)
                 .map_err(|_| "embedding_error")?;
-            self.dense = Some((encoder, vectors));
+            self.dense = Some((encoder, recall::search::Vectors::new(vectors)));
         }
         let (encoder, vectors) = self.dense.as_mut().unwrap();
         let query = encoder.query(cue).map_err(|_| "embedding_error")?;
-        let dense = recall::search::dense(vectors, &query);
+        let dense = vectors.rank(&query);
         if profile == "dense" {
             Ok(dense)
         } else {
