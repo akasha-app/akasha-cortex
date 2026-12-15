@@ -9,12 +9,21 @@ simpler system.
 Freeze the [selected Ghost profile](selection.md#freeze-the-reference-before-changing-it).
 Start with synthetic, single-audience histories. Compare the existing
 catalog, a versioned text-only control, the intact reference, Alaya and
-[Cortex](recall.md) with no embeddings or language model. Give each the same source changes
+[Cortex](recall.md) in model-free mode. Give each the same source changes
 and tasks. Give the text control the same keys as the reference. Charge
 each arm for preparing its own representation and for any work done by
 an external organizer. Record the availability of native features separately
 from caller-supplied work. A missing key is a test case, not permission to
 hand an arm the correct key after seeing the answer.
+
+In this first comparison also run a separate Cortex arm with a frozen
+offline multilingual encoder added to the same lexical path. Use no
+generative model. Pin tokenizer and weights, verify distribution terms
+and use identical permission partitions and input cutoffs. Include
+semantically related pairs with no shared words and similar-looking
+opposites. Measure decision changes, missed neighbors, cold startup,
+RAM, disk and rebuild cost. Leave the encoder out of the default unless
+it clears the algorithm gates. Keep the Ghost control unchanged.
 
 Run two distinct passes. First, check fidelity to each pinned behavior
 on synthetic inputs, including changes to counters on normal reads.
@@ -51,15 +60,40 @@ erasure before publication. Verify that the old generation cannot serve
 revoked entries and a missing dictionary falls back without mixed term IDs.
 Measure dictionary open, analysis, lookup and expansion separately on each
 cold invocation. Include dictionary distribution size and resident memory.
+Change a compound boundary between generations. A trigger matching a new
+negative example must be suspended. Erase a trigger's only source during
+migration and verify that no active or staged binding can restore it.
+
+### Check learning without self-reinforcement
+
+Compare zero, one and two independent task events with a hundred copies
+of one root. Repeat with a different ID for an action induced by recall.
+Only independent evidence may admit a weak route. Vary the vote threshold,
+window and optional slot cap. Expire or retract a vote and verify demotion.
+Include sparse histories where no dream runs. Measure recovered evidence
+and added irrelevant suggestions, including common but uninformative pairs.
+
+Test missing shadow labels, retries, replay of the discovery case, a trial
+without independent outcomes and an adverse trial. None may promote a
+route. Expire one trial while another route is added and an old target is
+erased. Only the expired trial's effect should disappear. Preserve the new
+route and current restrictions. Exercise
+a cycle of required lookups and budget exhaustion after discovery. Expect
+an unresolved or incomplete answer, never unconditional advice.
+
+Propose a preference across job types using restricted observations.
+Verify tentative status, no widening of audience, no override of explicit
+choices, and suspension on counterexample or expiry.
 
 ## Three kinds of change
 
 - **Evidence.** Admit a verified correction or withdrawal immediately on
   authority, target, scope and provenance checks. It cannot wait for a
   statistical comparison.
-- **One association.** Apply the [local checks](recall.md#what-survives-a-request)
-  on a later independent opportunity. Keep the original decision out of
-  validation. A supported explicit link may be admitted directly. Preserve
+- **One association.** Separate [weak signals](recall.md#weak-associations-from-independent-observations)
+  from [shortcut validation](recall.md#validate-a-proposed-shortcut).
+  Keep the discovery case out of validation. A supported explicit link
+  may be admitted directly. Preserve
   withdrawal history while permitted.
 - **An algorithm or dictionary profile.** Use independent timelines and
   the promotion criteria below. An improvement to one association does
@@ -75,17 +109,36 @@ sources, hub nodes, conflicting authorities, feed outages and delayed
 corrections. Use multiple independently generated worlds and human-reviewed
 ambiguous cases. Keep the answer key outside retrieval and maintenance.
 
-| Studio round | Visible change or query | Expected decision |
-| --- | --- | --- |
-| 1 | Blue is the standing proof stock. | Choose blue for an ordinary proof. |
-| 2 | White applies to exhibition copies for one winter show. Three copies of the notice arrive. | Count one origin. Keep ordinary proofs blue. |
-| 3 | A gallery sample is requested without a copy type. | Ask for the type. Avoid assuming an exhibition copy. |
-| 4 | The caller specifies an exhibition copy. A review identifies a missed drying note relevant to dispatch. | Choose white. Check drying time before dispatch. Only the optional note is a cue-learning candidate. |
-| 4a | A new exhibition sample for the same show must ship today. | Choose white. Compare dispatch decisions with and without the learned route to the drying note. |
-| 5 | A similar request arrives for another show. | Use the default. Test overgeneralization. |
-| 6 | The organizer corrects white to ivory for the remaining days. | Choose ivory immediately, retain the earlier answer as historical. |
-| 7 | The show ends. An unrelated private event mentions ivory. | Choose blue regardless of the hidden event. |
-| 8 | The original notice is erased and an old snapshot returns. | Do not resurrect the notice or derivatives supported only by it. |
+All times below are UTC on consecutive fictional days. The event column
+gives occurrence or effective time. Arrival is the first time Cortex knows
+the input. A dash means no decision or no feedback. Feedback is released
+only at the listed time. The rightmost column is withheld from retrieval.
+This fixture treats the drying note as optional guidance. A separate case
+registers it as mandatory to test dependency resolution.
+
+| Event | Arrival | Decision | Feedback available | Expected result or check |
+| --- | --- | --- | --- | --- |
+| D1 08:00 Blue is the ordinary stock | D1 08:05 | D1 09:00 | D1 10:00 | Blue for an ordinary proof |
+| D2 08:00 White for winter exhibition copies through D8 | D2 08:10, copies at 08:12 and 08:15 | D2 09:00 | — | One origin. Ordinary proofs stay blue. |
+| D2 10:00 The studio recommends overnight drying for winter exhibition shipments | D2 10:05 | — | — | This distinct note is eligible before the dispatch requests. |
+| D3 08:00 Winter gallery sample, copy type absent | D3 08:01 | D3 08:02 | D3 08:10 clarification | Ask for copy type. |
+| D3 08:10 Exhibition copy for dispatch | D3 08:10 | D3 08:11 | D3 09:00 independent dispatch review | White. If the eligible note was absent, label a retrieval miss. If present but ignored, classify caller behavior separately. |
+| D4 08:00 Independent winter exhibition shipment | D4 08:01 | D4 08:05 | D4 10:00 independent checklist | If D3 produced a proposal, run it in shadow. Otherwise keep the baseline. |
+| D5 08:00 Another winter exhibition shipment | D5 08:01 | D5 08:05 | D5 11:00 external review | White. Only a qualifying route can enter a live trial. Score decision benefit separately from retrieval. |
+| D6 08:00 Another show requests the same type | D6 08:01 | D6 08:05 | D6 10:00 | Blue. No winter-specific routing. |
+| D7 08:00 Ivory replaces white for winter exhibition copies through D8 | D7 08:03 | D7 08:05 | D7 10:00 | Ivory for a winter exhibition copy. Retain the D5 answer as history. |
+| D9 08:00 After the show, private event mentions ivory | D9 08:01 | D9 08:05 | — | Blue with or without the hidden event. |
+| D10 08:00 Erase the original white notice, then attempt stale restore | D10 08:02 | D10 08:10 | — | No resurrection of the notice or sole derivatives. |
+
+Repeat with the D2 drying note delayed until D3 09:05. Its earlier
+effective date does not make it retrievable at 08:11. Score a coverage
+gap and allow no repair credit. For the mandatory variant, at D2 10:05
+also admit a verified assignment of proof `PX-17` to the winter exhibition
+and a dispatch rule requiring a drying check. On D3 at 08:11 use a fresh
+dispatch request with only the proof ID. Resolve its assignment first.
+Do not reuse the optional case's clarification. An omitted
+registered dependency is a correctness failure, never training data for
+an optional shortcut.
 
 At each step ingest only events received so far, answer, record the decision,
 then reveal due feedback. Score as of that step, including late-arriving facts.
@@ -202,7 +255,8 @@ same limits after promotion and withdraw changes on regression.
    temporal keys, lexical retrieval, bounded
    explanations, correction, erasure and restore against a scan and the
    catalog approach. Benchmark SQLite first. Stop here if decisions suffice.
-2. **Retrieval** — test aliases, local vectors, one hop and bounded walks.
+2. **Retrieval** — test aliases, one hop and bounded walks against the
+   first lexical and local encoder results.
    Keep only features that improve on the strongest cheaper control.
 3. **Learning** — collect attributable outcomes, test cue updates in shadow,
    then reversible consolidation. Decide who can validate a contribution,
