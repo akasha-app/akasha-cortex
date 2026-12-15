@@ -64,3 +64,27 @@ fn check(doc: &str, cases: &[Value]) {
     assert_eq!(groups.len(), 8);
     assert!(groups.values().all(|&n| n == 4));
 }
+#[test]
+fn matched_queries_cover_every_cross_language_target_once() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../evaluation/bilingual/cases.json")).unwrap();
+    let probes: Vec<Value> =
+        serde_json::from_str(include_str!("../evaluation/bilingual/probes.json")).unwrap();
+    let doc = include_str!("../evaluation/bilingual/memories.md");
+    let mut unique = std::collections::BTreeSet::new();
+    let cross = cases
+        .iter()
+        .filter(|x| matches!(x["direction"].as_str(), Some("ja-en" | "en-ja")))
+        .collect::<Vec<_>>();
+    assert_eq!(probes.len(), 16);
+    assert_eq!(probes.len(), cross.len());
+    for (p, c) in probes.iter().zip(cross) {
+        assert_eq!(p["anchor"], c["anchor"]);
+        assert_eq!(p["target"], c["decision"]);
+        for key in ["translation", "paraphrase"] {
+            let cue = p[key].as_str().unwrap();
+            assert_eq!(cue.is_ascii(), c["direction"] == "en-ja");
+            assert!(!cue.is_empty() && !doc.contains(cue) && unique.insert(cue));
+        }
+    }
+}

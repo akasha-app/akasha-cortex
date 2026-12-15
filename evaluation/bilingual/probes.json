@@ -1,0 +1,98 @@
+[
+  {
+    "anchor": 117,
+    "target": 11,
+    "translation": "余った藍色の釉薬は元の瓶に戻さず、再生用のバケツに入れる。",
+    "paraphrase": "使い残した藍のうわぐすりは新品と混ぜずに回収容器へ。"
+  },
+  {
+    "anchor": 41,
+    "target": 43,
+    "translation": "The cedar lunch box is handmade, so the body must also be sent in for lid repairs.",
+    "paraphrase": "The maker needs both halves of the wooden bento box to fix the top."
+  },
+  {
+    "anchor": 56,
+    "target": 120,
+    "translation": "伊織先生は授業のある日には昼食前しか来客に会えない。",
+    "paraphrase": "講義の日に伊織教授を訪ねるなら午前中に限る。"
+  },
+  {
+    "anchor": 13,
+    "target": 83,
+    "translation": "Seats in the Shiomi Library reading room require a numbered ticket from the counter.",
+    "paraphrase": "Pick up a queue slip at the desk before sitting down to read at Shiomi."
+  },
+  {
+    "anchor": 4,
+    "target": 15,
+    "translation": "レナは羽毛でくしゃみが出るので、化繊の寝具を頼んだ。",
+    "paraphrase": "レナが泊まるときはダウンを避けて人工繊維の布団にする。"
+  },
+  {
+    "anchor": 112,
+    "target": 87,
+    "translation": "Mina the interpreter cannot wear anything with a strong scent.",
+    "paraphrase": "Avoid heavily perfumed accessories for our translator Mina."
+  },
+  {
+    "anchor": 115,
+    "target": 89,
+    "translation": "先生が替わってから、絵の教室は火曜から日曜に恒久的に移った。",
+    "paraphrase": "デッサンの新しい講師になって以来、毎週通うのは日曜日で火曜日ではない。"
+  },
+  {
+    "anchor": 14,
+    "target": 36,
+    "translation": "The handover is complete and Nagi is now in charge of the final subtitle review.",
+    "paraphrase": "Nagi has taken over signing off the captions."
+  },
+  {
+    "anchor": 105,
+    "target": 54,
+    "translation": "日没後は門番が予備の鍵をすべて預かる。",
+    "paraphrase": "暗くなったら合鍵一式の保管は守衛に任せる。"
+  },
+  {
+    "anchor": 10,
+    "target": 124,
+    "translation": "Only outdoor exhibitions by the sea require works to be put in waterproof sleeves.",
+    "paraphrase": "Art shown outside on the coast is the one case where water-resistant covers are mandatory."
+  },
+  {
+    "anchor": 47,
+    "target": 121,
+    "translation": "博物館の学芸員ソルには大きな文字で印刷したものが必要だ。",
+    "paraphrase": "展示担当のソルさん用には文字サイズを上げて刷る。"
+  },
+  {
+    "anchor": 72,
+    "target": 99,
+    "translation": "The Moss harbor branch can accept parcels only at the rear loading entrance.",
+    "paraphrase": "Use the back delivery gate for all shipments to the waterfront Moss shop."
+  },
+  {
+    "anchor": 44,
+    "target": 16,
+    "translation": "直近二回の中庭コンサートは雨で急遽屋内に移すことになった。",
+    "paraphrase": "この前もその前も降雨で庭の演奏会は土壇場で室内開催に変わった。"
+  },
+  {
+    "anchor": 106,
+    "target": 48,
+    "translation": "The glue for hand binding took a whole extra day to dry again.",
+    "paraphrase": "Once more the adhesive on the handmade books needed another 24 hours to set."
+  },
+  {
+    "anchor": 70,
+    "target": 28,
+    "translation": "定期便のプラスチック封筒の試験は終わったので、また紙に戻す。",
+    "paraphrase": "お試しの樹脂製メーラーは終了。継続購入のお届けには従来の紙袋を使う。"
+  },
+  {
+    "anchor": 114,
+    "target": 29,
+    "translation": "The suspension of calendar shipments for inventory was lifted yesterday.",
+    "paraphrase": "As of yesterday the stocktake no longer prevents dispatching calendars."
+  }
+]
