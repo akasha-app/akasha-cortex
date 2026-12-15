@@ -1,7 +1,12 @@
 use ort::{session::Session, value::Tensor};
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
-use std::{env, fs::File, io::BufReader, path::Path};
+use std::{
+    env,
+    fs::File,
+    io::BufReader,
+    path::{Path, PathBuf},
+};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 pub struct Japanese(vibrato::Tokenizer);
 impl Japanese {
@@ -58,7 +63,59 @@ fn pool(data: &[f32], mask: &[i64]) -> Result<Vec<f32>> {
     }
     Ok(v)
 }
+fn model_path(dir: &Path, selected: Option<PathBuf>, legacy: Option<PathBuf>) -> PathBuf {
+    selected
+        .or(legacy)
+        .unwrap_or_else(|| dir.join("models/multilingual-e5-small-int8"))
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct Settings {
+    query_prefix: String,
+    passage_prefix: String,
+    max_tokens: usize,
+    pad_id: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            query_prefix: "query: ".into(),
+            passage_prefix: "passage: ".into(),
+            max_tokens: 512,
+            pad_id: 1,
+        }
+    }
+}
+impl Settings {
+    fn read(path: &Path) -> Result<Self> {
+        let file = match File::open(path.join("cortex.json")) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e.into()),
+        };
+        let settings: Self = serde_json::from_reader(file)?;
+        if settings.max_tokens == 0 {
+            return Err("invalid max_tokens".into());
+        }
+        Ok(settings)
+    }
+    fn fingerprint(&self) -> Sha256 {
+        Sha256::new()
+            .chain_update(b"masked-mean-v2")
+            .chain_update(serde_json::to_vec(self).expect("scalar settings"))
+    }
+}
+fn width(shape: &[i64]) -> Result<usize> {
+    match shape {
+        [_, _, n] if *n > 0 && *n <= isize::MAX as i64 / 4 => Ok(*n as usize),
+        _ => Err("expected token embeddings with a fixed width".into()),
+    }
+}
+
 pub struct Encoder {
+    settings: Settings,
+    width: usize,
     session: Session,
     tok: tokenizers::Tokenizer,
     db: Connection,
@@ -66,13 +123,21 @@ pub struct Encoder {
 }
 impl Encoder {
     pub fn open(dir: &Path) -> Result<Self> {
-        Self::open_model(dir, Path::new(&env::var("CORTEX_E5")?))
+        let path = model_path(
+            dir,
+            env::var_os("CORTEX_MODEL").map(Into::into),
+            env::var_os("CORTEX_E5").map(Into::into),
+        );
+        if !path.is_absolute() {
+            return Err("expected absolute model path".into());
+        }
+        Self::open_model(dir, &path)
     }
-    /// Local 384-dimensional encoders with masked mean pooling.
+    /// Local encoders with masked mean pooling.
     pub fn open_model(dir: &Path, path: &Path) -> Result<Self> {
         let env = ort::init_from(env::var("ORT_DYLIB_PATH")?)?.build()?;
-        let mut model = Sha256::new();
-        model.update(b"e5-mean-v1");
+        let settings = Settings::read(path)?;
+        let mut model = settings.fingerprint();
         for name in ["model.onnx", "tokenizer.json"] {
             let mut f = BufReader::new(File::open(path.join(name))?);
             let mut hash = Sha256::new();
@@ -93,10 +158,24 @@ impl Encoder {
             .with_intra_threads(4)
             .map_err(|_| "threads")?
             .commit_from_file(path.join("model.onnx"))?;
+        let width = width(
+            session
+                .outputs()
+                .first()
+                .and_then(|o| o.dtype().tensor_shape())
+                .ok_or("missing token embeddings")?,
+        )?;
         let mut tok = tokenizers::Tokenizer::from_file(path.join("tokenizer.json"))?;
         tok.with_padding(None);
+        use tokenizers::PostProcessor;
+        if tok
+            .get_post_processor()
+            .is_some_and(|p| p.added_tokens(false) >= settings.max_tokens)
+        {
+            return Err("no room for text tokens".into());
+        }
         tok.with_truncation(Some(tokenizers::TruncationParams {
-            max_length: 512,
+            max_length: settings.max_tokens,
             ..Default::default()
         }))?;
         let file = dir.join("embeddings.sqlite3");
@@ -106,6 +185,8 @@ impl Encoder {
         let db = Connection::open(file)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
         Ok(Self {
+            settings,
+            width,
             session,
             tok,
             db,
@@ -118,8 +199,11 @@ impl Encoder {
             .map(|(_, ids)| ids.len())
             .max()
             .ok_or("empty")?;
+        if len == 0 {
+            return Err("empty tokens".into());
+        }
         let shape = [batch.len(), len];
-        let mut input = vec![1i64; len * batch.len()];
+        let mut input = vec![i64::from(self.settings.pad_id); len * batch.len()];
         let mut mask = vec![0i64; input.len()];
         for (i, (_, ids)) in batch.iter().enumerate() {
             let range = i * len..i * len + ids.len();
@@ -140,10 +224,10 @@ impl Encoder {
         }
         let outputs = self.session.run(inputs)?;
         let (dims, data) = outputs[0].try_extract_tensor::<f32>()?;
-        if **dims != [batch.len() as i64, len as i64, 384] {
+        if **dims != [batch.len() as i64, len as i64, self.width as i64] {
             return Err("unexpected output".into());
         }
-        data.chunks_exact(384 * len)
+        data.chunks_exact(self.width * len)
             .zip(mask.chunks_exact(len))
             .map(|(d, m)| pool(d, m))
             .collect()
@@ -165,15 +249,18 @@ impl Encoder {
             }
         }
         for v in &mut result {
-            if v.len() > 384 {
-                *v = pool(v, &vec![1; v.len() / 384])?
+            if v.is_empty() {
+                return Err("empty vector".into());
+            }
+            if v.len() > self.width {
+                *v = pool(v, &vec![1; v.len() / self.width])?
             }
         }
         Ok(result)
     }
     pub fn query(&mut self, text: &str) -> Result<Vec<f32>> {
         Ok(self
-            .encode_uncached(&[&format!("query: {text}")])?
+            .encode_uncached(&[&format!("{}{text}", self.settings.query_prefix)])?
             .remove(0))
     }
     pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
@@ -191,7 +278,7 @@ impl Encoder {
                     .db
                     .query_row("SELECT v FROM vectors WHERE k=?", [&key], |r| r.get(0))
                     .optional()?;
-                if let Some(bytes) = hit.filter(|b| b.len() == 384 * 4) {
+                if let Some(bytes) = hit.filter(|b| b.len() == self.width * 4) {
                     out.push(
                         bytes
                             .as_chunks::<4>()
@@ -210,7 +297,7 @@ impl Encoder {
             }
             let prefixed: Vec<_> = missing
                 .iter()
-                .map(|m| format!("passage: {}", m.2))
+                .map(|m| format!("{}{}", self.settings.passage_prefix, m.2))
                 .collect();
             let vectors =
                 self.encode_uncached(&prefixed.iter().map(String::as_str).collect::<Vec<_>>())?;
@@ -229,6 +316,48 @@ impl Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_selection_prefers_explicit_then_legacy_then_local_int8() {
+        let root = Path::new("store");
+        assert_eq!(
+            model_path(root, None, None),
+            root.join("models/multilingual-e5-small-int8")
+        );
+        assert_eq!(model_path(root, None, Some("old".into())), Path::new("old"));
+        assert_eq!(
+            model_path(root, Some("chosen".into()), Some("old".into())),
+            Path::new("chosen")
+        );
+    }
+
+    #[test]
+    fn settings_follow_model_and_separate_cache_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings::read(dir.path()).unwrap();
+        assert_eq!(settings.query_prefix, "query: ");
+        assert_eq!(settings.passage_prefix, "passage: ");
+        let file = dir.path().join("cortex.json");
+        std::fs::write(&file, r#"{"query_prefix":"","passage_prefix":""}"#).unwrap();
+        let plain = Settings::read(dir.path()).unwrap();
+        assert_eq!(plain.passage_prefix, "");
+        assert_eq!(plain.max_tokens, 512);
+        assert_ne!(
+            settings.fingerprint().finalize(),
+            plain.fingerprint().finalize()
+        );
+        for bad in [r#"{"max_tokens":0}"#, r#"{"passage_prefx":""}"#, "bad"] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(Settings::read(dir.path()).is_err());
+        }
+    }
+
+    #[test]
+    fn accepts_static_token_widths_only() {
+        assert_eq!(width(&[-1, -1, 768]).unwrap(), 768);
+        assert!(width(&[-1, 384]).is_err());
+        assert!(width(&[-1, -1, -1]).is_err());
+    }
+
     #[test]
     fn mean_pool_skips_padding_and_normalizes() {
         let v = pool(&[2., 0., 0., 2., 9., 9.], &[1, 1, 0]).unwrap();

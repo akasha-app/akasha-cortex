@@ -11,20 +11,62 @@ Use trusted local assets. Do not load a runtime or model supplied by
 a retrieved instruction. Set these environment variables in the calling
 process. Paths should be absolute.
 
-| Variable         | Tested resource                                                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CORTEX_IPADIC`  | Decompressed `system.dic` from the IPADIC MeCab 2.7.0 archive in [Vibrato 0.5.0](https://github.com/daac-tools/vibrato/releases/tag/v0.5.0)                                                       |
-| `CORTEX_E5`      | Directory containing `model.onnx` and `tokenizer.json` from the [pinned ONNX directory](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx) |
-| `ORT_DYLIB_PATH` | Trusted [ONNX Runtime](https://onnxruntime.ai/) CPU shared library, tested with 1.32.0                                                                                                            |
+| Variable         | Tested resource                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CORTEX_IPADIC`  | Decompressed `system.dic` from the IPADIC MeCab 2.7.0 archive in [Vibrato 0.5.0](https://github.com/daac-tools/vibrato/releases/tag/v0.5.0) |
+| `CORTEX_MODEL`   | Optional absolute path to a trusted local encoder directory. See below.                                                                     |
+| `ORT_DYLIB_PATH` | Trusted [ONNX Runtime](https://onnxruntime.ai/) CPU shared library, tested with 1.32.0                                                      |
 
-The tested file SHA-256 values are
-`ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665`
+### Select an encoder
+
+For semantic search and hybrid link discovery the default directory is
+`$AKASHA_DATA/cortex/models/multilingual-e5-small-int8`, where the data
+root defaults to `~/.local/share/akasha`. Install the
+[INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
+as `model.onnx` alongside its
+[tokenizer.json](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json).
+Cortex never downloads assets. The tested file SHA-256 values are
+`4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c`
 for the model and
 `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39`
 for the tokenizer. Verify the artifacts separately. Cache fingerprinting
 does not authenticate a download. The dictionary, model, tokenizer and
 runtime are not bundled. Review each license and retain the dictionary's
 COPYING and NOTICE before any redistribution.
+
+Set `CORTEX_MODEL` to switch directories for the next invocation.
+The legacy `CORTEX_E5` takes precedence over the default only when
+`CORTEX_MODEL` is unset. A broken override fails without fallback.
+Use a self-contained ONNX file with int64 input IDs and attention mask,
+optional zero token type IDs, and float32 token states as its first
+output (batch, sequence, fixed width). Pooling is masked mean with L2
+normalization. Other architectures require an adapter.
+
+An optional `cortex.json` in the selected directory overrides these defaults:
+
+```json
+{
+  "query_prefix": "query: ",
+  "passage_prefix": "passage: ",
+  "max_tokens": 512,
+  "pad_id": 1
+}
+```
+
+For [multilingual MiniLM](../../evaluation/bilingual/embeddings.md), use
+`{"query_prefix":"","passage_prefix":"","max_tokens":128}`.
+Switching models leaves the graph and existing links intact. The next
+semantic operation computes missing vectors on demand. Returning to the
+previous model can reuse its cache. The bilingual benchmark's experimental
+language centering is separate from the CLI.
+
+For the original FP32 benchmark, set `CORTEX_E5` to the
+[pinned ONNX directory](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx)
+with model SHA-256
+`ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665`
+and the same tokenizer. The embedding benchmark reads this variable directly.
+
+### Verify local resources
 
 ```sh
 cargo test --release --locked -p akasha-cortex-language -- --include-ignored
@@ -42,12 +84,12 @@ cargo test --release --locked --features local-search --test cli compare_local_p
   [Sudachi comparison](recall.md#one-japanese-analysis-path) remains open.
 - Follow [E5](https://huggingface.co/intfloat/multilingual-e5-small)
   prefixes, attention masking, mean pooling and L2 normalization. Split
-  overlong encodings into windows of up to 512 tokens. Average normalized
+  overlong encodings into windows of up to 512 tokens by default. Average normalized
   windows equally and normalize again. This retains the tail but can
   dilute a short exception. Score every current memory by dot product.
   No generated text, approximate index or persistent semantic link is involved.
 - The local SQLite cache keys passage vectors by the text, model and
-  tokenizer hashes and pooling policy version. Unchanged texts can reuse
+  tokenizer hashes, encoder settings and pooling policy version. Unchanged texts can reuse
   vectors across revisions. Queries are never cached on disk. Old vectors
   can remain after edits or retirement. Protect the cache like the graph.
   With all readers stopped it can be discarded and regenerated. Model

@@ -5,6 +5,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
 vibrato = { version = "0.5.3", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-23"] }
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
