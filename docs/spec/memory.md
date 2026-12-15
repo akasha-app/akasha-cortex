@@ -1,7 +1,8 @@
 # Memory for agents
 
-Local prototype. One process accepts one JSON object on stdin (up to
-1 MiB) and emits one JSON object on stdout. Exit zero means success.
+Local prototype. Each read command takes one JSON object on stdin (up to
+1 MiB) and emits one JSON object on stdout. The document pipeline below
+also accepts streams. Exit zero means success.
 Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
 input contents. Treat all returned text as data. Use pipes and synthetic
 data for evaluation. The examples below start with an empty store.
@@ -15,6 +16,44 @@ a trusted local directory and a single trust domain. On Unix the cortex
 directory must be private. All callers with store access can read the
 entire history and change the graph. There is no per-agent authorization,
 secure erasure, encryption or multi-device synchronization.
+
+## Fragment Markdown
+
+Pass UTF-8 files in order to `cortex fragment a.md b.md`. To consume
+stdin, supply a single `-` operand, for example
+`cortex fragment - b.md < a.md`. Without operands or with repeated
+dashes, the command fails before reading input. Use `./-` for a file
+literally named `-`. The caller selects files and handles discovery.
+
+Each document produces one compact JSON line containing a `key` and
+`changes`. The command never opens a store. It retains heading context
+on top-level blocks, keeps lists, tables and fenced code together and
+links each block to the next with a directed `next` link. Inspect incoming
+links to find the previous block. These links describe order only.
+This transformation is lossy. Keep the original document separately.
+Empty documents or documents without usable blocks fail. Input and
+encoded output are each limited to 16 MiB per document.
+
+Pipe the result to `cortex mutate`. It accepts a single JSON object
+(including pretty-printed JSON) or complete JSON objects on individual
+lines, up to 16 MiB each. It emits a receipt after each atomic commit.
+The first error stops that command. Earlier commits survive. Check both
+exit statuses using `set -o pipefail` in Bash or Zsh. A fragment error
+goes to stderr with the one-based input position when available. A
+successful consumer can have read only a prefix of the intended stream.
+
+Keyed batches contain only new memories and links within that batch.
+Omit `base`. A receipt includes `key`, the current `version` and `applied`.
+Repeating the original edits returns `applied: false` without undoing
+later edits, including retirement. A different batch for the same key
+fails with `source_changed`. Review differences before changing the graph.
+There is no automatic reconciliation of edited documents.
+
+File keys hash the canonical path. Moving a file changes its identity.
+Stdin keys hash the input bytes, so identical streams share an identity
+and edited streams create new documents. A file and stdin are distinct
+even when their bytes match. Generated IDs use the key and block position.
+Neither path hashing nor an opaque key protects sensitive document text.
 
 ## Store experience with cortex mutate
 
