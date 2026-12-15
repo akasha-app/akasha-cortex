@@ -430,5 +430,10 @@ fn compare_local_profiles() {
     }
     assert_eq!(rs[3 * cues.len() + 1]["ids"][0], "parcel");
     assert_eq!(rs[4 * cues.len()]["ids"][0], "shipping");
-    assert_eq!(rs[6 * cues.len() + 3]["ids"][1], "dry");
+    assert_eq!(rs[6 * cues.len() + 3]["ids"], json!(["job", "dry"]));
+    assert_eq!(rs[4 * cues.len() + 4]["ids"][0], "shipping");
+    assert_eq!(
+        rs[6 * cues.len() + 5]["ids"][0],
+        rs[5 * cues.len() + 5]["ids"][0]
+    );
 }

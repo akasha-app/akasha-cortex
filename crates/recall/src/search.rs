@@ -133,9 +133,14 @@ impl<'a> Corpus<'a> {
             tie[i] = rank;
         }
         for (i, s) in candidates {
-            score[i] += s;
+            if s > score[i] {
+                score[i] = s;
+                tie[i] = usize::MAX;
+            } else {
+                paths.remove(&i);
+            }
         }
-        let mut ranked = order(&score);
+        let mut ranked: Vec<_> = (0..score.len()).filter(|&i| score[i] > 0.).collect();
         ranked.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(tie[a].cmp(&tie[b])));
         ranked.retain(|&i| !exclude.iter().any(|x| x == self.ids[i]));
         let limited = ranked.len() > limit;
