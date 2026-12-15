@@ -1,0 +1,246 @@
+use ort::{session::Session, value::Tensor};
+use rusqlite::{Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
+use std::{env, fs::File, io::BufReader, path::Path};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub struct Japanese(vibrato::Tokenizer);
+impl Japanese {
+    pub fn open() -> Result<Self> {
+        let d = vibrato::Dictionary::read(BufReader::new(File::open(env::var("CORTEX_IPADIC")?)?))?;
+        Ok(Self(vibrato::Tokenizer::new(d)))
+    }
+    pub fn terms(&self, text: &str) -> Vec<String> {
+        let mut w = self.0.new_worker();
+        let mut terms = vec![];
+        for word in text.split_whitespace() {
+            for chunk in word.chars().collect::<Vec<_>>().chunks(4096) {
+                let sentence = chunk.iter().collect::<String>();
+                w.reset_sentence(&sentence);
+                w.tokenize();
+                for i in 0..w.num_tokens() {
+                    let t = w.token(i);
+                    let mut parts = t.feature().split(',');
+                    if matches!(parts.next(), Some("助詞" | "助動詞" | "記号")) {
+                        continue;
+                    }
+                    terms.push(
+                        parts
+                            .nth(5)
+                            .filter(|s| *s != "*")
+                            .unwrap_or(t.surface())
+                            .to_lowercase(),
+                    );
+                }
+            }
+        }
+        terms
+    }
+}
+
+fn pool(data: &[f32], mask: &[i64]) -> Result<Vec<f32>> {
+    if mask.is_empty() || !data.len().is_multiple_of(mask.len()) || data.is_empty() {
+        return Err("invalid tensor".into());
+    }
+    let mut v = vec![0.; data.len() / mask.len()];
+    for (row, &valid) in data.chunks_exact(v.len()).zip(mask) {
+        if valid != 0 {
+            for (a, b) in v.iter_mut().zip(row) {
+                *a += b;
+            }
+        }
+    }
+    let norm = v.iter().map(|a| a * a).sum::<f32>().sqrt();
+    if !norm.is_finite() || norm == 0. {
+        return Err("invalid vector".into());
+    }
+    for x in &mut v {
+        *x /= norm
+    }
+    Ok(v)
+}
+pub struct Encoder {
+    session: Session,
+    tok: tokenizers::Tokenizer,
+    db: Connection,
+    model: Sha256,
+}
+impl Encoder {
+    pub fn open(dir: &Path) -> Result<Self> {
+        let path = std::path::PathBuf::from(env::var("CORTEX_E5")?);
+        let env = ort::init_from(env::var("ORT_DYLIB_PATH")?)?.build()?;
+        let mut model = Sha256::new();
+        model.update(b"e5-mean-v1");
+        for name in ["model.onnx", "tokenizer.json"] {
+            let mut f = BufReader::new(File::open(path.join(name))?);
+            let mut hash = Sha256::new();
+            use std::io::Read;
+            let mut buf = [0; 65536];
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buf[..n]);
+            }
+            model.update(hash.finalize());
+        }
+        let session = Session::builder(&env)?
+            .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
+            .map_err(|_| "cpu")?
+            .with_intra_threads(4)
+            .map_err(|_| "threads")?
+            .commit_from_file(path.join("model.onnx"))?;
+        let mut tok = tokenizers::Tokenizer::from_file(path.join("tokenizer.json"))?;
+        tok.with_padding(None);
+        tok.with_truncation(Some(tokenizers::TruncationParams {
+            max_length: 512,
+            ..Default::default()
+        }))?;
+        let file = dir.join("embeddings.sqlite3");
+        if file.is_symlink() {
+            return Err("unsafe cache".into());
+        }
+        let db = Connection::open(file)?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
+        Ok(Self {
+            session,
+            tok,
+            db,
+            model,
+        })
+    }
+    fn infer(&mut self, batch: &[(usize, Vec<i64>)]) -> Result<Vec<Vec<f32>>> {
+        let len = batch
+            .iter()
+            .map(|(_, ids)| ids.len())
+            .max()
+            .ok_or("empty")?;
+        let shape = [batch.len(), len];
+        let mut input = vec![1i64; len * batch.len()];
+        let mut mask = vec![0i64; input.len()];
+        for (i, (_, ids)) in batch.iter().enumerate() {
+            let range = i * len..i * len + ids.len();
+            input[range.clone()].copy_from_slice(ids);
+            mask[range].fill(1);
+        }
+        let mut inputs = ort::inputs!["input_ids"=>Tensor::from_array((shape,input))?,"attention_mask"=>Tensor::from_array((shape,mask.clone()))?];
+        if self
+            .session
+            .inputs()
+            .iter()
+            .any(|i| i.name() == "token_type_ids")
+        {
+            inputs.push((
+                "token_type_ids".into(),
+                Tensor::from_array((shape, vec![0i64; mask.len()]))?.into(),
+            ));
+        }
+        let outputs = self.session.run(inputs)?;
+        let (dims, data) = outputs[0].try_extract_tensor::<f32>()?;
+        if **dims != [batch.len() as i64, len as i64, 384] {
+            return Err("unexpected output".into());
+        }
+        data.chunks_exact(384 * len)
+            .zip(mask.chunks_exact(len))
+            .map(|(d, m)| pool(d, m))
+            .collect()
+    }
+    fn encode(&mut self, texts: &[&str], prefix: &str) -> Result<Vec<Vec<f32>>> {
+        let mut result = vec![vec![]; texts.len()];
+        let mut jobs = vec![];
+        for (i, text) in texts.iter().enumerate() {
+            let enc = self.tok.encode(format!("{prefix}: {text}"), true)?;
+            for part in std::iter::once(&enc).chain(enc.get_overflowing()) {
+                jobs.push((i, part.get_ids().iter().copied().map(i64::from).collect()));
+            }
+        }
+        jobs.sort_by_key(|(_, ids): &(usize, Vec<i64>)| ids.len());
+        for batch in jobs.chunks(12) {
+            for ((i, _), v) in batch.iter().zip(self.infer(batch)?) {
+                result[*i].extend(v)
+            }
+        }
+        for v in &mut result {
+            if v.len() > 384 {
+                *v = pool(v, &vec![1; v.len() / 384])?
+            }
+        }
+        Ok(result)
+    }
+    pub fn query(&mut self, text: &str) -> Result<Vec<f32>> {
+        Ok(self.encode(&[text], "query")?.remove(0))
+    }
+    pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        let mut out = Vec::with_capacity(texts.len());
+        for batch in texts.chunks(192) {
+            let mut missing = vec![];
+            for text in batch {
+                let key = self
+                    .model
+                    .clone()
+                    .chain_update(text.as_bytes())
+                    .finalize()
+                    .to_vec();
+                let hit: Option<Vec<u8>> = self
+                    .db
+                    .query_row("SELECT v FROM vectors WHERE k=?", [&key], |r| r.get(0))
+                    .optional()?;
+                if let Some(bytes) = hit.filter(|b| b.len() == 384 * 4) {
+                    out.push(
+                        bytes
+                            .chunks_exact(4)
+                            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                            .collect(),
+                    );
+                } else {
+                    missing.push((out.len(), key, *text));
+                    out.push(vec![]);
+                }
+            }
+            if missing.is_empty() {
+                continue;
+            }
+            let vectors =
+                self.encode(&missing.iter().map(|m| m.2).collect::<Vec<_>>(), "passage")?;
+            let tx = self.db.transaction()?;
+            for ((i, key, _), v) in missing.into_iter().zip(vectors) {
+                let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                tx.execute("INSERT OR IGNORE INTO vectors VALUES(?,?)", [key, bytes])?;
+                out[i] = v;
+            }
+            tx.commit()?;
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mean_pool_skips_padding_and_normalizes() {
+        let v = pool(&[2., 0., 0., 2., 9., 9.], &[1, 1, 0]).unwrap();
+        assert!((v[0] - 0.5f32.sqrt()).abs() < 0.0001);
+        assert_eq!(v[0], v[1]);
+        assert!(pool(&[0., 0.], &[1]).is_err());
+    }
+    #[test]
+    #[ignore = "requires local IPADIC and multilingual E5 resources"]
+    fn real_language_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let analyzer = Japanese::open().unwrap();
+        assert!(analyzer.terms("荷物を送った").contains(&"送る".to_string()));
+        let mut encoder = Encoder::open(dir.path()).unwrap();
+        let v = encoder
+            .passages(&["配送コストを削減する", "ピアノを弾く"])
+            .unwrap();
+        let q = encoder.query("送料を抑えたい").unwrap();
+        let dot = |x: &Vec<f32>| x.iter().zip(&q).map(|(a, b)| a * b).sum::<f32>();
+        assert_eq!(q.len(), 384);
+        assert!(dot(&v[0]) > dot(&v[1]));
+        assert_eq!(
+            encoder.passages(&["配送コストを削減する"]).unwrap()[0],
+            v[0]
+        );
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "akasha-cortex-language"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+vibrato = { version = "0.5.3", default-features = false }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-23"] }
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
+sha2 = "0.11.3"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile.workspace = true
