@@ -31,6 +31,12 @@ or a short description of what changed. For example, send to `cortex recall`:
 { "cue": "PX-17", "limit": 5 }
 ```
 
+The default uses direct matches first. Try `"profile":"lexical_graph"`
+to let a strong association compete with weaker text matches. With a
+configured local encoder and dictionary, try `"profile":"graph"` for
+paraphrases. Dense retrieval can return irrelevant neighbors even when
+no memory applies. Use the default profile for a `from` request.
+
 Look for an exception, prior mistake or commitment that affects the task.
 A result with `via` is an association. Check its conditions and verify
 live facts at their source. A missing result cannot establish permission.
