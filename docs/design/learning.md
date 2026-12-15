@@ -1,10 +1,8 @@
 # How memory could improve without retraining
 
-**Alternative hypotheses.** The [reference choice](selection.md) takes
-precedence for the first comparison. The four roles, mandatory decision
-index, personalized walk, attribution formula and decay model below are
-independent proposals. Do not implement them as a package or blend them
-into the reference. Start with the [simpler controls](evaluation.md).
+**Design proposal.** The [initial retrieval path](recall.md) uses direct
+search and one bounded step. The walk, numerical credit and decay models
+below are later experiments. Keep the [Ghost control](selection.md) intact.
 A change to what Cortex believes and a change to what it retrieves require
 different evidence.
 
@@ -30,7 +28,8 @@ map feedback only where its target is unambiguous. A merge retains links to
 all parents. Never copy the full credit of a parent into every child.
 
 Track alternative justifications as sets of jointly required inputs. At
-least one complete, eligible set must survive. Flatten provenance to
+least one complete, eligible set must survive. Evaluate each set under
+current permissions before combining eligible support. Flatten provenance to
 originating events before counting support. A forwarded notice, its extract
 and a summary share one root. Cluster correlated reports conservatively.
 Unknown independence adds no corroboration bonus. A derived cycle with no
@@ -123,7 +122,8 @@ Use ranking for discovery and optional context such as a related drying note.
    task cues and optionally local vector neighbors. Normalize each channel
    by rank, then mix with fixed nonnegative shares renormalized over present
    channels. Cap repeated cues. Keep a lexical quota for rare exact names.
-3. Compare direct lookup, one hop and a bounded personalized walk. Let
+3. Start with [one hop](recall.md#discover-neighbors-without-a-permanent-similarity-graph).
+   Compare direct lookup and, in a separate experiment, a bounded personalized walk. Let
    `s` be normalized seed mass and `P` the outgoing transition matrix after
    filtering. Start at `p = s` and iterate
    `p_next = r*s + (1-r)*transpose(P)*p` with `0 < r < 1`.
@@ -166,6 +166,10 @@ If present but unseeded, test a scoped cue alias. If reached but cut off,
 test a ranking change. If shown but ignored, investigate the caller.
 In the studio, a confirmed miss can link “gallery sample” to a drying
 note inside the relevant task. It cannot make all samples white.
+
+Use the [route admission rules](recall.md#what-survives-a-request) first.
+
+### Optional experiment with graded weights
 
 Test sparse cue-to-fragment links before learning general graph weights.
 Create a candidate from a validated miss or attributed contribution.
@@ -228,9 +232,9 @@ Leave uncertain merges or abstractions pending trusted confirmation.
 
 Resolve conflicts conservatively, recompute dependencies and prune weak
 unsupported associations after a grace period. Protect sole support paths,
-rare constraints and open intentions. Evaluate against the previous generation
-on separate replay rounds. Publish atomically only if the [gates](evaluation.md)
-pass and inputs, policy and erasure epoch still match. Otherwise discard or
+rare constraints and open intentions. Use the [appropriate evaluation](evaluation.md#three-kinds-of-change)
+for each change. Publish a batch atomically only if its checks pass and
+inputs, policy and erasure epoch still match. Otherwise discard or
 rebase proposals on fresh inputs. Keep a change manifest with reasons and
 score deltas. Withdraw a regression by restoring the previous eligible
 generation and replaying later corrections and erasures. Never roll back

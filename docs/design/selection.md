@@ -1,10 +1,10 @@
 # Choosing one reference for Cortex
 
-**Recommendation for review.** Start with Ghost's versioned entries and
-context retrieval, using its supported model-free configuration. Keep the
-whole retrieval path together. Use the pinned behavior as the first
-independent implementation target. No upstream code, database format,
-prompts or fixtures are adopted. No implementation or trial has run.
+**Comparison baseline.** Keep Ghost's model-free retrieval path intact
+for comparison with the [independent Cortex proposal](recall.md).
+This document selects the closest existing control. It does not prescribe
+the Cortex implementation. No upstream code, database format, prompts or
+fixtures are adopted. No implementation or trial has run.
 
 ## How the choice was made
 
@@ -129,8 +129,9 @@ reference success.
 ## What would reverse the choice?
 
 - The inspected topic tokenizer strips non-ASCII letters from token ends.
-  An all-Japanese token can disappear from that channel. Other channels
-  require separate measurement. Compare English, Japanese and mixed cues
+  An all-Japanese token can disappear from that channel. Full-text search
+  separately [indexes CJK bigrams](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/cjk.go#L13-L99).
+  Compare English, Japanese and mixed cues
   without providing translated hints. If most useful links need manual
   keys or a model, the rationale for Ghost weakens.
 - The relinker compares pairs before limiting retained links. At 100,000

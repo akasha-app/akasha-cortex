@@ -22,7 +22,9 @@ Compare using the [same traces](evaluation.md). For vectors start with exact
 local search on permitted slices. Try an approximate index only after
 measuring recall loss, memory, update and removal latency. Version the
 encoder and rebuild on changes. Never mix incompatible embedding spaces.
-Compare character n-grams with word tokenization for unsegmented text.
+For [Japanese text](recall.md#one-japanese-analysis-path), compare
+pretokenized word and bigram postings. Include cold dictionary loading
+and index migration in the operating cost.
 See [SQLite constraints](../references/prior-work.md#storage-evidence).
 
 ## Candidate local layout
@@ -60,10 +62,13 @@ launcher. If the caller can bypass that launcher, restrict use to the same
 trust domain. This remains an integration requirement.
 
 Reject excluded inputs, credentials and unknown authority before logging
-or indexing. Pattern checks are only a backstop. Compute allowed audiences
-and purposes by intersection across all inputs, including feedback and
-edge endpoints. Inherit the earliest retention limit and the narrowest
-applicability unless independently supported. Quarantine an empty intersection.
+or indexing. Pattern checks are only a backstop. For each justification
+intersect audiences and purposes across its jointly required inputs,
+including feedback and edge endpoints. Inherit their earliest retention
+limit and narrowest applicability. Quarantine an empty intersection.
+If several justifications independently suffice, reconstruct the answer
+from the visible ones only. Hidden support must not change even the
+confidence, wording or ordering of an independently visible claim.
 A summary, learned alias, vector, trace or aggregate can disclose its sources.
 Never train a shared ranking signal across those boundaries.
 

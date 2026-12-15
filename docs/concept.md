@@ -37,11 +37,12 @@ material to be distinguishable from material they asked to erase.
 
 ## First design to evaluate
 
-The [seven-way comparison](design/selection.md) recommends Ghost's
-model-free configuration as a single behavioral reference for the
-independent Rust implementation. Its versioned entries, context selection
-and link updates travel together. Product guarantees remain separate
-acceptance criteria. The choice is provisional until measured.
+The [Cortex design](design/recall.md) uses the same local text analysis
+for search and discovery. It can find related entries without storing a
+link for every pair. Lasting associations require their own evidence.
+The [seven-way comparison](design/selection.md) selects Ghost as an
+unchanged comparison system. Cortex can depart from it where the
+[decision tests](design/evaluation.md) justify the added cost.
 
 ## What it does not do
 
@@ -63,7 +64,8 @@ or hooks require separate authority. No dedicated coordinator is required.
 - [Why Cortex owns the memory core](adr/20261215-implement-the-adaptive-memory-core-independently.md)
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
-- [Alternative learning mechanisms](design/learning.md)
+- [Japanese retrieval and association discovery](design/recall.md)
+- [Memory updates and learning alternatives](design/learning.md)
 - [Memory units in ACT-R, Soar and LIDA](references/cognitive-architectures.md)
 - [Dreams, missed calls and integration changes](design/dreams.md)
 - [Storage, deletion and recovery](design/storage.md)

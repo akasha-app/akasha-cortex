@@ -8,8 +8,8 @@ simpler system.
 
 Freeze the [selected Ghost profile](selection.md#freeze-the-reference-before-changing-it).
 Start with synthetic, single-audience histories. Compare the existing
-catalog, a versioned text-only control, the intact reference and Alaya
-with no embeddings or language model. Give each the same source changes
+catalog, a versioned text-only control, the intact reference, Alaya and
+[Cortex](recall.md) with no embeddings or language model. Give each the same source changes
 and tasks. Give the text control the same keys as the reference. Charge
 each arm for preparing its own representation and for any work done by
 an external organizer. Record the availability of native features separately
@@ -29,6 +29,41 @@ without term overlap, an irrelevant pair repeatedly returned together
 and a correction that invalidates an old association. Repeat in Japanese,
 English and mixed text. Record which stage first lost the necessary item.
 Measure the full maintenance pass as history grows.
+
+## Test the independent design
+
+Hold eligibility, history, caller, machine and output budget fixed. Use
+invented Japanese, English and mixed-script requests with native phrasing.
+Keep separate labels for the first match, a required neighbor and the
+final decision. Score errors at all three stages. Do not feed a translation
+or the expected neighbor back into the query.
+
+| Question | Matched comparison | What would change the choice? |
+| --- | --- | --- |
+| Does morphology help? | Compare bigrams alone, Sudachi C, C with B components, and those components with bigram fallback. Repeat Core versus Full separately. | Keep the cheapest profile meeting the decision target. Drop morphology if cold starts, footprint or false matches outweigh gains. |
+| Is sharing the analyzer useful? | Change the query index alone, then the neighbor index as well. Include inflections, spelling variants, unknown names, one-character terms, similar readings, negation and exact product codes. | A better first hit with unchanged neighbor recall does not justify a second persistent index. |
+| Can bounded expansion replace full relinking? | Compare direct search, exhaustive pair scoring on small histories using the same features, and bounded posting reads. Include dense hubs and rare bridges. | Report lost useful pairs, p95 latency, peak memory, writes per correction and total maintenance time. Change budgets before considering deeper walks. |
+| Does a persistent route help? | Freeze the index and compare temporary neighbors alone, co-retrieval reinforcement and evidence-backed routes on later decisions. | Drop learned routes if they merely reproduce lexical ranking. Repeated display of an irrelevant pair must not increase its durable credit in Cortex. |
+| Does history survive safely? | Correct a value, then change the subject of the association. Withdraw one of two alternative supports. Replay before and after erasure with different audiences. | Reject stale advice, a visible change caused solely by hidden evidence, or resurrection through a rebuilt index. |
+
+Interrupt reindexing after a dictionary update. Admit a correction and an
+erasure before publication. Verify that the old generation cannot serve
+revoked entries and a missing dictionary falls back without mixed term IDs.
+Measure dictionary open, analysis, lookup and expansion separately on each
+cold invocation. Include dictionary distribution size and resident memory.
+
+## Three kinds of change
+
+- **Evidence.** Admit a verified correction or withdrawal immediately on
+  authority, target, scope and provenance checks. It cannot wait for a
+  statistical comparison.
+- **One association.** Apply the [local checks](recall.md#what-survives-a-request)
+  on a later independent opportunity. Keep the original decision out of
+  validation. A supported explicit link may be admitted directly. Preserve
+  withdrawal history while permitted.
+- **An algorithm or dictionary profile.** Use independent timelines and
+  the promotion criteria below. An improvement to one association does
+  not justify changing the policy for every task.
 
 ## Replay a changing world
 
@@ -151,7 +186,8 @@ when measuring graph learning. A change in both invalidates attribution.
   stale generations, replayed imports and clock skew. Compare visible outputs
   with hidden records added and removed.
 
-Pre-register a minimum worthwhile gain and acceptable retention, latency
+For algorithm and dictionary comparisons, pre-register a minimum
+worthwhile gain and acceptable retention, latency
 and harm margins by task before the final run. Estimate paired uncertainty
 by resampling whole timelines, not correlated individual requests. Promote
 only if the lower 95% confidence bound on decision gain exceeds the agreed

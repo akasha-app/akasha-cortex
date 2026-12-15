@@ -1,0 +1,155 @@
+# How Cortex finds related memories
+
+**Proposed design.** A revision is the unit of correction. A search term
+is a way to find a revision. A learned association is a claim about when
+a lookup helped. Each has a different reason to change. Keep the text and
+its evidence durable, rebuild search features, and retain the reason for
+each learned association. The [Ghost profile](selection.md) is a control.
+
+## Which problems have existing answers?
+
+| Problem | What prior systems offer | Cortex choice and cost |
+| --- | --- | --- |
+| A Japanese note is searchable but never becomes a neighbor | Ghost segments Japanese for [full text](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/cjk.go#L13-L99), while its [topic tokenizer](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/entity/topic.go#L149-L162) trims non-ASCII ends. MemCore offers multilingual embeddings. | Share one local analyzer between lookup and association discovery. Measure dictionary startup and coverage before adding an encoder. |
+| A full relink compares every pair | Alaya creates links among retrieved results. MemCore [scans vectors](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/src/index.rs#L242-L249) at query time. Neither gives a bounded way to discover an unseen pair from text. | Retrieve neighbors on demand from an inverted index. This saves rebuild work but can miss a neighbor beyond the candidate budget. |
+| Frequent output reinforces itself | Alaya can create links from co-retrieval. Ghost strengthens existing links. ACT-R discounts ambiguous cues, but that cannot tell whether an answer helped. | Cap broad cues during discovery. Keep exposure separate from demonstrated benefit. Sparse feedback means fewer learned shortcuts. |
+| Editing a topic carries obsolete links forward | Ghost transfers links across versions. Graphiti distinguishes effective time from the time a change became known. | Resolve a topic at the requested times. Bind evidence and learned credit to the actual revisions. Revalidation costs more than copying edges. |
+| Repeated work deserves a shortcut | Soar learns procedures from problem solving. LIDA assembles a situation from current and remembered information. | Learn where to look, then assemble a temporary answer. The external agent still interprets the situation and chooses an action. |
+
+See the [source comparison](selection.md#primary-sources-and-inspected-paths)
+and [cognitive architectures](../references/cognitive-architectures.md).
+The choices below form one testable proposal. No benchmark is implied.
+
+## One Japanese analysis path
+
+Start with local Sudachi analysis and the Core dictionary as a trial
+configuration. Compare Full for proper names. Keep surface text, source
+offsets and exact identifiers. Generate the same kinds of terms for a
+stored revision, an incoming query and a neighbor lookup.
+
+1. Preserve identifiers such as `PX-17` intact. Match exact surface forms
+   before normalized alternatives. Keep original text for explanations.
+2. Take long compounds in C mode and retain their B components when
+   available. Index useful content words by dictionary form for conjugation
+   and normalized form for spelling variation. Keep position and span
+   relationships. A whole compound and all its parts at one span can
+   contribute at most one best match per query concept.
+3. Keep overlapping character bigrams as a lower-priority fallback for
+   unknown terms and failed segmentation. Preserve single-character exact
+   terms. Compare a whole-query bigram fallback when there are too few
+   lexical hits. Never treat a shared reading alone as proof of identity.
+4. Keep negation, exceptions, dates and modality in the source. A term
+   match cannot turn “do not ship” into permission to ship. Structured
+   applicability and corrections are evaluated separately.
+
+For example, a fictional note containing `特別展` (special exhibition)
+may be relevant to a query about an exhibition. A match on a component
+is weaker than a match on the entire show name. The exact segmentation
+depends on the pinned dictionary. A product code shared by unrelated shows
+does not make the shows identical.
+
+[Takaoka et al.](https://aclanthology.org/L18-1355/) describe Sudachi's
+segmentation levels and normalization. [NTCIR retrieval experiments](https://aclanthology.org/www.mt-archive.info/NTCIR-2002-Moulinier.pdf)
+motivate comparing word and bigram indexing. Neither establishes the best
+configuration for short personal memories.
+
+Pin analyzer, dictionary digest, normalization and index schema together.
+Keep an independently usable exact and bigram index. If the analyzer is
+unavailable, expose degraded lexical coverage and use that index only.
+On upgrades, rebuild from permitted current inputs and switch generations
+atomically after replaying intervening changes and erasures. Never mix
+different generations' term IDs. A dictionary change creates no new evidence.
+
+The inspected [Rust analyzer license](https://github.com/WorksApplications/sudachi.rs/blob/1c21940d1ca6b045eb211ecc1cdb767326f3783f/LICENSE)
+and [dictionary project notice](https://github.com/WorksApplications/SudachiDict/blob/830bf9e1313f6f75235ba87ee041e144dbcad8c1/README.md#licenses)
+indicate Apache 2.0. The latter identifies UniDic and NEologd material.
+Check the actual release pair, binary compatibility, component terms and
+notices before packaging. No dictionary, code or word list is bundled here.
+
+## Discover neighbors without a permanent similarity graph
+
+For each authorized search partition maintain postings from a term to
+matching revisions and a reverse list for replacement and erasure. Index
+a new revision once. Retire stale postings at the same visibility boundary
+as the correction. Historical lookup uses its own eligible revision set.
+Filter by permission before computing document frequencies or allocating
+candidate slots.
+
+For a request, use direct identifiers, lexical hits and permitted recent
+context as seeds. For each of the best few seeds, take distinctive terms
+from that revision, even if absent from the query. Read short posting lists
+first. Skip overly common terms for expansion only. Bound seeds, terms per
+seed, postings inspected, distinct candidates, outgoing explicit links
+and total work across refinements. Reserve room for direct matches.
+One expansion step is the initial limit. Deduplicate by revision and keep
+the strongest supported path per candidate. Expose truncation.
+
+For example, with four seeds, six terms each and at most 32 postings read
+per term, expansion reads at most 768 posting entries before the global
+cap. This illustrative bound excludes initial retrieval, eligibility
+checks, explicit links and the cost of fetching a posting. Enforce limits
+while reading, before sorting a potentially enormous list. Track skipped
+candidates against exhaustive search on small histories.
+
+This borrows the candidate-generation idea of [Bayardo, Ma and Srikant](https://www.bayardo.org/ps/www2007.pdf).
+Their exact similarity join and this bounded approximation have different
+guarantees. The approximation trades recall for work. It avoids a scheduled
+all-pairs pass. It cannot find arbitrary synonyms with no shared evidence.
+
+## What survives a request
+
+A temporary neighbor is explained by matching spans and the index version.
+It vanishes after the request. Store explicit relations supplied with evidence
+and scoped retrieval routes justified by experience. One can be withdrawn
+without changing the other. Repeated exposure alone never creates or
+strengthens a durable edge.
+
+- A repeated combination in independent source events can enter a review
+  queue even without caller feedback. Deduplicate shared origins and exclude
+  recall outputs, generated summaries and maintenance sessions. The queue
+  has no effect on live ranking.
+- An external dream can propose a route for a verified miss, including
+  vocabulary with no overlap. Require a trigger, target, scope, supporting
+  revisions, original decision and counterexamples. An attributed repair
+  can enter shadow evaluation. A replay tests the proposal but never
+  creates another observation.
+- Verify on a distinct applicable opportunity or accept a separately
+  authorized explicit association. Compare the proposed result with the
+  original under equal budgets. A useful result must recover the needed
+  evidence without displacing required information or leaking across scopes.
+  Keep inconclusive routes pending. Limit learned influence to optional
+  ranking. Withdraw on verified harm or lost support.
+- Store a route to a stable topic only when its usefulness survives value
+  changes. Resolve the topic at read time. A revision-specific link ends
+  with its target. Suspend uncertain routes on split or merge. Never copy
+  old credit to a new value. A blocked or erased justification cannot
+  influence ranking, even through counters or cached neighbors.
+
+[Joachims et al.](https://arxiv.org/abs/1608.04468) show exposure bias
+in search feedback. Their setting motivates a negative control here.
+It does not establish a causal estimator for an assistant. With no reliable
+outcomes, new evidence still changes discovery through the index. The
+system cannot claim to have learned which choices helped.
+
+## Follow one lookup through a correction
+
+A fictional studio stores two independent notes. The catalog maps proof
+`PX-17` to the winter show. The winter show requires overnight drying.
+A dispatch request mentions only `PX-17`. The first hit supplies the
+show name. Its distinctive terms can surface the second note without
+any prior joint recall. Explain that path. If the name is too common,
+the caller may have to refine. A confirmed omission can motivate a scoped
+route from dispatch of this proof to the show's drying policy.
+
+A correction changes drying to two hours starting on day 10 and arrives
+on day 12. Reevaluate the policy key. A supported topic route can still
+locate it, but a route to the old wording cannot recommend overnight drying.
+A replay of day 11 with knowledge available then still sees the earlier
+rule, subject to current permissions and erasure. Reassigning the proof to
+a different show invalidates the premise of the topic route itself.
+
+This example needs neither a fixed ontology for every note nor a permanent
+edge for every pair. If a claim is unstructured, Cortex can retrieve the
+text but cannot adjudicate its meaning. An authorized caller must supply the
+structured correction. See [evaluation](evaluation.md#test-the-independent-design)
+for the conditions under which the extra machinery is worth keeping.
