@@ -1,8 +1,66 @@
 # Would the assistant make a better decision?
 
-Proposed experiments only. No performance, quality or safety result is
-claimed. The default outcome of an inconclusive experiment is to keep the
-simpler system.
+The design below separates fast structural diagnostics from tests of
+decisions. The fictional regression fixture demonstrates measurement
+behavior. It does not establish that dreaming helps a real user.
+
+## Observe the graph without questions
+
+Take a snapshot outside the dream loop. The existing `inspect` stream
+can supply the inputs. A proposed aggregate could compute these numbers
+without returning IDs or text. No prompts, embeddings or relevance labels
+are required. Start with the explicit association step in
+[`lexical_graph` and `graph`](local-search.md). Exclude document order,
+self-loops and zero weights. Collapse parallel edges to the strongest
+weight per ordered pair, matching the retrieval policy. Keep the same
+scope and report the memory count and number of distinct pairs.
+
+1. **Is there a choice?** Count memories with zero, one and multiple
+   distinct outgoing destinations. Report the fraction with any route
+   and the fraction with a choice. A single edge reveals no preference
+   between alternatives. If there are no branching sources, return
+   unavailable for the next statistic.
+2. **How selective is each choice?** For a source with k destinations,
+   divide each weight by the outgoing sum to obtain p. Compute disparity
+   Y = sum of squared probabilities. Equal weights give 1/k. Concentration
+   approaches 1 as one edge dominates. Report the distribution of
+   (kY − 1)/(k − 1) for k > 1, grouped by degree. This rescaling is a
+   reporting choice. [Serrano, Boguñá and Vespignani](https://pmc.ncbi.nlm.nih.gov/articles/PMC2672499/)
+   use local weight heterogeneity and a null model to study backbones.
+   Their significance test is not an acceptance rule for a memory.
+3. **Does the starting point matter?** Choose uniformly among sources
+   with outgoing routes. Average their probability vectors into q. Use
+   [Klein and Hoel's effective information](https://arxiv.org/abs/1907.03902),
+   H(q) − mean H(p), in bits. Report both terms. This active-source
+   adaptation omits sinks as starting points. Report unavailable with
+   fewer than two active sources. Track the largest destination share
+   alongside it to identify concentration in a common hub.
+
+For two sources choosing between the same two targets, the following
+values are analytic examples. Both skewed cases have the same local
+disparity. Only one distinguishes the sources.
+
+| Rows of normalized weights | Mean Y | Effective information |
+| -------------------------- | -----: | --------------------: |
+| (0.5, 0.5) and (0.5, 0.5)  |   0.50 |                0 bits |
+| (0.9, 0.1) and (0.9, 0.1)  |   0.82 |                0 bits |
+| (0.9, 0.1) and (0.1, 0.9)  |   0.82 |            0.531 bits |
+
+After grouping edges, the statistics need linear work in memories and
+distinct pairs. A sparse map suffices. Count the cost of loading and
+grouping separately. Compare snapshots of the same source cohort as well
+as the full graph, since a growing active set changes the available bits.
+Keep absolute weight summaries too. Scaling all weights down preserves
+these probabilities but can suppress every associated result in Cortex.
+Actual recall uses ranked candidates and competition with direct hits,
+so this transition model describes only one aspect of the graph.
+
+Do not optimize any of these numbers directly. Equal links to two equally
+important exceptions can be useful. A permutation can preserve every
+statistic while connecting every job to the wrong instruction. Use
+structural changes to decide where to look more closely. Check usefulness
+occasionally against later independent outcomes when available. With no
+outcomes, report a structural change and leave benefit unknown.
 
 ## Evaluate a sequence of dreams
 
@@ -29,8 +87,8 @@ ordinary corrections, including the one without dreams.
 First run with fixed input to isolate the cost and drift of repeated
 organization. Then interleave new jobs, corrections and outcomes. In the
 second run, repeated passes also have fresher evidence. Add a long review
-at the end with the same evidence to separate recency from repetition. Compare the existing multi-call workflow with the proposed
-focused read under the same schedule. Vary store size while holding the
+at the end with the same evidence to separate recency from repetition. Compare the multi-call workflow with
+`cortex explore` under the same schedule. Vary store size while holding the
 relevant neighborhood fixed. Compare fresh sessions with a reused caller.
 
 At common elapsed-time checkpoints have an independent evaluator ask
@@ -48,6 +106,22 @@ Hide earlier reasoning and edit history while retaining the evidence
 needed for current restrictions. If this works, avoid making historical
 analysis part of everyday operation. Replaying test fixtures is a property
 of the evaluator. Production memory need not support time travel.
+
+### Catch opposite changes hidden by an average
+
+Run `cargo test --test cli dream_checkpoints`. The fictional fixture
+compares the same top-two window across three generations. A broad
+link recovers a drying reminder but displaces a catalog for another
+task. Two of three targets remain visible both times. A narrower edit
+then recovers the catalog while retaining the reminder. This is a test of
+the evaluator's sensitivity to ranking changes, with deliberately chosen
+edits. It is not a blind test of the agent.
+
+For held-out decisions, count improved, regressed, still correct and
+still wrong cases against both the previous checkpoint and the no-dream
+control. Keep unknown outcomes separate. Track severe errors individually
+even if many cheap wins outweigh them. Do not credit a rank movement as
+a decision change without observing the decision.
 
 ## Does association justify ownership?
 

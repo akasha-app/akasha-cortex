@@ -595,3 +595,63 @@ fn repeated_explore_observes_new_edges_without_replaying_the_previous_pass() {
     assert_eq!(third["links"][0]["weight"], 0.0);
     assert_eq!(third["items"][0]["rev"], 1);
 }
+#[test]
+fn dream_checkpoints_surface_both_recoveries_and_regressions() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let cases = [
+        ("Frost dispatch", "dry"),
+        ("Frost index", "catalog"),
+        ("Reed", "reed"),
+    ];
+    let evaluate = || {
+        let requests = cases
+            .iter()
+            .map(|(cue, _)| json!({"profile":"lexical_graph","cue":cue,"limit":2,"ids_only":true}))
+            .collect();
+        let rows = lines(p, "recall", requests);
+        assert_eq!(rows.len(), cases.len());
+        rows.iter()
+            .zip(cases)
+            .map(|(row, (_, expected))| {
+                row["ids"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|id| id == expected)
+            })
+            .collect::<Vec<_>>()
+    };
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"job","text":"Frost"},
+        {"op":"add","id":"catalog","text":"Frost catalog"},
+        {"op":"add","id":"dry","text":"Allow overnight drying."},
+        {"op":"add","id":"reed","text":"Reed stock"}
+        ]}),
+        true,
+    );
+    let baseline = evaluate();
+    assert_eq!(baseline, [false, true, true]);
+    run(
+        p,
+        "mutate",
+        json!({"base":1,"changes":[{"op":"link","id":"broad","from":"job","to":"dry"}]}),
+        true,
+    );
+    let broad = evaluate();
+    assert_eq!(broad, [true, false, true]);
+    run(
+        p,
+        "mutate",
+        json!({"base":2,"changes":[
+        {"op":"remove","id":"broad"},
+        {"op":"add","id":"handover","text":"Frost dispatch"},
+        {"op":"link","id":"specific","from":"handover","to":"dry"}
+        ]}),
+        true,
+    );
+    assert_eq!(evaluate(), [true, true, true]);
+}
