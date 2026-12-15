@@ -83,6 +83,16 @@ when it will help later decisions. Most edits need no written account.
 
 The [explore command](../spec/memory.md#discover-a-neighborhood-with-cortex-explore) returns
 connected memories and plausible unconnected neighbors in one snapshot.
+For a [joint review](../spec/memory.md#joint-exploration), use
+`cortex explore --batch --dense` with a local encoder or omit `--dense`
+for lexical matches. Review up to ten neighborhoods together. A fact
+near one start may change a decision near another. Read each visible
+memory once and consider all visible pairs in either direction. One
+batch shares one snapshot, one search index and one optional write.
+The [bilingual experiment](../../evaluation/bilingual/README.md#independent-batch-review)
+measures retrieval on a small fictional corpus. Larger views increase
+reading cost and can introduce distractions.
+
 For a known starting point the agent can send this request.
 
 ```sh

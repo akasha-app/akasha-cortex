@@ -48,9 +48,12 @@ before running a pipeline again.
 - [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
 - [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
 
-For a [short dream](docs/design/dreams.md), run `cortex explore` or
-`cortex explore --from job --limit 10`. The agent can read one neighborhood and send any edits
-to `cortex mutate` with the returned version as `base`. Repeat as needed.
+For a [short dream](docs/design/dreams.md), run `cortex explore --batch --dense`
+with local semantic resources or `cortex explore --batch` for lexical search.
+Review the union of ten neighborhoods and send any edits to `cortex mutate`
+with the returned version as `base`. For a focused pass use
+`cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
+for repeated batches.
 
 Each directory is self-contained. Make the desired skill directories
 available to your agent and put the built `cortex` binary on its PATH.
