@@ -119,6 +119,16 @@ impl<'a> Corpus<'a> {
 
     /// Return the seed, then alternate linked and unlinked lexical neighbors.
     pub fn neighborhood(&self, seed: usize) -> Vec<(&'a str, Vec<&'a str>)> {
+        let hits = Index::new(&self.texts, crate::tokens).rank(crate::tokens(self.texts[seed]));
+        self.ranked_neighborhood(seed, hits)
+    }
+
+    /// Interleave current incident edges with a ranking over this corpus.
+    pub fn ranked_neighborhood(
+        &self,
+        seed: usize,
+        hits: Vec<usize>,
+    ) -> Vec<(&'a str, Vec<&'a str>)> {
         let id = self.ids[seed];
         let mut edges = std::collections::BTreeMap::<usize, Vec<&str>>::new();
         for (key, entry) in self.graph.incident(id) {
@@ -129,7 +139,6 @@ impl<'a> Corpus<'a> {
             }
         }
         let mut result = vec![(id, edges.remove(&seed).unwrap_or_default())];
-        let hits = Index::new(&self.texts, crate::tokens).rank(crate::tokens(self.texts[seed]));
         let mut similar = hits
             .into_iter()
             .filter(|&i| i != seed && !edges.contains_key(&i));
@@ -222,5 +231,48 @@ mod tests {
         let index = Vectors::new(vec![vec![0., 1.], vec![1., 0.], vec![0., 1.]]);
         assert_eq!(index.unique.len(), 2);
         assert_eq!(index.rank(index.get(2)), [0, 2, 1]);
+    }
+    #[test]
+    fn ranked_neighbors_preserve_links_and_exclude_the_seed() {
+        let graph: Graph = Graph {
+            version: 1,
+            entries: ["a", "b", "c", "d"]
+                .into_iter()
+                .map(|id| {
+                    (
+                        id.to_string(),
+                        graph::Entry {
+                            rev: 1,
+                            source: None,
+                            sources: vec![],
+                            data: Data::Memory { text: id.into() },
+                        },
+                    )
+                })
+                .chain([(
+                    "edge".into(),
+                    graph::Entry {
+                        rev: 1,
+                        source: None,
+                        sources: vec![],
+                        data: Data::Link {
+                            from: "a".into(),
+                            to: "b".into(),
+                            kind: "related".into(),
+                            weight: 0.5,
+                        },
+                    },
+                )])
+                .collect(),
+        };
+        assert_eq!(
+            Corpus::new(&graph).ranked_neighborhood(0, vec![3, 0, 1, 2]),
+            vec![
+                ("a", vec![]),
+                ("b", vec!["edge"]),
+                ("d", vec![]),
+                ("c", vec![])
+            ]
+        );
     }
 }

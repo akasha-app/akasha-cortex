@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 mod support;
+#[path = "support/views.rs"]
+mod views;
 use std::io;
 use support::cli;
 
@@ -83,17 +85,29 @@ fn main() {
         }
         return;
     }
+    if let [cmd, method] = args.as_slice()
+        && cmd == "prepare"
+    {
+        views::prepare(method);
+        return;
+    }
     let start: usize = args[0].parse().unwrap();
     assert!(
         start > 0 && (args.len() == 1 || args.len() == 12),
         "START [VERSION EDIT ... x10]"
     );
+    let prepared = std::path::Path::new("views.json")
+        .exists()
+        .then(|| views::batch(start));
     let mut changes = vec![];
     let mut seen = std::collections::BTreeSet::new();
     let mut base = None;
     for i in 0..10 {
         let n = start + i;
-        let v = cli(&["explore", "--seed", &n.to_string()], "").remove(0);
+        let v = match &prepared {
+            Some(batch) => batch[i].clone(),
+            None => cli(&["explore", "--seed", &n.to_string()], "").remove(0),
+        };
         let version = v["version"].as_u64().unwrap();
         assert_eq!(*base.get_or_insert(version), version);
         if args.len() > 1 {
