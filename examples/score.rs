@@ -7,6 +7,7 @@ use support::cli;
 #[derive(Deserialize)]
 struct Case {
     group: String,
+    direction: Option<String>,
     anchor: usize,
     decision: usize,
     context: usize,
@@ -20,6 +21,7 @@ mod tests {
     fn ideal_and_empty_lists() {
         let case = Case {
             group: "sample".into(),
+            direction: None,
             anchor: 0,
             decision: 1,
             context: 2,
@@ -60,7 +62,10 @@ fn main() {
         Some(root.as_os_str())
     );
     assert!(root.join("cortex/graph.sqlite3").is_file());
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args = std::env::args().skip(1).peekable();
+    let bilingual = args.next_if(|arg| arg == "--bilingual").is_some();
+    let args: Vec<_> = args.collect();
+    let score = |views| score(views, bilingual);
     if args.is_empty() {
         score(None);
         return;
@@ -71,7 +76,7 @@ fn main() {
             2
         );
         score(Some(0));
-        let changes: Vec<_> = cases().iter().flat_map(labeled_routes).collect();
+        let changes: Vec<_> = cases(bilingual).iter().flat_map(labeled_routes).collect();
         cli(
             &["mutate"],
             &json!({"base":2,"changes":changes}).to_string(),
@@ -135,8 +140,13 @@ fn cannot_replay_a_fragment_edit() {
     validate(&[json!({"base":2,"changes":[{"op":"remove"}]})], 2);
 }
 
-fn cases() -> Vec<Case> {
-    serde_json::from_str(include_str!("../evaluation/cases.json")).unwrap()
+fn cases(bilingual: bool) -> Vec<Case> {
+    serde_json::from_str(if bilingual {
+        include_str!("../evaluation/bilingual/cases.json")
+    } else {
+        include_str!("../evaluation/cases.json")
+    })
+    .unwrap()
 }
 
 fn labeled_routes(c: &Case) -> [serde_json::Value; 2] {
@@ -148,12 +158,16 @@ fn labeled_routes(c: &Case) -> [serde_json::Value; 2] {
     })
 }
 
-fn score(views: Option<usize>) {
-    let texts: Vec<_> = include_str!("../evaluation/year.md")
-        .trim()
-        .split("\n\n")
-        .collect();
-    let cases = cases();
+fn score(views: Option<usize>, bilingual: bool) {
+    let texts: Vec<_> = if bilingual {
+        include_str!("../evaluation/bilingual/memories.md")
+    } else {
+        include_str!("../evaluation/year.md")
+    }
+    .trim()
+    .split("\n\n")
+    .collect();
+    let cases = cases(bilingual);
     let snapshot = cli(&["inspect"], r#"{"type":"memory","limit":1000}"#).remove(0);
     let version = &snapshot["version"];
     let items = snapshot["items"].as_array().unwrap();
@@ -183,6 +197,7 @@ fn score(views: Option<usize>) {
         let mut unique = BTreeSet::new();
         let mut totals = [0.; 5];
         let mut groups = BTreeMap::<&str, (usize, f64)>::new();
+        let mut directions = BTreeMap::<&str, (usize, f64, usize)>::new();
         let mut detail = vec![];
         for (c, row) in cases.iter().zip(results) {
             assert_eq!(row["version"], *version);
@@ -205,6 +220,12 @@ fn score(views: Option<usize>) {
             let group = groups.entry(&c.group).or_default();
             group.0 += 1;
             group.1 += scores[0];
+            if let Some(direction) = c.direction.as_deref() {
+                let bucket = directions.entry(direction).or_default();
+                bucket.0 += 1;
+                bucket.1 += scores[0];
+                bucket.2 += usize::from(ids.contains(&c.decision));
+            }
             for (total, score) in totals.iter_mut().zip(scores) {
                 *total += score;
             }
@@ -216,16 +237,26 @@ fn score(views: Option<usize>) {
             .map(|(g, (k, sum))| (g, sum / k as f64))
             .collect();
         let [ndcg, recall, mrr, decisions, foils] = totals;
-        println!(
-            "{}",
-            json!({"views":views,"profile":profile,"version":version,"cases":cases.len(),"ndcg5":ndcg/n,"recall5":recall/n,"mrr5":mrr/n,"decisions":decisions,"foils":foils,"coverage":unique.len() as f64/texts.len() as f64,"group_ndcg5":groups,"detail":detail})
-        );
+        let mut report = json!({"views":views,"profile":profile,"version":version,"cases":cases.len(),"ndcg5":ndcg/n,"recall5":recall/n,"mrr5":mrr/n,"decisions":decisions,"foils":foils,"coverage":unique.len() as f64/texts.len() as f64,"group_ndcg5":groups,"detail":detail});
+        if bilingual {
+            report["directions"] = json!(
+                directions
+                    .into_iter()
+                    .map(|(key, (count, sum, hits))| (
+                        key,
+                        json!({"cases":count,"ndcg5":sum/count as f64,"decisions":hits})
+                    ))
+                    .collect::<BTreeMap<_, _>>()
+            );
+        }
+        println!("{report}");
     }
 }
 #[test]
 fn labeled_routes_prefer_decisions_and_omit_foils() {
     let c = Case {
         group: "test".into(),
+        direction: None,
         anchor: 7,
         decision: 3,
         context: 1,
@@ -237,4 +268,12 @@ fn labeled_routes_prefer_decisions_and_omit_foils() {
     assert_eq!(edits[1]["to"], "m1");
     assert_eq!(edits[0]["weight"], 1.0);
     assert_eq!(edits[1]["weight"], 0.9);
+}
+#[test]
+fn bilingual_cases_keep_topic_and_direction_separate() {
+    let mixed = cases(true);
+    assert_eq!(mixed.len(), 32);
+    assert_eq!(mixed[2].direction.as_deref(), Some("ja-en"));
+    assert_eq!(mixed[2].group, "direct");
+    assert!(cases(false).iter().all(|c| c.direction.is_none()));
 }
