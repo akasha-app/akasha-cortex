@@ -65,6 +65,20 @@ fn main() {
         score(None);
         return;
     }
+    if args == ["labeled"] {
+        assert_eq!(
+            cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"],
+            2
+        );
+        score(Some(0));
+        let changes: Vec<_> = cases().iter().flat_map(labeled_routes).collect();
+        cli(
+            &["mutate"],
+            &json!({"base":2,"changes":changes}).to_string(),
+        );
+        score(None);
+        return;
+    }
     assert_eq!(args, ["replay"]);
     let input = std::io::read_to_string(std::io::stdin()).unwrap();
     let batches: Vec<serde_json::Value> = input
@@ -117,12 +131,25 @@ fn cannot_replay_a_fragment_edit() {
     validate(&[json!({"base":2,"changes":[{"op":"remove"}]})]);
 }
 
+fn cases() -> Vec<Case> {
+    serde_json::from_str(include_str!("../evaluation/cases.json")).unwrap()
+}
+
+fn labeled_routes(c: &Case) -> [serde_json::Value; 2] {
+    [(c.decision, 1.0), (c.context, 0.9)].map(|(to, weight)| {
+        json!({
+            "op":"link","id":format!("labeled-{}-{to}",c.anchor),
+            "from":format!("m{}",c.anchor),"to":format!("m{to}"),"weight":weight
+        })
+    })
+}
+
 fn score(views: Option<usize>) {
     let texts: Vec<_> = include_str!("../evaluation/year.md")
         .trim()
         .split("\n\n")
         .collect();
-    let cases: Vec<Case> = serde_json::from_str(include_str!("../evaluation/cases.json")).unwrap();
+    let cases = cases();
     let snapshot = cli(&["inspect"], r#"{"type":"memory","limit":1000}"#).remove(0);
     let version = &snapshot["version"];
     let items = snapshot["items"].as_array().unwrap();
@@ -190,4 +217,20 @@ fn score(views: Option<usize>) {
             json!({"views":views,"profile":profile,"version":version,"cases":cases.len(),"ndcg5":ndcg/n,"recall5":recall/n,"mrr5":mrr/n,"decisions":decisions,"foils":foils,"coverage":unique.len() as f64/texts.len() as f64,"group_ndcg5":groups,"detail":detail})
         );
     }
+}
+#[test]
+fn labeled_routes_prefer_decisions_and_omit_foils() {
+    let c = Case {
+        group: "test".into(),
+        anchor: 7,
+        decision: 3,
+        context: 1,
+        foil: 2,
+    };
+    let edits = labeled_routes(&c);
+    assert_eq!(edits[0]["from"], "m7");
+    assert_eq!(edits[0]["to"], "m3");
+    assert_eq!(edits[1]["to"], "m1");
+    assert_eq!(edits[0]["weight"], 1.0);
+    assert_eq!(edits[1]["weight"], 0.9);
 }
