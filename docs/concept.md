@@ -23,6 +23,29 @@ to “what matters for this decision now?” and a way to check why. The person
 needs corrections to stick, private contexts to stay separate and forgotten
 material to be distinguishable from material they asked to erase.
 
+## When a caller needs memory
+
+The person delegates a decision. The agent closest to that decision calls
+the local CLI where it already works. It can pass the identifiers and
+context it has, even when it cannot name the missing consideration.
+Another permitted agent can use the same store in a later session.
+
+| Moment | Caller and setting | Exchange and purpose |
+| --- | --- | --- |
+| Before making a commitment | An interactive agent drafting a reply | Send the proof ID and proposed pickup time. Retrieve earlier constraints before promising delivery. |
+| When circumstances change | An authorized agent reviewing a new observation from Senses during a delegated check | Start from a changed pickup time. Find affected promises and decide whether to alert the person. The runner supplies the trigger. |
+| When the person corrects an assumption | The agent receiving the correction in another session | Record exactly which instruction changed, its source and when it applies. The next caller can avoid repeating the mistake. |
+| After the outcome is known | An external agent during a dream | Inspect what was available and what surfaced. Repair a missing cue, then check later decisions. If nobody called Cortex, review the integration instead. |
+
+For example, the proof ID leads to a show whose samples must dry overnight.
+An earlier pickup now puts a promise at risk. The useful outcome is that
+the agent checks readiness before confirming. The same association would
+be distracting when the person only asks to reformat the reply.
+
+Skip recall when the current request is self-contained. Read the source
+of record for the live pickup time. Memory helps identify why that time
+matters. It cannot detect the change by itself or authorize a message.
+
 ## Principles
 
 - Measure success by the decisions that change for the better. A memory
@@ -61,7 +84,8 @@ or hooks require separate authority. No dedicated coordinator is required.
 
 ## Reading guide
 
-- [Why Cortex owns the memory core](adr/20261215-implement-the-adaptive-memory-core-independently.md)
+- [Original ownership decision](adr/20261215-implement-the-adaptive-memory-core-independently.md)
+- [Proposal to narrow what Cortex builds](adr/20261215-own-only-the-recall-policy-that-changes-decisions.md)
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
 - [Japanese retrieval and association discovery](design/recall.md)

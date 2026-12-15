@@ -4,7 +4,35 @@ Proposed experiments only. No performance, quality or safety result is
 claimed. The default outcome of an inconclusive experiment is to keep the
 simpler system.
 
-## First comparison
+## Does association justify ownership?
+
+Use the [pickup scenario](../concept.md#when-a-caller-needs-memory) as a
+small first test. Give the same caller a proof ID and a changed pickup
+time. Withhold the word “drying” from the request. Include a self-contained
+editing task, a correction to the drying time and then a reassignment to
+another show. Score whether the caller checks readiness when needed,
+avoids unnecessary delays and respects the correction.
+
+1. **Does following a cue help?** Allow ordinary search to use its first
+   result for a second query. Compare with a scoped alias and automatic
+   neighbor expansion under the same total budget. Stop at the cheapest
+   method that performs as well on later decisions.
+2. **Does editing the cue help?** After a miss, let the dream add the cue.
+   Compare against unchanged retrieval on fresh jobs. Withdraw the edit
+   after reassignment. Check that other proofs still get the corrected
+   drying time for the original show. Count the
+   dream's work and any extra questions the caller asks.
+3. **Who needs to implement it?** Compare the intact reference, an adapter
+   and independent policy on the same sequence. Record which operations
+   need a second store, a fork or a replay copy. Compare upkeep as well
+   as decision quality. Prefer reuse on a tie if it meets the same
+   permission, erasure, correction and offline requirements.
+
+Keep missed invocations separate. Changing the search algorithm cannot
+help an agent that never asks. The broader comparisons below address
+remaining failures and are not prerequisites for this test.
+
+## Broader comparison
 
 Freeze the [selected Ghost profile](selection.md#freeze-the-reference-before-changing-it).
 Start with synthetic, single-audience histories. Compare the existing
@@ -16,7 +44,7 @@ an external organizer. Record the availability of native features separately
 from caller-supplied work. A missing key is a test case, not permission to
 hand an arm the correct key after seeing the answer.
 
-In this first comparison also run a separate Cortex arm with a frozen
+In the broader comparison also run a separate Cortex arm with a frozen
 offline multilingual encoder added to the same lexical path. Use no
 generative model. Pin tokenizer and weights, verify distribution terms
 and use identical permission partitions and input cutoffs. Include
@@ -251,7 +279,7 @@ same limits after promotion and withdraw changes on regression.
 
 ## Stages and decisions still needed
 
-1. **Reference and MVP** — run the first comparison above. Test admission,
+1. **Reference and MVP** — start with the pickup scenario. Test admission,
    temporal keys, lexical retrieval, bounded
    explanations, correction, erasure and restore against a scan and the
    catalog approach. Benchmark SQLite first. Stop here if decisions suffice.
