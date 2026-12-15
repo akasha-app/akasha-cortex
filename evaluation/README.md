@@ -91,3 +91,39 @@ on that initialization. A new model run can choose different edits even
 when seeds match. Compare paired case changes across independent traces
 before drawing conclusions about the policy. Keep these cases for
 development and reserve a separately authored corpus for generalization.
+
+## Replay the reference run without a model
+
+Use the preparation steps above. On a fresh judge, substitute the included
+[synthetic trace](trace.jsonl) for the reviewer's output.
+
+```sh
+(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) \
+  < evaluation/trace.jsonl > "$root/results.jsonl"
+```
+
+A GPT-6.3-Astra reviewer used the blind protocol and the cortex-dream skill.
+The ten batches contain 70 weight edits (52 set to zero) and 21 additions.
+The trace contains only synthetic graph operations. Two independent replays
+produced identical score files and final graph snapshots. The observations
+below describe a single trace, not independent draws from a model.
+
+| Views | Mean nDCG@5 | Recall@5 |  MRR@5 | Decision in five | Foil in five |
+| ----: | ----------: | -------: | -----: | ---------------: | -----------: |
+|     0 |      0.4095 |   0.6094 | 0.5464 |               16 |           26 |
+|    10 |      0.4235 |   0.6094 | 0.5698 |               16 |           26 |
+|    50 |      0.5130 |   0.6406 | 0.6896 |               18 |           26 |
+|    90 |      0.6004 |   0.6875 | 0.7917 |               22 |           26 |
+|   100 |      0.6086 |   0.6719 | 0.8073 |               22 |           26 |
+
+Lexical rankings stayed fixed and matched the initial graph rankings.
+Case nDCG rose in 16 cases, fell in one and held in 15. Decision memories
+ranked first in 5 cases initially and 15 finally. Foils ranked first in
+10 and 4 respectively. The trace improved priority more than coverage.
+
+The hamper cue (m25) brought a dietary constraint (m49) from outside
+the top five to first place. The same constraint also surfaced fourth
+for a silver printing cue (m9), pushing a previous drying failure (m86)
+out of the results. A useful route can interfere with another task.
+Inspection of individual regressions remains important even when the mean
+rises. No final decisions or responses were generated in this experiment.
