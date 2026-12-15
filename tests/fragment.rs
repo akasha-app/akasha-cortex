@@ -247,3 +247,46 @@ fn suggestions_follow_the_sources_of_their_origin() {
     assert_eq!(count(&a["key"]), 0);
     assert_eq!(count(&b["key"]), 3);
 }
+
+#[test]
+fn split_and_merge_survive_replaying_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let text = "Dry ink overnight and bill on Friday.\n\nAllow ink to dry overnight.";
+    let source = import(p, "job.md", text)["key"].clone();
+    let original = inspect(p, json!({"type":"memory"}));
+    let mixed = &original["items"][0]["id"];
+    let duplicate = &original["items"][1]["id"];
+    let split = json!({"base":original["version"],"changes":[
+        {"op":"remove","id":mixed},
+        {"op":"add","id":"dry","text":"Dry ink overnight.","source":source},
+        {"op":"add","id":"bill","text":"Bill on Friday.","source":source},
+        {"op":"link","from":"dry","to":duplicate,"id":"same","kind":"equivalent"}
+    ]});
+    assert!(
+        run(p, &["mutate"], split.to_string().as_bytes())
+            .status
+            .success()
+    );
+    let interim = inspect(p, json!({}));
+    assert_eq!(interim["items"].as_array().unwrap().len(), 4);
+    let merge = json!({"base":interim["version"],"changes":[
+        {"op":"remove","id":duplicate},
+        {"op":"link","id":"follow","from":"dry","to":"bill","source":source,"weight":0.4}
+    ]});
+    assert!(
+        run(p, &["mutate"], merge.to_string().as_bytes())
+            .status
+            .success()
+    );
+    let consolidated = inspect(p, json!({}));
+    let ids: Vec<_> = consolidated["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["bill", "dry", "follow"]);
+    assert_eq!(import(p, "job.md", text)["applied"], false);
+    assert_eq!(inspect(p, json!({})), consolidated);
+}
