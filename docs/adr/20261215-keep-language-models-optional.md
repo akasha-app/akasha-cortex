@@ -10,10 +10,10 @@ and reproducibility depend on the model and its host.
 
 ## Decision
 
-All essential memory operations work without a language model. Cortex
-never calls cloud inference. If semantic interpretation proves necessary,
-an optional, replaceable small local model may propose changes. Only
-deterministic policy and evidence checks can admit them.
+Cortex runs without a language model and never invokes one. A caller may
+use a replaceable small local model to interpret permitted evidence and
+propose changes. Cortex applies deterministic policy and evidence checks
+to proposals regardless of their origin.
 
 ## Alternatives considered
 

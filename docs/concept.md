@@ -44,11 +44,11 @@ learning history. It accepts selected observations and can point back to a
 source. It never polls accounts, edits the source of record, grants permission,
 executes a remembered instruction or takes the delegated action.
 
-Cortex owns the **dream**, an asynchronous review of memory and its use.
-Senses supplies observations, including work where no recall occurred.
-Cortex proposes changes to agent guidance or hooks. A separately authorized
-actor decides whether to apply them. Cortex evaluates their effect in
-later dreams from new observations. No dedicated coordinator is required.
+An external agent conducts the **dream**, an asynchronous review of memory
+and its use. It combines permitted observations from Senses with inspection
+and replay in Cortex. The agent proposes changes and reviews their effects
+in later dreams. Cortex validates memory updates. Changes to agent guidance
+or hooks require separate authority. No dedicated coordinator is required.
 
 ## Reading guide
 

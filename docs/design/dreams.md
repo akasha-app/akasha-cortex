@@ -1,6 +1,8 @@
 # Learning from days when Cortex was silent
 
-A **dream** is an asynchronous consolidation pass over permitted evidence.
+A **dream** is an external agent's asynchronous review of permitted evidence.
+The agent requests inspection, replay and validated updates from Cortex.
+Cortex runs deterministic maintenance even if no agent ever conducts a dream.
 It can start from an observed task even when Cortex has no recall trace.
 No agent needs to grade every answer. The design separates three questions.
 
@@ -114,7 +116,7 @@ hook or a missing executable.
   improve reuse. Never bypass a denial, widen collection or inject private
   memory into a broader context to raise usage.
 
-Cortex emits a private finding with scope, coverage, aggregate counts,
+The reviewing agent produces a private finding with scope, coverage, aggregate counts,
 uncertainty, a proposed intervention, expected benefit and withdrawal rule.
 A separately authorized maintainer or agent reviews it, applies one versioned
 change and retains its predecessor. Cortex cannot edit instructions, install
@@ -127,10 +129,10 @@ Exclude maintenance itself from observations to prevent recursive calls.
 | When | Owner | Evidence passed forward |
 | --- | --- | --- |
 | Before a change | Senses | Covered opportunities, outcomes and active integration version |
-| Dream N | Cortex | Proposal ID, target and baseline version, affected task class, predicted improvement, evaluation criteria and stop conditions |
+| Dream N | Reviewing agent | Proposal ID, target and baseline version, affected task class, predicted improvement, evaluation criteria and stop conditions |
 | Review and rollout | Authorized person or existing agent | Decision, proposal ID, actual change version, effective time, affected population and previous version |
 | Subsequent use | Senses | Fresh observations with coverage and the version actually active for each task |
-| Dream N+1 or later | Cortex | Comparison with the frozen baseline, uncertainty, decision and reason to keep, revise or withdraw |
+| Dream N+1 or later | Reviewing agent | Comparison with the frozen baseline, uncertainty, decision and reason to keep, revise or withdraw |
 | If withdrawal is needed | Authorized actor | Actual rollback version and effective time, checked again in later dreams |
 
 An application receipt can arrive as a permitted observation through Senses

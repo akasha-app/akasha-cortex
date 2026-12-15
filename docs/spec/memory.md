@@ -46,13 +46,16 @@ memory helped. A caller's attribution remains a claim to check.
 
 ## Dreams and external changes
 
-Cortex can review permitted activity supplied by Senses even when no
-caller reported feedback or invoked recall. It distinguishes missing
-observations from covered work without a call. A proposal to change an
-agent's instructions or hooks has no effect on that agent by itself.
+An external agent reviews permitted activity supplied by Senses even when
+no caller reported feedback or invoked recall. Cortex exposes bounded
+inspection and read-only replay without reinforcing the items inspected.
+The agent distinguishes missing observations from covered work without a
+call. It may propose memory changes against specific revisions. Cortex
+rejects stale or unauthorized changes. A proposal to change an agent's
+instructions or hooks has no effect on that agent by itself.
 
 An authorized actor may accept, decline, apply or revert a proposal.
-Cortex needs evidence of the effective version and scope before attributing
+The reviewing agent needs evidence of the effective version and scope before attributing
 subsequent observations to it. Later dreams report benefit, harm or
 insufficient evidence and may recommend retention, revision or withdrawal.
 Cortex never applies or reverts external settings. The actor can decline

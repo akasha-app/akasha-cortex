@@ -168,7 +168,8 @@ changes and exceptions that expire while an issue remains open.
 
 ## Consolidate outside the request
 
-The dream reads a watermark and stages a new memory generation. Replay a
+On request, Cortex reads a watermark and stages a new memory generation.
+The external agent can inspect the candidate before publication. Replay a
 bounded mix of recent misses, harmful choices, rare old successes and
 ordinary rounds. Detect duplicate origins, merge equivalent fragments,
 split independently changing clauses and propose scoped abstractions from
@@ -176,7 +177,7 @@ repeated independent patterns. Keep counterexamples. For example, two shows
 using white justify testing a show-specific pattern, not a universal rule.
 
 Prefer exact keys and typed rules. If ambiguity dominates measured errors,
-try a replaceable small local model on permitted fragments only, offline
+the external agent may try a small local model on permitted fragments only, offline
 with no tools. Record model and input revisions. Require structured proposals
 with supporting IDs. Reject unknown references, expanded scope and invalid
 intervals. Structural validation cannot establish semantic equivalence.
