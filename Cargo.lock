@@ -19,6 +19,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "akasha-cortex-recall"
+version = "0.0.0"
+dependencies = [
+ "akasha-cortex-graph",
+ "serde",
+]
+
+[[package]]
 name = "akasha-cortex-store"
 version = "0.0.0"
 dependencies = [

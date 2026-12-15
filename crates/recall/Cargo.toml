@@ -1,0 +1,9 @@
+[package]
+name = "akasha-cortex-recall"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+graph.workspace = true
+serde.workspace = true
