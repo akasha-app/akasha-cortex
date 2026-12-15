@@ -66,7 +66,10 @@ pub struct Encoder {
 }
 impl Encoder {
     pub fn open(dir: &Path) -> Result<Self> {
-        let path = std::path::PathBuf::from(env::var("CORTEX_E5")?);
+        Self::open_model(dir, Path::new(&env::var("CORTEX_E5")?))
+    }
+    /// Local 384-dimensional encoders with masked mean pooling.
+    pub fn open_model(dir: &Path, path: &Path) -> Result<Self> {
         let env = ort::init_from(env::var("ORT_DYLIB_PATH")?)?.build()?;
         let mut model = Sha256::new();
         model.update(b"e5-mean-v1");
@@ -145,11 +148,12 @@ impl Encoder {
             .map(|(d, m)| pool(d, m))
             .collect()
     }
-    fn encode(&mut self, texts: &[&str], prefix: &str) -> Result<Vec<Vec<f32>>> {
+    /// Encode literal inputs (including any model-specific prefix) without cache reads or writes.
+    pub fn encode_uncached(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         let mut result = vec![vec![]; texts.len()];
         let mut jobs = vec![];
         for (i, text) in texts.iter().enumerate() {
-            let enc = self.tok.encode(format!("{prefix}: {text}"), true)?;
+            let enc = self.tok.encode(*text, true)?;
             for part in std::iter::once(&enc).chain(enc.get_overflowing()) {
                 jobs.push((i, part.get_ids().iter().copied().map(i64::from).collect()));
             }
@@ -168,7 +172,9 @@ impl Encoder {
         Ok(result)
     }
     pub fn query(&mut self, text: &str) -> Result<Vec<f32>> {
-        Ok(self.encode(&[text], "query")?.remove(0))
+        Ok(self
+            .encode_uncached(&[&format!("query: {text}")])?
+            .remove(0))
     }
     pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         let mut out = Vec::with_capacity(texts.len());
@@ -202,8 +208,12 @@ impl Encoder {
             if missing.is_empty() {
                 continue;
             }
+            let prefixed: Vec<_> = missing
+                .iter()
+                .map(|m| format!("passage: {}", m.2))
+                .collect();
             let vectors =
-                self.encode(&missing.iter().map(|m| m.2).collect::<Vec<_>>(), "passage")?;
+                self.encode_uncached(&prefixed.iter().map(String::as_str).collect::<Vec<_>>())?;
             let tx = self.db.transaction()?;
             for ((i, key, _), v) in missing.into_iter().zip(vectors) {
                 let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
