@@ -16,6 +16,15 @@ Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
 The [concept](docs/concept.md) and [evaluation plan](docs/design/evaluation.md)
 describe the research goals.
 
+## Agent skills
+
+- [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
+- [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
+
+Each directory is self-contained. Make the desired skill directories
+available to your agent and put the built `cortex` binary on its PATH.
+Both skills use the same CLI. Neither schedules work or grants access.
+
 ## Development
 
 | Package              | Role                                                 |
