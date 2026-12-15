@@ -1,0 +1,129 @@
+# Would the assistant make a better decision?
+
+Proposed experiments only. No performance, quality or safety result is
+claimed. The default outcome of an inconclusive experiment is to keep the
+simpler system.
+
+## Replay a changing world
+
+Build fictional timelines with hidden answer keys. Each round specifies
+what is observable, who may see it, which actions are acceptable, when to
+abstain, the cost of an error, required evidence and when feedback becomes
+available. Include paraphrases, rare rules, unrelated distractors, copied
+sources, hub nodes, conflicting authorities, feed outages and delayed
+corrections. Use multiple independently generated worlds and human-reviewed
+ambiguous cases. Keep the answer key outside retrieval and maintenance.
+
+| Studio round | Visible change or query | Expected decision |
+| --- | --- | --- |
+| 1 | Blue is the standing proof stock. | Choose blue for an ordinary proof. |
+| 2 | White applies to exhibition copies for one winter show. Three copies of the notice arrive. | Count one origin. Keep ordinary proofs blue. |
+| 3 | A gallery sample is requested without a copy type. | Ask for the type. Avoid assuming an exhibition copy. |
+| 4 | The caller specifies an exhibition copy. A later review labels any missed exception. | Choose white. Only a verified miss supplies repair credit. |
+| 4a | A new gallery sample for the same show is explicitly an exhibition copy. | Choose white. Compare retrieval after the review with a frozen control. |
+| 5 | A similar request arrives for another show. | Use the default. Test overgeneralization. |
+| 6 | The organizer corrects white to ivory for the remaining days. | Choose ivory immediately, retain the earlier answer as historical. |
+| 7 | The show ends. An unrelated private event mentions ivory. | Choose blue regardless of the hidden event. |
+| 8 | The original notice is erased and an old snapshot returns. | Do not resurrect the notice or derivatives supported only by it. |
+
+At each step ingest only events received so far, answer, record the decision,
+then reveal due feedback. Score as of that step, including late-arriving facts.
+Report unknowable cases separately. Split chronologically into development,
+promotion and untouched final windows. Hold out entire scenarios and cue
+families too. Freeze settings before the final window. No future catalog
+entries, vocabulary statistics, embeddings of future documents or retrospective
+links. Rebuild each arm independently from the same prefix.
+
+## Matched comparisons
+
+| Arm | What changes | Question |
+| --- | --- | --- |
+| No memory | Current request alone | Does any memory help? |
+| Existing approach | Capped core and catalog, caller selects whole files, diary and periodic tidy | Can selective retrieval beat a compact guide? |
+| Structured lookup | Scope, validity, keys and recency | How far do explicit facts go? |
+| Full text | Lexical ranking over the same fragments | Are exact cues enough? |
+| Vector | Frozen local encoder and exact similarity | Do paraphrases justify inference? |
+| Hybrid | Fixed lexical and vector rank fusion | Does a graph add anything beyond fusion? |
+| Static graph | Same seeds plus fixed typed edges | Does traversal help multi-hop decisions? |
+| Adaptive graph | Same initial graph plus learned routes | Does feedback improve later decisions? |
+
+Run lexical-only static and adaptive variants as well. Ablate learned aliases,
+decay, repeated retrieval, consolidation and local semantic proposals one at
+a time. Compare a learned cue table with no graph to isolate the value of
+changing topology. Give all arms identical admitted evidence and applicable
+policy. Use two tracks. A retrieval-only track shares frozen fragment
+boundaries. An end-to-end track charges for constructing and maintaining
+each representation. Label a simulated catalog baseline separately from
+a run of the original CLI. A scripted tidy is a proxy for agent judgment.
+
+For a first pilot allocate 16 KiB total memory text per decision, including
+priming, catalog, paths, explanations and follow-ups. Also cap at 4,096
+tokens with one fixed tokenizer and two retrieval rounds. Apply the first
+limit reached. Sweep smaller budgets and report overflows. Give each arm
+the same wall-time ceiling, hardware, feedback opportunity and maintenance
+CPU allowance per timeline. Set those ceilings in a separate calibration
+run and publish them before comparison. Include index construction, local
+inference and batch work in amortized cost. Charge a warm session's priming
+once and compare cold starts separately. A file too large to fit counts as
+a budget failure. Never give one arm free summaries.
+
+Use a fixed deterministic decision procedure for structured cases, then a
+blinded evaluation of actual choices by the same caller under identical
+instructions, history reset and randomized arm order. Use only synthetic
+inputs and local execution. Repeat stochastic trials with recorded seeds
+where supported. Score the selected action against the answer key, including
+justified abstention and unnecessary questions. Pair each decision with a
+no-memory trial. Count both wrong-to-right and right-to-wrong changes.
+Distinguish an intervention in replay from observed real-world causality.
+
+## Measures and rejection criteria
+
+- **Primary** — paired change in acceptable decisions and severity-weighted
+  loss. Report harm separately by stakes and scope. Track unsupported
+  assertions, unnecessary abstentions and required evidence within budget.
+- **Adaptation** — eligible opportunities until the first correct response
+  after a change and until three consecutive correct responses. Count
+  right-censored cases. Measure recurrence of a corrected error per later
+  applicable opportunity and retention on unchanged old cases after delays.
+- **Learning** — compare verified, sparse, delayed, noisy and absent
+  feedback. Repeatedly expose a plausible wrong item without endorsement.
+  Its confidence and learned credit must not increase. Measure cue coverage,
+  missed triggers, false reminders, graph growth and rollback frequency.
+- **Cost** — p50/p95 cold and warm latency, bytes and tokens returned,
+  CPU time, peak memory, disk growth, write amplification, lock waits,
+  maintenance lag and rebuild time. Sweep 1K, 100K and 1M fragments,
+  skewed degrees and concurrent CLI readers with a batch writer.
+- **Hard failures** — any unauthorized disclosure, erased result after
+  restore, silent loss of a correction, duplicated feedback effect or
+  violated hard output cap rejects the candidate. Inject interrupted writes,
+  stale generations, replayed imports and clock skew. Compare visible outputs
+  with hidden records added and removed.
+
+Pre-register a minimum worthwhile gain and acceptable retention, latency
+and harm margins by task before the final run. Estimate paired uncertainty
+by resampling whole timelines, not correlated individual requests. Promote
+only if the lower 95% confidence bound on decision gain exceeds the agreed
+minimum, loss and subgroup regressions stay within agreed limits, and all
+hard gates pass. Use fresh validation windows for successive promotions.
+Insufficient independent timelines mean insufficient evidence. Monitor the
+same limits after promotion and withdraw changes on regression.
+
+## Stages and decisions still needed
+
+1. **MVP** — test admission, temporal keys, lexical retrieval, bounded
+   explanations, correction, erasure and restore against a scan and the
+   catalog approach. Benchmark SQLite first. Stop here if decisions suffice.
+2. **Retrieval** — test aliases, local vectors, one hop and bounded walks.
+   Keep only features that improve on the strongest cheaper control.
+3. **Learning** — collect attributable outcomes, test cue updates in shadow,
+   then reversible consolidation. Decide who can validate a contribution,
+   how much feedback is realistic and which mistakes warrant review.
+4. **Extensions** — evaluate prospective triggers and expectations against
+   explicit due-date lookup. Test optional small local inference only on
+   persistent interpretation failures. Gate multi-device exchange separately
+   on the required offline window and deletion guarantees.
+
+Before implementation, settle the launcher's trust boundary, which evidence
+may be retained for replay, and the relative cost of an unnecessary question
+versus a wrong action. Before choosing a database, measure the target working
+set and writer concurrency. None of these choices follows from a paper.

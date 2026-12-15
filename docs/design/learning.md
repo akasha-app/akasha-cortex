@@ -1,0 +1,175 @@
+# How memory could improve without retraining
+
+Working hypotheses. Start with the [simpler controls](evaluation.md).
+A change to what Cortex believes and a change to what it retrieves require
+different evidence.
+
+## Represent a claim at the grain that can change
+
+Keep an observation ID for the originating event, a fragment ID for a
+logical assertion and a revision ID for its exact interpretation. IDs are
+opaque, unique and never recycled. A fragment contains a typed payload,
+source revision and span or opaque locator, generator and version, effective
+interval, recorded time, scope predicates, disclosure label and status.
+Retain both event time and source modification time when supplied. Reading
+an old source today does not make its contents new.
+
+A correction to the same assertion creates a revision. A change of subject,
+predicate or granularity creates new IDs with explicit lineage. For example,
+split “blue proofs and envelopes” into two claims before updating proofs.
+Keep the old revision for explanation, retire it from ordinary retrieval and
+map feedback only where its target is unambiguous. A merge retains links to
+all parents. Never copy the full credit of a parent into every child.
+
+Track alternative justifications as sets of jointly required inputs. At
+least one complete, eligible set must survive. Flatten provenance to
+originating events before counting support. A forwarded notice, its extract
+and a summary share one root. Cluster correlated reports conservatively.
+Unknown independence adds no corroboration bonus. A derived cycle with no
+external support proves nothing. Invalidate affected descendants immediately
+on withdrawal and rebuild from surviving inputs before serving them again.
+
+| Quantity | Question | What can change it |
+| --- | --- | --- |
+| Confidence | How well supported is this claim here and now? | Source authority, independent support, counterevidence and correction. Begin with ordinal bands, calibrate before exposing probabilities. |
+| Importance | What is the cost of overlooking it? | Explicit stakes or a bounded task-specific rule. Reserve space for applicable critical constraints. |
+| Strength | How readily should it come to mind? | Time and verified helpful practice in a particular context. It cannot establish truth. |
+
+Use half-open validity intervals and a separate history of when each revision
+was known. Unknown dates stay unknown. Match task, subject, project, audience
+and conditions explicitly. For a single-valued property, compare competing
+values only in the intersection of scopes and times. An authorized scoped
+exception overrides a default there. A correction must identify the target
+and effective interval. Preserve unaffected slices. Equal-authority conflicts
+stay visible together with a question that would disambiguate them.
+A newer ingestion timestamp alone never wins.
+
+## Retrieve under a shared budget
+
+Represent each relation as a separately identified directed edge with type,
+endpoints, provenance, scope, validity, policy, weight and last update.
+Two endpoints may have both an explicit dependency and an inferred
+association. Reverse traversal needs its own semantics and weight.
+Support, contradiction, replacement and derivation control interpretation.
+Only allowlisted navigable types spread positive activation. Fetch conflicts
+as mandatory context, never as reinforcing votes.
+
+1. Select an authorized partition and snapshot before searching. Resolve
+   validity and mandatory constraints. Count bytes, elapsed time, rounds,
+   candidates, edge visits and output tokens across the whole decision.
+   Reserve room for caveats and disagreements.
+2. Form seeds from lexical matches, structured keys, recent authorized
+   task cues and optionally local vector neighbors. Normalize each channel
+   by rank, then mix with fixed nonnegative shares renormalized over present
+   channels. Cap repeated cues. Keep a lexical quota for rare exact names.
+3. Compare direct lookup, one hop and a bounded personalized walk. Let
+   `s` be normalized seed mass and `P` the outgoing transition matrix after
+   filtering. Start at `p = s` and iterate
+   `p_next = r*s + (1-r)*transpose(P)*p` with `0 < r < 1`.
+   Return dangling mass to seeds. Normalize after per-type caps, combining
+   parallel weights per target with a ceiling and discounting high visible
+   fan-in. Limit neighbors per node and total visits. Aggregate arrivals by
+   node per step. Stop at small change, hop limit or resource exhaustion.
+   A cycle can redistribute mass but cannot mint evidence.
+4. Rank with bounded activation, importance and strength terms. Preserve
+   uncertainty and group shared roots to avoid filling the answer with
+   paraphrases. Return the winning cues, strongest authorized paths, as-of
+   time, version and any cutoff. Tie-break by stable ID. A small exact scan
+   serves as a reference for approximate search.
+5. Refine only on new information or a named gap. Deduplicate previous
+   results, retain the original budget and stop on no gain. Restart if
+   policy or corrections invalidate the snapshot. Recheck before emission.
+   A model's paraphrase of the first answer is no new observation.
+
+## Learn a route, not a fact
+
+| Event | Meaning | Permitted effect |
+| --- | --- | --- |
+| Recalled | Included in output | Exposure and cost only |
+| Used | Caller consulted a revision | Attribution candidate only |
+| Contributed | Evidence links a revision to a changed choice | Eligible for bounded credit after validation |
+| Succeeded | Outcome met a stated criterion | Score the round, never credit all returned items |
+| Corrected | Authorized replacement or rejection | Invalidate wrong content immediately, review implicated routes separately |
+| Missed | An eligible useful revision was absent | Diagnose the stage and propose a repair |
+
+Record a round ID, source of feedback, task class, cue features, ranked
+revision IDs, selected paths, policy version and outcome time. Minimize
+retention of raw queries. Deduplicate by originating decision and target.
+Require trusted attribution such as explicit confirmation or an independently
+scored paired replay with and without the item. Caller self-report alone is
+weak. Missing feedback is unknown. Do not infer harm from non-use.
+
+For a verified miss, reconstruct eligibility at decision time. If the item
+did not exist, record a coverage gap. If blocked, leave the boundary intact.
+If present but unseeded, test a scoped cue alias. If reached but cut off,
+test a ranking change. If shown but ignored, investigate the caller.
+In the studio, a confirmed miss can link “gallery sample” to the show
+exception only inside the relevant task. It cannot make all samples white.
+
+Test sparse cue-to-fragment links before learning general graph weights.
+Create a candidate from a validated miss or attributed contribution.
+For each independent decision, distribute at most one unit of credit across
+the demonstrated paths. With decayed positive and harmful credit `g,b`,
+try a signed adjustment `(g-b)/(k+g+b)` for positive prior mass `k`.
+Shrink toward the fixed baseline, clip the resulting navigable weight to
+a nonnegative range and cap each source's influence. Verified harmful
+routing weakens a link. Factual contradiction follows the separate evidence
+path. Shadow-test new routes before promotion. Co-retrieval, repeated reads,
+replay and generated summaries provide zero credit. Compare against a frozen
+policy on held-out tasks to detect popularity loops and selective feedback.
+
+For a numerical example, take `k = 3` and a new scoped cue. One verified
+repair gives `g = 1, b = 0` and adjustment `+0.25`. Replaying the same
+repair fifty times leaves it unchanged. After one half-life, `g = 0.5`.
+An independently verified harmful match now gives `b = 1` and adjustment
+`-0.5 / 4.5`. With a zero baseline the route is inactive. The underlying
+claim and its confidence have not changed. These numbers illustrate the
+update, not a calibrated threshold.
+
+For lazy decay, evaluate a stored trace `x` as
+`x * 2^(-max(0, elapsed)/half_life)` at read time. Materialize once on a
+qualifying update, then add its bounded increment. Use separate half-lives
+for strength and route credit. Deduplicate delayed events and discount from
+their actual time, rebuilding in event order after corrections. Compare
+with a power-law sum and no decay. Never decay explicit validity, unresolved
+obligations or importance by accident.
+
+## Remember what has not happened
+
+Represent an intention as a condition, relevant window, timezone, owner,
+completion evidence and state. Index open questions by missing evidence
+and review time. A caller can ask what is due or newly relevant. Deduplicate
+by occurrence, distinguish acknowledgement from completion and surface
+overdue uncertainty. A quiet machine cannot guarantee a timely reminder.
+
+An expectation records a baseline, tolerance, observation source and
+coverage watermark. Flag a change only after adequate coverage and a
+grace period. A missing feed means unknown. A deviation opens a question,
+never silently replaces a preference. Test recurring events across clock
+changes and exceptions that expire while an issue remains open.
+
+## Consolidate outside the request
+
+An invoked batch reads a watermark and stages a new generation. Replay a
+bounded mix of recent misses, harmful choices, rare old successes and
+ordinary rounds. Detect duplicate origins, merge equivalent fragments,
+split independently changing clauses and propose scoped abstractions from
+repeated independent patterns. Keep counterexamples. For example, two shows
+using white justify testing a show-specific pattern, not a universal rule.
+
+Prefer exact keys and typed rules. If ambiguity dominates measured errors,
+try a replaceable small local model on permitted fragments only, offline
+with no tools. Record model and input revisions. Require structured proposals
+with supporting IDs. Reject unknown references, expanded scope and invalid
+intervals. Structural validation cannot establish semantic equivalence.
+Leave uncertain merges or abstractions pending trusted confirmation.
+
+Resolve conflicts conservatively, recompute dependencies and prune weak
+unsupported associations after a grace period. Protect sole support paths,
+rare constraints and open intentions. Evaluate against the previous generation
+on separate replay rounds. Publish atomically only if the [gates](evaluation.md)
+pass and inputs, policy and erasure epoch still match. Otherwise discard or
+rebase proposals on fresh inputs. Keep a change manifest with reasons and
+score deltas. Withdraw a regression by restoring the previous eligible
+generation and replaying later corrections and erasures. Never roll back
+the admission rules with the learned state.
