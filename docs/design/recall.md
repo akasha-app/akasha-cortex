@@ -93,7 +93,8 @@ from that revision, even if absent from the query. Read short posting lists
 first. Skip overly common terms for expansion only. Bound seeds, terms per
 seed, postings inspected, distinct candidates, outgoing explicit links
 and total work across refinements. Reserve room for direct matches.
-One expansion step is the initial limit. Deduplicate by revision and keep
+Take one expansion step per [agent call](../spec/memory.md#follow-a-result-without-guessing-a-keyword).
+The caller can choose a returned item as the next seed. Deduplicate by revision and keep
 the strongest supported path per candidate. Expose truncation.
 
 For example, with four seeds, six terms each and at most 32 postings read

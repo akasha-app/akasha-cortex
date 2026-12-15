@@ -180,7 +180,7 @@ within the remaining budget or return incomplete.
    paraphrases. Return the winning cues, strongest authorized paths, as-of
    time, version and any cutoff. Tie-break by stable ID. A small exact scan
    serves as a reference for approximate search.
-5. Refine only on new information or a named gap. Deduplicate previous
+5. Refine with a new cue or follow a selected result. Deduplicate previous
    results, retain the original budget and stop on no gain. Restart if
    policy or corrections invalidate the snapshot. Recheck before emission.
    A model's paraphrase of the first answer is no new observation.
