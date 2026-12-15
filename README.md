@@ -1,0 +1,43 @@
+# Akasha Cortex
+
+An experimental local memory graph for agents. The Rust CLI accepts JSON
+through stdin. It needs no server, model or credentials. Use fictional
+data only. The prototype retains history and assumes one trusted caller
+domain. See the [agent protocol](docs/spec/memory.md) for limits.
+
+Build with `cargo build --locked`. In an empty disposable data root,
+`cortex mutate` accepts this input.
+
+```json
+{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}
+```
+
+Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
+The [concept](docs/concept.md) and [evaluation plan](docs/design/evaluation.md)
+describe the research goals.
+
+## Development
+
+| Package | Role |
+| --- | --- |
+| akasha-cortex-graph | Shared snapshot and record types |
+| akasha-cortex-store | SQLite persistence, revisions and conflict detection |
+| akasha-cortex-recall | Read-only lexical and associative ranking |
+| akasha-cortex-mutate | Pure batch validation and graph edits |
+| akasha-cortex | Process boundary, inspection, JSON and data root |
+
+The three library consumers of graph are siblings. Keep scoring out of
+storage and validation out of retrieval. The first implementation loads
+the current graph into memory and builds term postings per recall. It is
+a reference for small graphs. It has no large-history performance claim.
+
+Run the focused test for the policy being changed before the workspace
+checks. The integration tests use disposable stores.
+
+```sh
+cargo test -p akasha-cortex-recall
+cargo test -p akasha-cortex-mutate
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```

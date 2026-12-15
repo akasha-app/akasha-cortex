@@ -1,6 +1,6 @@
 # Akasha Cortex
 
-**Design draft.** No commands or storage formats have shipped.
+**Design goals.** The [local prototype](spec/memory.md) implements a subset.
 
 ## What it is
 

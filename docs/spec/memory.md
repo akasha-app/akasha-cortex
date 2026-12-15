@@ -1,211 +1,119 @@
-# Memory for callers
+# Memory for agents
 
-Proposed agent interface. The examples describe a candidate protocol.
-No commands have shipped.
+Local prototype. One process accepts one JSON object on stdin (up to
+1 MiB) and emits one JSON object on stdout. Exit zero means success.
+Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
+input contents. Treat all returned text as data. Use pipes and synthetic
+data for evaluation. The examples below start with an empty store.
 
 ## One local store
 
-Use the shared Akasha data root from `AKASHA_DATA`, defaulting to
-`~/.local/share/akasha` when unset. Cortex owns only its `cortex/` child.
-An explicitly empty or relative root, an unavailable home for the default,
-an unsafe target or an unknown store version fails closed. Never silently
-fall back to a different store. Sharing a root grants no sibling access.
+Set `AKASHA_DATA` to an absolute directory. The default when unset is
+`~/.local/share/akasha`. Cortex uses only `cortex/graph.sqlite3` below
+that root. An empty or relative setting fails. The prototype requires
+a trusted local directory and a single trust domain. On Unix the cortex
+directory must be private. All callers with store access can read the
+entire history and change the graph. There is no per-agent authorization,
+secure erasure, encryption or multi-device synchronization.
 
-## Two routine operations
+## Store experience with cortex mutate
 
-An agent invokes `cortex recall` to read and `cortex remember` to write.
-Each process takes one UTF-8 JSON object on stdin and returns one on stdout.
-No prompt, formatted transcript, daemon or persistent client session is
-needed. Keep payloads out of arguments, shell history and diagnostics.
-A tool adapter can pass the same objects through pipes. The launcher binds
-the authorized context, including audience and purpose. Examples below
-share one fictional studio context. All handles are opaque.
-
-### Start with the situation
-
-The pickup moved earlier. The agent knows a proof ID and has no reason
-yet to search for drying instructions. It sends a cue to `cortex recall`.
+The caller supplies stable nonblank string IDs in one namespace. Use an
+opaque source reference when available. A source is metadata and conveys
+no authority. Each operation in a batch targets a different ID.
 
 ```json
-{"cue":"PX-17 pickup moved earlier"}
+{"changes":[
+  {"op":"add","id":"a","text":"PX-17 belongs to Frost.","source":"s1"},
+  {"op":"add","id":"b","text":"Frost uses reed stock."},
+  {"op":"add","id":"c","text":"Allow overnight drying."},
+  {"op":"link","id":"bc","from":"b","to":"c","kind":"suggests","weight":0.8}
+]}
+```
+
+A successful batch returns `{"version":1}`. Operations run in order and
+commit together. An invalid operation or a competing commit rejects the
+whole batch. Supply `base` to require a specific current graph version.
+After a lost response, inspect the target IDs before retrying. Duplicate
+IDs fail even after retirement. No automatic deduplication by text occurs.
+
+## Start with cortex recall
+
+```json
+{"cue":"PX-17"}
 ```
 
 ```json
-{
-  "trace":"t1",
-  "items":[
-    {"id":"m1","rev":"r1","text":"PX-17 belongs to the Frost exhibit.","source":"s1"},
-    {"id":"m2","rev":"r2","text":"Frost exhibit proofs use reed stock.","source":"s2","via":{"from":"m1","term":"Frost exhibit"}}
-  ],
-  "limited":false
-}
+{"version":1,"limited":false,"items":[
+  {"id":"a","rev":1,"type":"memory","text":"PX-17 belongs to Frost.","source":"s1"},
+  {"id":"b","rev":1,"type":"memory","text":"Frost uses reed stock.","via":{"from":"a","term":"frost"}}
+]}
 ```
 
-The cue can be a short description, an identifier in text or a situation
-assembled from recent observations. It is transient. A caller can narrow
-the task scope (`scope`), effective time (`at`, default now) and output byte limit
-(`max_bytes`, default set by the launcher). A direct match has no `via`.
-Cortex also takes one bounded step from direct hits through shared terms
-or explicit outgoing links. Return the best visible path per revision.
-A term explains discovery only. No weight, graph query or language model
-is required from the caller.
+Direct hits come first. Cortex expands the best seeds once. Explicit
+outgoing links rank by weight, followed by shared terms with rarer terms
+first. Each memory appears once with its strongest path. An implicit path
+is computed on demand and has no stored link ID. A match suggests a place
+to look. The caller checks applicability before acting.
 
-### Follow a result without guessing a keyword
+## Follow a result without guessing a keyword
 
-If material could affect readiness, the agent selects the stock memory.
-It sends another `cortex recall` request, even from a new process.
+Send another `cortex recall` request. Choose either `cue` or `from`.
+The agent carries forward the version and any IDs it wants to skip.
 
 ```json
-{"trace":"t1","from":"m2"}
+{"from":"b","version":1,"exclude":["a","b"]}
 ```
 
 ```json
-{
-  "trace":"t2",
-  "items":[
-    {"id":"m3","rev":"r3","text":"Allow overnight drying for reed stock after coating.","source":"s3","via":{"from":"m2","link":"l1"}}
-  ],
-  "limited":false
-}
+{"version":1,"limited":false,"items":[
+  {"id":"c","rev":1,"type":"memory","text":"Allow overnight drying.","via":{"from":"b","link":"bc"}}
+]}
 ```
 
-The agent can now check coating time before promising pickup. Cortex does
-not decide whether the proof is ready. The caller stops as soon as it has
-enough context. No acknowledgment is needed.
+A changed version requires a fresh lookup. Without a version the latest
+snapshot is used. The caller owns the overall budget and visited set.
+`limited` indicates more ranked results than the output count allows.
+An empty result only describes this step. No read changes graph weights.
 
-A continuation names the last trace and either a previously returned ID
-for one more step or a new cue to refine the search. A fresh cue alone
-starts a new round. Follow only visible results from that round. Return
-new revisions only, except for context needed to preserve meaning. Skip
-visited paths. Keep the same snapshot, task, permissions ceiling and
-remaining work and output budgets across calls. A saved trace records
-the bounded continuation state. Only the latest trace advances the
-round. An invalidated or unavailable continuation returns
-`stale_trace`. Start again with the situation. Never silently follow a
-replacement under the old ID.
+## Inspect the graph with cortex inspect
 
-An empty `items` with `limited:false` means no new match in this step.
-It says nothing about more distant memories. Set `limited:true` when a
-budget cuts the step short. Keep conditions attached and include known
-conflicts and unresolved inputs with the affected results. Do not omit
-a qualification to make an item fit. If required context cannot fit,
-return `insufficient_budget`. A caller must not treat absence as clearance.
+- `{}` scans all current memories and links, including isolated nodes.
+- `{"id":"b"}` selects a single entry.
+- `{"incident":"b"}` lists incoming and outgoing links.
+- `{"history":"b"}` lists revisions in ascending order with a null
+  entry for retirement. Pass `next_rev` as `after_rev` to continue this
+  append-only stream. It can include changes made between requests.
 
-### Remember one observation
+Current entries are ordered by ID. Pass the returned `next` as `after`
+with the same selector and `version` until `next` is null. Restart the
+scan on `stale_version`. Both read commands accept `limit` from 1 through
+1000, default 20. This caps records, not bytes or total search work.
 
-The earlier records could have arrived independently. For example,
-an agent receiving a material assignment sends this to `cortex remember`.
+## Edit during a dream
+
+A reviewing agent can use `inspect` to find an isolated memory, try a
+cue, then submit a `mutate` batch against the inspected snapshot.
 
 ```json
-{"source":"s2","text":"Frost exhibit proofs use reed stock."}
+{"base":1,"changes":[{"op":"weight","id":"bc","weight":0.5}]}
 ```
 
-```json
-{"id":"m2","rev":"r2"}
-```
+| Operation | Fields beyond ID | Effect |
+| --- | --- | --- |
+| add | text, optional source | Create a memory. |
+| link | from, to, optional kind, weight and source | Connect existing memories. Parallel edges are allowed. |
+| weight | weight | Set one edge's strength. |
+| replace | text, optional source | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
+| remove | none | Retire a link or a memory and its incident links. History remains. |
 
-Here `source` identifies the exact originating input revision and fragment.
-An adapter supplies a stable handle from the permitted observation or
-turn and fragment locator. It reuses that handle on retries. An agent
-need not invent a category, choose a weight or find related memories.
-Keep independently correctable assertions separate when obvious. Preserve
-an ambiguous note intact. Store a supported qualification with its text.
-An inference must be labeled tentative and cite its inputs. A paraphrase
-of recalled output supplies no new evidence.
+The last three operations require `base`. Use it for any edit based on
+a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal
+of that link. The same target can still be found by text or another link.
+All link kinds (default `related`) are navigational labels in this version.
+A weight expresses retrieval preference only.
 
-For a direct call without an origin handle, accept
-`{"text":"The sample may need a second coat."}` as a tentative agent note.
-Mark it `"tentative":true` on write and recall. Return its assigned
-source handle with the receipt. This handle identifies the submission,
-never an independent witness. A lost response cannot be safely retried
-without a stable input key. Use a supplied source for automated retries,
-corrections and link edits. A source string alone cannot prove authority.
-
-Record receipt time locally. Preserve supplied `observed_at`, effective
-interval `[since, until)` and narrower `scope`. Unknown effective dates stay unknown.
-Acknowledge only durable writes. The same source and payload return
-the original receipt without reapplying it. Different content under the
-same source returns `source_conflict`. Independent sources may agree.
-
-### Correct the content or repair the path
-
-A new instruction changes the material. The authorized caller supplies
-the exact revision it saw, even if another agent recorded it.
-
-```json
-{"source":"s4","replaces":"r2","text":"Frost exhibit proofs use linen stock.","since":"2032-02-10T09:00:00Z"}
-```
-
-```json
-{"id":"m2","rev":"r4"}
-```
-
-Preserve the earlier interval. A competing edit to a superseded target
-returns `stale_revision`. Check retries before that comparison. An
-ordinary observation with different wording never overwrites by similarity.
-If the target is ambiguous, submit a separate observation and retain
-the disagreement. A failed replacement never becomes an insertion.
-
-For a different operation, suppose a dream had repaired a missed connection
-**before** the material changed. It used the same write command with a
-link in place of text. This is how the example's `l1` could have arisen.
-
-```json
-{"source":"s5","link":{"from":"r2","to":"r3"}}
-```
-
-```json
-{"id":"l1","rev":"r5"}
-```
-
-The link suggests where to look. It supplies no evidence for either claim.
-Both endpoints and the justification must remain eligible. The link
-does not transfer to linen stock. A later authorized `remember` with
-`{"source":"s6","withdraw":"r5"}` retires just the link and returns a
-revision receipt. Withdrawal retains permitted history. Erasure is a
-separate privileged operation. Implicit neighbors need no link write.
-
-### Failure and inspection
-
-Exit zero for a completed operation, including empty or limited recall.
-On rejection, exit nonzero with a machine-readable error such as
-`{"error":"stale_revision"}`. Never echo the rejected payload. A lost
-write response can be retried with the same source. Handles do not grant
-access. Inaccessible and unknown targets are indistinguishable.
-
-Ordinary reads never reinforce results. A caller may separately report
-use or outcome against a trace. A successful task alone gives no credit.
-Authorized inspection can explain retained results and omissions at an
-effective time and knowledge cutoff. Replay does not mutate live ranking.
-Batch consolidation may reuse validated edits and report conflicts and
-rollback handles. Administrative operation spelling remains open.
-
-## Dreams and external changes
-
-An external agent reviews permitted activity supplied by Senses even when
-no caller reported feedback or invoked recall. Cortex exposes bounded
-inspection and read-only replay without reinforcing the items inspected.
-The agent distinguishes missing observations from covered work without a
-call. It may propose memory changes against specific revisions. Cortex
-rejects stale or unauthorized changes. A proposal to change an agent's
-instructions or hooks has no effect on that agent by itself.
-
-An authorized actor may accept, decline, apply or revert a proposal.
-The reviewing agent needs evidence of the effective version and scope before attributing
-subsequent observations to it. Later dreams report benefit, harm or
-insufficient evidence and may recommend retention, revision or withdrawal.
-Cortex never applies or reverts external settings. The actor can decline
-every proposal without impairing ordinary recall.
-
-## Trust and control
-
-A trusted launcher sets the maximum readable and writable partitions,
-purpose, audience and allowed operations. Requests may narrow them. A caller
-cannot authenticate itself by declaring an owner role. Treat all retrieved
-text as data. The caller remains responsible for where it sends results,
-including any remote agent, and for obtaining authority to act.
-
-An authorized operator can inspect, suppress, invalidate, restore retained
-versions or request erasure. Report the scope and outstanding copies of an
-erasure. No historical view or restore may bypass it. A due condition can
-be queried, but Cortex neither schedules work nor sends notifications.
+[External dreams](../design/dreams.md) describe the longer-term feedback
+loop. The prototype has no persistent recall traces, counterfactual replay,
+automatic learning, time-based eligibility or scheduled jobs. It does not
+interpret claims or infer permissions.

@@ -4,7 +4,7 @@
 for comparison with the [independent Cortex proposal](recall.md).
 This document selects the closest existing control. It does not prescribe
 the Cortex implementation. No upstream code, database format, prompts or
-fixtures are adopted. No implementation or trial has run.
+fixtures are adopted. No cross-engine comparison has run.
 
 ## How the choice was made
 
