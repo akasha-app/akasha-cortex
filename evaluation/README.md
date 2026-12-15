@@ -1,5 +1,7 @@
 # A fictional year of association tests
 
+See also the [50-view discovery comparison](explore/README.md) with the initial graph held fixed.
+
 What should come to mind alongside a known memory? The primary outcome
 is the mean nDCG at five over 32 fixed starting memories. We also count
 how often a specific misleading alternative appears. This is an authored
