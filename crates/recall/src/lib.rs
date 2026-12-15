@@ -124,8 +124,9 @@ pub fn recall<'a>(
                 from: src,
                 to,
                 weight,
-                ..
+                kind,
             } = &entry.data
+                && !kind.starts_with("suggested:")
                 && src == from
                 && to != from
                 && *weight > 0.

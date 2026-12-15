@@ -171,11 +171,14 @@ impl Store {
                 insert.execute(params![id, next, serde_json::to_string(&entry)?])?;
             }
         }
-        tx.execute("INSERT INTO receipts VALUES (?1,?2)", [key, digest])?;
+        tx.execute("INSERT INTO receipts(key,digest) VALUES (?1,?2)", [key, digest])?;
         tx.commit()?;
         Ok((next, true))
     }
 
+    pub fn version(&self) -> Result<i64, Error> {
+        version(&self.0)
+    }
     pub fn load(&self) -> Result<Graph, Error> {
         let tx = self.0.unchecked_transaction()?;
         let version = version(&tx)?;
@@ -218,6 +221,13 @@ impl Store {
 
     /// The input carries its base version. Edited entries carry base + 1.
     pub fn commit(&mut self, graph: &Graph) -> Result<(), Error> {
+        self.commit_with_initialization(graph, false)
+    }
+    pub fn commit_with_initialization(
+        &mut self,
+        graph: &Graph,
+        initialize: bool,
+    ) -> Result<(), Error> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -229,6 +239,7 @@ impl Store {
             .prepare(CURRENT)?
             .query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+        let mut edited = std::collections::BTreeSet::new();
         for (id, entry) in &graph.entries {
             let existing = active.remove(id);
             if entry.rev != next {
@@ -241,16 +252,38 @@ impl Store {
             {
                 return Err(Error::ReusedId);
             }
+            match &entry.data {
+                graph::Data::Memory { .. } if !existing && initialize => {
+                    tx.execute("INSERT INTO pending VALUES(?)", [id])?;
+                }
+                graph::Data::Memory { .. } => {
+                    edited.insert(id.clone());
+                }
+                graph::Data::Link { from, .. } => {
+                    edited.insert(from.clone());
+                }
+            }
             tx.execute(
                 "INSERT INTO revisions VALUES (?1,?2,?3)",
                 params![id, next, serde_json::to_string(entry)?],
             )?;
         }
         for id in active {
+            edited.insert(id.clone());
+            if let Some(graph::Entry {
+                data: graph::Data::Link { from, .. },
+                ..
+            }) = documents::current(&tx, &id)?
+            {
+                edited.insert(from);
+            }
             tx.execute(
                 "INSERT INTO revisions VALUES (?1,?2,NULL)",
                 params![id, next],
             )?;
+        }
+        for id in edited {
+            tx.execute("DELETE FROM pending WHERE id=?", [id])?;
         }
         tx.commit()?;
         Ok(())

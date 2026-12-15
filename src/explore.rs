@@ -11,6 +11,7 @@ use store::Store;
 #[derive(Default)]
 struct Query {
     from: Option<String>,
+    no_random: bool,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
     version: Option<i64>,
@@ -20,6 +21,10 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     let mut q = Query::default();
     let mut file = None;
     while let Some(flag) = args.next() {
+        if flag == "--no-random" && !q.no_random {
+            q.no_random = true;
+            continue;
+        }
         let value = args.next().ok_or("invalid_request")?;
         let string = || {
             value
@@ -86,7 +91,33 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             RandomState::new().hash_one(graph.version) as usize % docs.texts.len()
         }
     };
-    let neighbors = docs.neighborhood(seed);
+    let mut neighbors = docs.neighborhood(seed);
+    let mut random = None;
+    if n > 1 && !q.no_random {
+        let seen: BTreeSet<_> = neighbors.iter().take(n).map(|(id, _)| *id).collect();
+        let linked: BTreeSet<_> = neighbors
+            .iter()
+            .filter(|(_, links)| !links.is_empty())
+            .map(|(id, _)| *id)
+            .collect();
+        let state = RandomState::new();
+        random = docs
+            .ids()
+            .iter()
+            .copied()
+            .filter(|id| !seen.contains(id) && !linked.contains(id))
+            .min_by_key(|id| state.hash_one(id));
+        if let Some(id) = random {
+            if neighbors.len() < n {
+                neighbors.push((id, vec![]))
+            } else if let Some(j) = (1..n).filter(|&j| neighbors[j].1.is_empty()).skip(1).last() {
+                neighbors[j] = (id, vec![]);
+                out["limited"] = json!(true);
+            } else {
+                random = None
+            }
+        }
+    }
     let mut remaining = MAX_BYTES - out.to_string().len() - 1;
     for (i, (id, edges)) in neighbors.into_iter().enumerate() {
         if i == n {
@@ -99,6 +130,9 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         };
         let end = text.floor_char_boundary(PREVIEW);
         let mut item = json!({"id":id,"rev":entry.rev,"type":"memory","text":&text[..end]});
+        if random == Some(id) {
+            item["discovery"] = json!("random");
+        }
         if let Some(source) = &entry.source {
             item["source"] = json!(source)
         }

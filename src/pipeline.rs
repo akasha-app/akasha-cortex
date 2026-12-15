@@ -65,7 +65,7 @@ fn fragment_one(arg: OsString) -> Result<()> {
     emit(&bytes)
 }
 
-fn apply(store: &mut Store, mut batch: mutate::Batch) -> Result<Value> {
+fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Result<Value> {
     if let Some(key) = batch.key.take() {
         let expected = batch.base.take();
         if key.trim().is_empty() || (expected.is_some() && !key.starts_with("md:")) {
@@ -86,12 +86,22 @@ fn apply(store: &mut Store, mut batch: mutate::Batch) -> Result<Value> {
     } else {
         let graph = store.load().map_err(storage_error)?;
         let proposed = mutate::prepare(&graph, batch)?;
-        store.commit(&proposed).map_err(storage_error)?;
+        store
+            .commit_with_initialization(&proposed, initialize)
+            .map_err(storage_error)?;
         Ok(json!({"version":graph.version+1}))
     }
 }
 
-pub fn mutations() -> Result<()> {
+pub fn mutations(args: Vec<OsString>) -> Result<()> {
+    let method = match args.as_slice() {
+        [] => None,
+        [flag, value] if flag == "--connect" => Some(crate::connect::Method::parse(
+            value.to_str().ok_or("invalid_request")?,
+        )?),
+        _ => return Err("invalid_command"),
+    };
+    let mut imported = false;
     let mut input = io::stdin().lock();
     let mut store = None;
     let mut line = Vec::new();
@@ -105,6 +115,20 @@ pub fn mutations() -> Result<()> {
             .map_err(|_| "input_error")?
             == 0
         {
+            if method.is_some() || imported {
+                let mut db = match store {
+                    Some(s) => s,
+                    None => Store::open(&root::database()?).map_err(storage_error)?,
+                };
+                let result = crate::connect::run(
+                    &mut db,
+                    method.unwrap_or(crate::connect::Method::Lexical),
+                )?;
+                if method.is_some() || result["created"] != 0 {
+                    emit(result.to_string().as_bytes())?;
+                }
+                return Ok(());
+            }
             return if store.is_some() {
                 Ok(())
             } else {
@@ -140,7 +164,8 @@ pub fn mutations() -> Result<()> {
         if store.is_none() {
             store = Some(Store::open(&root::database()?).map_err(storage_error)?);
         }
-        let receipt = apply(store.as_mut().unwrap(), batch)?;
+        imported |= batch.key.as_deref().is_some_and(|k| k.starts_with("md:"));
+        let receipt = apply(store.as_mut().unwrap(), batch, method.is_some())?;
         emit(receipt.to_string().as_bytes())?;
     }
 }

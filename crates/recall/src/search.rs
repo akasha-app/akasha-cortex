@@ -88,6 +88,9 @@ impl<'a> Corpus<'a> {
             .unzip();
         Self { graph, ids, texts }
     }
+    pub fn ids(&self) -> &[&'a str] {
+        &self.ids
+    }
     pub fn position(&self, id: &str) -> Option<usize> {
         self.ids.binary_search(&id).ok()
     }

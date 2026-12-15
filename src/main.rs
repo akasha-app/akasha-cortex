@@ -1,3 +1,4 @@
+mod connect;
 mod explore;
 mod inspect;
 mod pipeline;
@@ -114,8 +115,8 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
+        Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
         Some(_) if args.next().is_some() => Err("invalid_command"),
-        Some("mutate") => pipeline::mutations().map(|_| None),
         Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some),
         _ => Err("invalid_command"),
     };

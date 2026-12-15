@@ -47,9 +47,11 @@ fn a_pipe_commits_only_complete_documents_and_identifies_failed_operand() {
     let error = upstream.wait_with_output().unwrap();
     assert!(!error.status.success());
     assert!(downstream.status.success());
-    assert_eq!(lines(&downstream).len(), 1);
+    assert_eq!(lines(&downstream).len(), 2);
+    assert_eq!(lines(&downstream)[0]["applied"], true);
+    assert_eq!(lines(&downstream)[1]["created"], 2);
     let items = &lines(&run(path, &["inspect"], b"{}"))[0]["items"];
-    assert_eq!(items.as_array().unwrap().len(), 3);
+    assert_eq!(items.as_array().unwrap().len(), 5);
     assert_eq!(
         serde_json::from_slice::<Value>(&error.stderr).unwrap(),
         json!({"error":"input_error","input":2})
@@ -176,4 +178,54 @@ fn import_moves_shared_memories_without_resetting_edits() {
         inspect(p, json!({"ids":[id,"learned"]}))["items"],
         json!([])
     );
+}
+#[test]
+fn initial_routes_are_editable_and_never_regenerated_on_reimport() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let doc = run(
+        p,
+        &["fragment", "-"],
+        b"Frost dry\n\nFrost sample\n\nFrost job",
+    );
+    let first = run(p, &["mutate", "--connect", "lexical"], &doc.stdout);
+    assert!(first.status.success());
+    let links = inspect(p, json!({"type":"link"}));
+    let edges: Vec<_> = links["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "suggested:lexical")
+        .collect();
+    assert_eq!(edges.len(), 6);
+    let change = json!({"base":links["version"],"changes":[{"op":"weight","id":edges[0]["id"],"weight":0.0},{"op":"remove","id":edges[1]["id"]}]});
+    assert!(
+        run(p, &["mutate"], change.to_string().as_bytes())
+            .status
+            .success()
+    );
+    let before = inspect(p, json!({}));
+    assert!(
+        run(p, &["mutate", "--connect", "lexical"], &doc.stdout)
+            .status
+            .success()
+    );
+    assert_eq!(inspect(p, json!({})), before);
+}
+#[test]
+fn exploration_can_discover_an_unrelated_memory_without_a_write() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let o = run(
+        p,
+        &["mutate"],
+        br#"{"changes":[{"op":"add","id":"a","text":"ink"},{"op":"add","id":"b","text":"moon"}]}"#,
+    );
+    assert!(o.status.success());
+    let r = lines(&run(p, &["explore", "--from", "a"], b""))[0].clone();
+    assert_eq!(r["items"][1]["discovery"], "random");
+    let control = lines(&run(p, &["explore", "--from", "a", "--no-random"], b""));
+    assert_eq!(control[0]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(r["links"], json!([]));
+    assert_eq!(inspect(p, json!({}))["version"], 1);
 }

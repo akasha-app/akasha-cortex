@@ -18,11 +18,15 @@ INSERT INTO occurrences
  WHERE c.key LIKE 'md:%' AND json_extract(r.body,'$.type')='memory'
  AND r.id=c.key||':'||cast(substr(r.id,length(c.key)+2) as integer)
  AND rev=(SELECT min(rev) FROM revisions WHERE id=r.id);
+INSERT INTO pending SELECT DISTINCT mid FROM occurrences
+ WHERE (SELECT count(*) FROM revisions WHERE id=mid)=1
+ AND mid NOT IN (SELECT json_extract(body,'$.from') FROM revisions
+ WHERE json_extract(body,'$.type')='link' AND json_extract(body,'$.kind')!='next');
 PRAGMA user_version=3;")?;
     Ok(())
 }
 
-fn current(db: &Connection, id: &str) -> Result<Option<Entry>, Error> {
+pub(super) fn current(db: &Connection, id: &str) -> Result<Option<Entry>, Error> {
     let body: Option<String> = db
         .query_row(
             "SELECT body FROM revisions WHERE id=? ORDER BY rev DESC LIMIT 1",
@@ -225,5 +229,44 @@ impl Store {
         )?;
         tx.commit()?;
         Ok((rev, true))
+    }
+}
+impl Store {
+    pub fn pending(&self) -> Result<Vec<String>, Error> {
+        Ok(self
+            .0
+            .prepare("SELECT id FROM pending ORDER BY id")?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
+    pub fn finish(
+        &mut self,
+        base: i64,
+        origins: &[String],
+        edges: &BTreeMap<String, Entry>,
+    ) -> Result<i64, Error> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if version(&tx)? != base {
+            return Err(Error::Stale);
+        }
+        for id in origins {
+            if tx.execute("DELETE FROM pending WHERE id=?", [id])? != 1 {
+                return Err(Error::Stale);
+            }
+        }
+        let next = base.checked_add(1).ok_or(Error::Storage)?;
+        for (id, edge) in edges {
+            if tx
+                .prepare("SELECT 1 FROM revisions WHERE id=?")?
+                .exists([id])?
+            {
+                return Err(Error::ReusedId);
+            }
+            save(&tx, id, next, Some(edge))?;
+        }
+        tx.commit()?;
+        Ok(if edges.is_empty() { base } else { next })
     }
 }
