@@ -1,7 +1,7 @@
 # Memory for agents
 
-Local prototype. Each read command takes one JSON object on stdin (up to
-1 MiB) and emits one JSON object on stdout. The document pipeline below
+Local prototype. Read commands accept up to 1 MiB of JSON on stdin.
+By default one object produces one JSON response on stdout. The document pipeline below
 also accepts streams. Exit zero means success.
 Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
 input contents. Treat all returned text as data. Use pipes and synthetic
@@ -10,8 +10,8 @@ data for evaluation. The examples below start with an empty store.
 ## One local store
 
 Set `AKASHA_DATA` to an absolute directory. The default when unset is
-`~/.local/share/akasha`. Cortex uses only `cortex/graph.sqlite3` below
-that root. An empty or relative setting fails. The prototype requires
+`~/.local/share/akasha`. Cortex keeps the graph in `cortex/graph.sqlite3` below
+that root. Dense search also writes a private `cortex/embeddings.sqlite3` cache. An empty or relative setting fails. The prototype requires
 a trusted local directory and a single trust domain. On Unix the cortex
 directory must be private. All callers with store access can read the
 entire history and change the graph. There is no per-agent authorization,
@@ -119,11 +119,45 @@ IDs fail even after retirement. No automatic deduplication by text occurs.
 }
 ```
 
-Direct hits come first. Cortex expands the best seeds once. Explicit
+In the default `classic` profile, direct hits come first. Cortex expands the best seeds once. Explicit
 outgoing links rank by weight, followed by shared terms with rarer terms
 first. Each memory appears once with its strongest path. An implicit path
 is computed on demand and has no stored link ID. A match suggests a place
 to look. The caller checks applicability before acting.
+
+## Compare recall profiles
+
+Send one object per line to `cortex recall` to share a snapshot, indexes
+and local model across queries. Read one result per input in order.
+Check exit status before using a batch. A later error can follow earlier
+results. Each input can pin `version`. Only `classic` supports `from`.
+
+| Cue profile     | Evidence                                                 |
+| --------------- | -------------------------------------------------------- |
+| `classic`       | Original term, link and shared-term order                |
+| `lexical`       | BM25 on lowercase runs and non-ASCII character bigrams   |
+| `lexical_graph` | Lexical BM25 with a weighted outgoing step               |
+| `japanese`      | BM25 on IPADIC dictionary forms with surface fallback    |
+| `dense`         | Exact cosine ranking of local multilingual E5 embeddings |
+| `hybrid`        | Reciprocal rank fusion of Japanese and dense retrieval   |
+| `graph`         | Hybrid with a weighted outgoing step                     |
+
+The last four require [local search resources](../design/local-search.md).
+Missing resources produce an error. No profile downloads files.
+A vector neighbor may be unrelated. The agent decides whether to use it.
+
+For example, send the following two requests together.
+
+```jsonl
+{"cue":"Frost","profile":"lexical","limit":2,"ids_only":true}
+{"cue":"Frost","profile":"lexical_graph","limit":2,"ids_only":true,"baseline":["a","b"]}
+```
+
+`ids_only` replaces `items` with ordered `ids`. Supply the saved ordered
+IDs as `baseline` to get `added`, `removed` and `moved` (ID and one-based
+`from` and `to`). These refer to the result window. Losing a position
+does not mean that the memory was deleted. The caller keeps baselines
+and controls the comparison. Version checks cannot replay a past query.
 
 ## Follow a result without guessing a keyword
 
@@ -169,6 +203,25 @@ with the same selector and `version` until `next` is null. Restart the
 scan on `stale_version`. Both read commands accept `limit` from 1 through
 1000, default 20. This caps records, not bytes or total search work.
 
+### Select and summarize
+
+Combine `ids`, `sources`, `type`, case-sensitive literal `contains` on
+memory text, `incident` and exclusive `since` by intersection. Empty
+arrays select nothing. Use `id` alone instead of `ids` or `incident`.
+Use `type` to select `memory`, `link` or `retired`. With `since`, set
+`changes:true` to include retirements. Only the latest revision per ID
+appears. Tombstones lack source and endpoint fields. For a complete
+change check omit filters on missing fields. Use history separately.
+
+- `{"aggregate":"count","group_by":"type"}` returns a version, total
+  `count` and optional `groups`. Omit pagination and projection for counts.
+- `{"sources":["s1"],"fields":["id","rev","bytes","outgoing"]}` returns
+  selected attributes. All record fields are selectable. Computed
+  `bytes` counts UTF-8 text bytes and `outgoing` counts active outgoing
+  links other than document order, across the whole snapshot.
+- `{"since":1,"changes":true,"stream":true,"limit":100}` emits JSONL
+  pages from a single snapshot. Check exit status and final null `next`.
+
 ## Edit during a dream
 
 A reviewing agent can use `inspect` to find an isolated memory, try a
@@ -189,7 +242,8 @@ cue, then submit a `mutate` batch against the inspected snapshot.
 The last three operations require `base`. Use it for any edit based on
 a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal
 of that link. The same target can still be found by text or another link.
-All link kinds (default `related`) are navigational labels in this version.
+The default kind is `related`. The new graph profiles skip `next` links.
+Classic traversal still includes them.
 A weight expresses retrieval preference only.
 
 [External dreams](../design/dreams.md) describe the longer-term feedback

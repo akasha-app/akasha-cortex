@@ -1,8 +1,8 @@
 # Finding a starting point and following an association
 
-**Proposal.** The [agent protocol](../spec/memory.md) describes the running
-CLI. The requests and ranking alternatives below are design candidates.
-No new model, index or permission is assumed.
+**Research plan.** See the [agent protocol](../spec/memory.md) and
+[implemented comparison](local-search.md) for the supported subset.
+Excerpts, historical replay and abstention remain open.
 
 ## One decision, three different failures
 
@@ -69,7 +69,7 @@ would also require the earlier analyzer, model and ranking policy.
 
 ## Retrieve candidates before spending the answer budget
 
-The current [rank order](../../crates/recall/src/lib.rs) places every
+The classic [rank order](../../crates/recall/src/lib.rs) places every
 direct match above every link, then every shared term. It keeps only the
 strongest class per result. With five direct hits and five output slots,
 a link cannot introduce a new result or promote a direct hit. Increasing

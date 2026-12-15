@@ -16,6 +16,14 @@ Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
 The [concept](docs/concept.md) and [evaluation plan](docs/design/evaluation.md)
 describe the research goals.
 
+## Search experiments
+
+Use `lexical_graph` for model-free BM25 with associations. Build with
+`cargo build --release --locked --features local-search` for optional
+[Japanese and semantic search](docs/design/local-search.md). The default
+remains `classic`. See [paired queries](docs/spec/memory.md#compare-recall-profiles)
+and [scoped inspection](docs/spec/memory.md#select-and-summarize).
+
 ## Markdown pipelines
 
 `fragment` writes one batch per Markdown document without opening a store.
@@ -42,14 +50,15 @@ Both skills use the same CLI. Neither schedules work or grants access.
 
 ## Development
 
-| Package                | Role                                                 |
-| ---------------------- | ---------------------------------------------------- |
-| akasha-cortex-graph    | Shared snapshot and record types                     |
-| akasha-cortex-store    | SQLite persistence, revisions and conflict detection |
-| akasha-cortex-recall   | Read-only lexical and associative ranking            |
-| akasha-cortex-mutate   | Pure batch validation and graph edits                |
-| akasha-cortex-fragment | Markdown blocks and document order                   |
-| akasha-cortex          | Process boundary, inspection, JSON and data root     |
+| Package                | Role                                                  |
+| ---------------------- | ----------------------------------------------------- |
+| akasha-cortex-graph    | Shared snapshot and record types                      |
+| akasha-cortex-store    | SQLite persistence, revisions and conflict detection  |
+| akasha-cortex-recall   | Read-only lexical and associative ranking             |
+| akasha-cortex-language | Optional dictionary, local inference and vector cache |
+| akasha-cortex-mutate   | Pure batch validation and graph edits                 |
+| akasha-cortex-fragment | Markdown blocks and document order                    |
+| akasha-cortex          | Process boundary, inspection, JSON and data root      |
 
 The three library consumers of graph are siblings. Keep scoring out of
 storage and validation out of retrieval. The first implementation loads
