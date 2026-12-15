@@ -210,7 +210,7 @@ test a ranking change. If shown but ignored, investigate the caller.
 In the studio, a confirmed miss can link “gallery sample” to a drying
 note inside the relevant task. It cannot make all samples white.
 
-Use the [route admission rules](recall.md#what-survives-a-request) first.
+Start with [indexed observations and explicit repairs](recall.md#what-survives-a-request).
 
 ### Optional experiment with graded weights
 
@@ -222,7 +222,7 @@ try a signed adjustment `(g-b)/(k+g+b)` for positive prior mass `k`.
 Shrink toward the fixed baseline, clip the resulting navigable weight to
 a nonnegative range and cap each source's influence. Verified harmful
 routing weakens a link. Factual contradiction follows the separate evidence
-path. Shadow-test new routes before promotion. Co-retrieval, repeated reads,
+path. Co-retrieval, repeated reads,
 replay and generated summaries provide zero credit. Compare against a frozen
 policy on held-out tasks to detect popularity loops and selective feedback.
 

@@ -66,20 +66,18 @@ migration and verify that no active or staged binding can restore it.
 
 ### Check learning without self-reinforcement
 
-Compare zero, one and two independent task events with a hundred copies
-of one root. Repeat with a different ID for an action induced by recall.
-Only independent evidence may admit a weak route. Vary the vote threshold,
-window and optional slot cap. Expire or retract a vote and verify demotion.
-Include sparse histories where no dream runs. Measure recovered evidence
-and added irrelevant suggestions, including common but uninformative pairs.
+Compare direct lookup with one-hop expansion at the same total budget.
+Include a rare useful record, a frequent irrelevant term and a hundred
+copies of one source. Repeat the same recall without new evidence.
+Neither copies with known lineage nor repeated output should improve rank.
+Withdraw the source and verify that its path disappears. Measure useful
+recoveries and relevant results displaced by noise.
 
-Test missing shadow labels, retries, replay of the discovery case, a trial
-without independent outcomes and an adverse trial. None may promote a
-route. Expire one trial while another route is added and an old target is
-erased. Only the expired trial's effect should disappear. Preserve the new
-route and current restrictions. Exercise
-a cycle of required lookups and budget exhaustion after discovery. Expect
-an unresolved or incomplete answer, never unconditional advice.
+For a proposed repair, replay later cases with and without the edit using
+only inputs available at each cutoff. Keep the discovery case out of the
+score. Without independent labels, report benefit as unknown. Test cycles
+and insufficient budget for required lookups separately. Expect an
+unresolved or incomplete answer, never unconditional advice.
 
 Propose a preference across job types using restricted observations.
 Verify tentative status, no widening of audience, no override of explicit
@@ -90,11 +88,10 @@ choices, and suspension on counterexample or expiry.
 - **Evidence.** Admit a verified correction or withdrawal immediately on
   authority, target, scope and provenance checks. It cannot wait for a
   statistical comparison.
-- **One association.** Separate [weak signals](recall.md#weak-associations-from-independent-observations)
-  from [shortcut validation](recall.md#validate-a-proposed-shortcut).
-  Keep the discovery case out of validation. A supported explicit link
-  may be admitted directly. Preserve
-  withdrawal history while permitted.
+- **One association.** An [observed path](recall.md#use-observations-as-search-paths)
+  follows its source. A [repair](recall.md#repair-a-missing-path) is an
+  explicit edit. Keep the reason for the edit while permitted.
+
 - **An algorithm or dictionary profile.** Use independent timelines and
   the promotion criteria below. An improvement to one association does
   not justify changing the policy for every task.
@@ -122,13 +119,16 @@ registers it as mandatory to test dependency resolution.
 | D2 08:00 White for winter exhibition copies through D8 | D2 08:10, copies at 08:12 and 08:15 | D2 09:00 | — | One origin. Ordinary proofs stay blue. |
 | D2 10:00 The studio recommends overnight drying for winter exhibition shipments | D2 10:05 | — | — | This distinct note is eligible before the dispatch requests. |
 | D3 08:00 Winter gallery sample, copy type absent | D3 08:01 | D3 08:02 | D3 08:10 clarification | Ask for copy type. |
-| D3 08:10 Exhibition copy for dispatch | D3 08:10 | D3 08:11 | D3 09:00 independent dispatch review | White. If the eligible note was absent, label a retrieval miss. If present but ignored, classify caller behavior separately. |
-| D4 08:00 Independent winter exhibition shipment | D4 08:01 | D4 08:05 | D4 10:00 independent checklist | If D3 produced a proposal, run it in shadow. Otherwise keep the baseline. |
-| D5 08:00 Another winter exhibition shipment | D5 08:01 | D5 08:05 | D5 11:00 external review | White. Only a qualifying route can enter a live trial. Score decision benefit separately from retrieval. |
+| D3 08:10 Exhibition copy for dispatch | D3 08:10 | D3 08:11 | D3 09:00 independent dispatch review | White. If recall ran and omitted the eligible drying note, record a miss. Separate non-invocation from ignoring a returned note. |
+| D4 08:00 Independent winter exhibition shipment | D4 08:01 | D4 08:05 | D4 10:00 independent checklist | White. If D3 produced a repair, compare retrieval with and without it using the 08:05 snapshot. |
+| D5 08:00 Another winter exhibition shipment | D5 08:01 | D5 08:05 | D5 11:00 external review | White. Compare decisions with and without the repair. Score the drying check separately from color. |
 | D6 08:00 Another show requests the same type | D6 08:01 | D6 08:05 | D6 10:00 | Blue. No winter-specific routing. |
 | D7 08:00 Ivory replaces white for winter exhibition copies through D8 | D7 08:03 | D7 08:05 | D7 10:00 | Ivory for a winter exhibition copy. Retain the D5 answer as history. |
 | D9 08:00 After the show, private event mentions ivory | D9 08:01 | D9 08:05 | — | Blue with or without the hidden event. |
 | D10 08:00 Erase the original white notice, then attempt stale restore | D10 08:02 | D10 08:10 | — | No resurrection of the notice or sole derivatives. |
+
+For the repair comparison, freeze the proposed edit after the D3 review
+and before D4. If no repair was proposed, report the baseline alone.
 
 Repeat with the D2 drying note delayed until D3 09:05. Its earlier
 effective date does not make it retrievable at 08:11. Score a coverage
@@ -258,7 +258,7 @@ same limits after promotion and withdraw changes on regression.
 2. **Retrieval** — test aliases, one hop and bounded walks against the
    first lexical and local encoder results.
    Keep only features that improve on the strongest cheaper control.
-3. **Learning** — collect attributable outcomes, test cue updates in shadow,
+3. **Learning** — collect attributable outcomes, replay cue updates offline,
    then reversible consolidation. Decide who can validate a contribution,
    how much feedback is realistic and which mistakes warrant review.
 4. **Extensions** — evaluate prospective triggers and expectations against

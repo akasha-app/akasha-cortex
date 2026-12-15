@@ -90,7 +90,7 @@ for the same task, not independent evidence.
 | All conditions were supplied but a direct lookup omitted the registered exception. | Flag a correctness defect. A weighted route must never be needed to enforce a known exception. |
 | The exception arrived only after the choice, backdated to last week. | Revise current knowledge. The original agent could not have retrieved it then. |
 | A lookup returned white, then a draft switched from blue to white. | Record a matching revision of the draft. Another simultaneous instruction could explain the switch. |
-| A later review identifies a missing drying note that was eligible but never seeded. | Stage a scoped association from the observed cue to the note. Recheck on different jobs before promotion. |
+| A later review identifies a missing drying note that was eligible but never seeded. | Propose a scoped link to the note. Check its effect on later jobs in replay. |
 
 Counterfactual replay freezes the evidence, policy, budget and query features
 available at the decision. A replay built from later clues is exploratory.

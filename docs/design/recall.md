@@ -1,8 +1,8 @@
 # How Cortex finds related memories
 
 **Proposed design.** A revision is the unit of correction. A search term
-is a way to find a revision. A learned association is a claim about when
-a lookup helped. Each has a different reason to change. Keep the text and
+is a way to find a revision. An association suggests where to look next.
+Its usefulness is a separate question. Keep the text and
 its evidence durable, rebuild search features, and retain the reason for
 each learned association. The [Ghost profile](selection.md) is a control.
 
@@ -84,8 +84,8 @@ For each authorized search partition maintain postings from a term to
 matching revisions and a reverse list for replacement and erasure. Index
 a new revision once. Retire stale postings at the same visibility boundary
 as the correction. Historical lookup uses its own eligible revision set.
-Filter by permission before computing document frequencies or allocating
-candidate slots.
+Filter by permission and collapse known copies of the same source revision
+before computing document frequencies or allocating candidate slots.
 
 For a request, use direct identifiers, lexical hits and permitted recent
 context as seeds. For each of the best few seeds, take distinctive terms
@@ -116,71 +116,37 @@ and scoped retrieval routes justified by experience. One can be withdrawn
 without changing the other. Repeated exposure alone never creates or
 strengthens a durable edge.
 
-### Weak associations from independent observations
+### Use observations as search paths
 
-Cortex can update discovery without a dream or caller feedback. Start with
-typed events that declare a task, a subject and a related topic. Use only
-pairs sharing that event's subject and task. Never pair all terms in a
-session. An event linking a dispatch job to a drying check can contribute
-one directed association from that job class to the drying topic. Plain
-text without reliable anchors remains searchable.
+A dispatch record mentions a proof and its drying check. A later lookup
+for that proof can find the record and follow the drying terms through
+the same one-hop search as any other note. A single old record can help.
+There is no separate association counter, time window or result quota.
+The record explains why to look. It cannot establish that a drying rule
+still applies. Resolve that from current evidence.
 
-Require provenance from an independently observed source. A retry, a fork,
-a forwarded copy and all descendants of one event share one vote. Require
-distinct originating decisions as well as distinct roots. Exclude tool
-output, agent summaries, maintenance work and downstream actions prompted
-by a recall. A different event ID or a later timestamp alone proves
-nothing. If independence is unknown, leave the event out of automatic
-learning. Keep the provenance required to subtract a vote on withdrawal.
+Keep retrieval traces out of the evidence index. Replaying a result adds
+no evidence. An outside
+report may repeat a suggestion without preserving its origin. In that
+case Cortex cannot establish independent confirmation.
 
-As an initial hypothesis, two eligible independent votes within the last
-30 days admit a weak route. More recent independent votes can break ties
-between weak candidates. Cap the count at four for ranking. Recompute
-from still-visible roots at the query cutoff. Below two, suppress the route.
-Test these settings against no automatic learning. Admit at most one extra
-optional candidate per decision, with no further associative expansion.
-Never displace a direct hit or required context to fit it. A weak route
-cannot change confidence, infer a condition or certify a contribution.
-Suspend a harmful route until reviewed, even if more votes arrive.
+### Repair a missing path
 
-### Validate a proposed shortcut
+When vocabulary does not overlap, an external dream can propose a scoped
+link from a cue to a topic, citing the missed evidence. Apply it through
+the same authorized change and withdrawal process as any explicit link.
+The miss explains the edit. It does not prove that the edit helps future
+decisions. Compare later cases with and without the link in offline replay.
+No individual link needs a trial schedule.
 
-An external dream can propose a route for a verified miss, including
-vocabulary with no overlap. Require a trigger, target, scope, supporting
-revisions, original decision and known counterexamples. Reproduce the
-miss on the original snapshot to check feasibility. Keep this discovery
-case out of validation. An authorized explicit link is a separate input.
-
-1. Before a later independent decision, freeze the trigger, task class,
-   comparison criteria and candidate version. On that task's snapshot run
-   the current route set and a copy differing only in the proposed route.
-   Give both the same request and limits. Serve only the current result.
-   The copy cannot update counters, generate votes or feed the caller.
-2. After the decision, compare both outputs with evidence of what was
-   needed, collected independently of the candidate, such as an explicit
-   correction naming the missed requirement or a withheld task rubric.
-   Without a label, record an unknown. A match to the caller's final choice
-   alone is insufficient.
-3. A distinct labeled case that recovers missing evidence with no loss of
-   required context qualifies for a reversible trial in that scope. Reject
-   known counterexamples and any disclosure violation. Retain the previous
-   route set. The first trial can fill one optional slot under the same
-   shared cap as weak routes. It demonstrates retrieval potential only.
-4. Promote within that scope only after a later trial has independently
-   confirmed benefit to the decision. Keep observed and replayed effects
-   separate. Missing outcomes earn no credit. Expire an inconclusive trial
-   at its declared end, revert on harm and fence any route on lost support.
-
-A route to a stable topic resolves its current value at read time. Require
-evidence that the trigger still identifies that topic. A revision-specific
-link ends with its target. Suspend uncertain routes on split or merge.
-Never copy old credit to a new value. A blocked or erased justification
-cannot influence ranking, even through counters or cached neighbors.
+A topic link resolves the current value at read time. A revision-specific
+link ends with its target. If the supporting assignment changes or becomes
+inaccessible, stop following the link, including cached paths.
 
 [Joachims et al.](https://arxiv.org/abs/1608.04468) show exposure bias
 in search feedback. Their setting motivates a negative control here.
 It does not establish a causal estimator for an assistant. With no reliable
-outcomes, independent inputs can still change the index and weak routes. The
+outcomes, new observations can still change which neighbors appear. The
 system cannot claim to have learned which choices helped.
 
 ## Follow one lookup through a correction
