@@ -35,6 +35,14 @@ material to be distinguishable from material they asked to erase.
 - Keep routine operation deterministic and model-free. Make improvements
   inspectable, bounded and reversible while their evidence is retained.
 
+## First design to evaluate
+
+The [seven-way comparison](design/selection.md) recommends Ghost's
+model-free configuration as a single behavioral reference for the
+independent Rust implementation. Its versioned entries, context selection
+and link updates travel together. Product guarantees remain separate
+acceptance criteria. The choice is provisional until measured.
+
 ## What it does not do
 
 Senses collects observations. Archive keeps human-readable structured
@@ -55,7 +63,7 @@ or hooks require separate authority. No dedicated coordinator is required.
 - [Why Cortex owns the memory core](adr/20261215-implement-the-adaptive-memory-core-independently.md)
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
-- [How retrieval could learn](design/learning.md)
+- [Alternative learning mechanisms](design/learning.md)
 - [Memory units in ACT-R, Soar and LIDA](references/cognitive-architectures.md)
 - [Dreams, missed calls and integration changes](design/dreams.md)
 - [Storage, deletion and recovery](design/storage.md)

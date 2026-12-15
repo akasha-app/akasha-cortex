@@ -1,6 +1,10 @@
 # How memory could improve without retraining
 
-Working hypotheses. Start with the [simpler controls](evaluation.md).
+**Alternative hypotheses.** The [reference choice](selection.md) takes
+precedence for the first comparison. The four roles, mandatory decision
+index, personalized walk, attribution formula and decay model below are
+independent proposals. Do not implement them as a package or blend them
+into the reference. Start with the [simpler controls](evaluation.md).
 A change to what Cortex believes and a change to what it retrieves require
 different evidence.
 

@@ -4,6 +4,32 @@ Proposed experiments only. No performance, quality or safety result is
 claimed. The default outcome of an inconclusive experiment is to keep the
 simpler system.
 
+## First comparison
+
+Freeze the [selected Ghost profile](selection.md#freeze-the-reference-before-changing-it).
+Start with synthetic, single-audience histories. Compare the existing
+catalog, a versioned text-only control, the intact reference and Alaya
+with no embeddings or language model. Give each the same source changes
+and tasks. Give the text control the same keys as the reference. Charge
+each arm for preparing its own representation and for any work done by
+an external organizer. Record the availability of native features separately
+from caller-supplied work. A missing key is a test case, not permission to
+hand an arm the correct key after seeing the answer.
+
+Run two distinct passes. First, check fidelity to each pinned behavior
+on synthetic inputs, including changes to counters on normal reads.
+Use a fresh copy for each inspection or counterfactual. Second, measure
+product acceptability, including unendorsed reinforcement, scope errors,
+stale revisions and erasure. Expected reference behavior can fail this
+second pass. Such a failure blocks adoption even when fidelity is perfect.
+Only then consider one change at a time using the broader controls below.
+
+Include an unseen pair with distinctive shared terms, an unseen pair
+without term overlap, an irrelevant pair repeatedly returned together
+and a correction that invalidates an old association. Repeat in Japanese,
+English and mixed text. Record which stage first lost the necessary item.
+Measure the full maintenance pass as history grows.
+
 ## Replay a changing world
 
 Build fictional timelines with hidden answer keys. Each round specifies
@@ -136,7 +162,8 @@ same limits after promotion and withdraw changes on regression.
 
 ## Stages and decisions still needed
 
-1. **MVP** — test admission, temporal keys, lexical retrieval, bounded
+1. **Reference and MVP** — run the first comparison above. Test admission,
+   temporal keys, lexical retrieval, bounded
    explanations, correction, erasure and restore against a scan and the
    catalog approach. Benchmark SQLite first. Stop here if decisions suffice.
 2. **Retrieval** — test aliases, local vectors, one hop and bounded walks.
