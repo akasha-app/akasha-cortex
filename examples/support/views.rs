@@ -118,7 +118,11 @@ pub fn batch(start: usize) -> Vec<Value> {
                 .get(n - 1)
                 .copied()
                 .unwrap_or_else(|| draw(n, "start") as usize % docs.texts.len());
-            let mut items = docs.ranked_neighborhood(seed, plan.ranks[n - 1].clone());
+            let mut items = docs.ranked_neighborhood(
+                seed,
+                plan.ranks[n - 1].clone(),
+                if plan.mix { usize::MAX } else { 6 },
+            );
             if plan.mix {
                 let extra = docs
                     .ids()

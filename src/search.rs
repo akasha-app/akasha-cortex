@@ -81,14 +81,15 @@ impl<'a> Search<'a> {
         }
         Ok(lexical)
     }
-    pub fn run(&mut self, graph: &Graph, q: Recall) -> Result<Value> {
+    pub fn run(&mut self, q: Recall) -> Result<Value> {
+        let graph = self.docs.graph;
         check_version(graph, q.version)?;
         let n = limit(q.limit)?;
         let hits = match (q.cue.as_deref(), q.from.as_deref()) {
             (None, Some(id)) => recall::follow(graph, id, &q.exclude, n)?,
             (Some(cue), None) => {
                 let ranked = self.rank(cue)?;
-                self.docs.results(ranked, true, &q.exclude, n)
+                self.docs.results(ranked, &q.exclude, n)
             }
             _ => return Err("invalid_request"),
         };

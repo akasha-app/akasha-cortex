@@ -81,7 +81,7 @@ fn query(cmd: &str) -> Result<Value> {
     let mut search = search::Search::new(&graph);
     let mut iter = queries.into_iter().peekable();
     while let Some(q) = iter.next() {
-        let v = search.run(&graph, q)?;
+        let v = search.run(q)?;
         if iter.peek().is_none() {
             return Ok(v);
         }

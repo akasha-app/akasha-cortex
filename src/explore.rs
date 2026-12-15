@@ -140,6 +140,12 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     if seeds.is_empty() {
         return Ok(out);
     }
+    // Random discovery must exclude every incident endpoint, including hidden ones.
+    let cap = if q.batch || q.no_random {
+        n + 1
+    } else {
+        usize::MAX
+    };
     let mut groups: Vec<_> = if crate::search::has_model() {
         #[cfg(not(feature = "local-search"))]
         return Err("local_search_disabled");
@@ -148,7 +154,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             let (_, vectors) = crate::search::encode(&docs.texts)?;
             seeds
                 .iter()
-                .map(|&seed| docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed))))
+                .map(|&seed| docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed)), cap))
                 .collect()
         }
     } else {
@@ -156,7 +162,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         seeds
             .iter()
             .map(|&seed| {
-                docs.ranked_neighborhood(seed, index.rank(recall::tokens(docs.texts[seed])))
+                docs.ranked_neighborhood(seed, index.rank(recall::tokens(docs.texts[seed])), cap)
             })
             .collect()
     };
