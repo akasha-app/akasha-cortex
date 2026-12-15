@@ -301,11 +301,11 @@ fn seeded_exploration_repeats_the_start() {
     assert!(!sample("bad").status.success());
 }
 #[test]
-fn random_initialization_is_not_a_write_policy() {
+fn experimental_initializers_are_rejected_before_reading_input() {
     let d = tempfile::tempdir().unwrap();
-    assert!(
-        !run(d.path(), &["mutate", "--connect", "random"], b"")
-            .status
-            .success()
-    );
+    for method in ["random", "hybrid"] {
+        let output = run(d.path(), &["mutate", "--connect", method], b"");
+        assert!(!output.status.success());
+        assert_eq!(lines(&output)[0]["error"], "invalid_request");
+    }
 }

@@ -9,7 +9,6 @@ use store::Store;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Method {
     Lexical,
-    Hybrid,
     None,
     Defer,
 }
@@ -19,15 +18,12 @@ impl Method {
             "lexical" => Ok(Self::Lexical),
             "none" => Ok(Self::None),
             "defer" => Ok(Self::Defer),
-            "hybrid" if cfg!(feature = "local-search") => Ok(Self::Hybrid),
-            "hybrid" => Err("local_search_disabled"),
             _ => Err("invalid_request"),
         }
     }
     fn label(self) -> &'static str {
         match self {
             Self::Lexical => "lexical",
-            Self::Hybrid => "hybrid",
             Self::None => "none",
             Self::Defer => "defer",
         }
@@ -41,19 +37,22 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
             json!({"method":method.label(),"pending":origins.len(),"created":0,"version":db.version().map_err(storage_error)?}),
         );
     }
-    let graph = db.load().map_err(storage_error)?;
-    let corpus = Corpus::new(&graph);
-    let ids = corpus.ids();
-    let index = matches!(method, Method::Lexical | Method::Hybrid)
-        .then(|| Index::new(&corpus.texts, recall::tokens));
-    #[cfg(not(feature = "local-search"))]
-    let vectors: Option<recall::search::Vectors> = None;
-    #[cfg(feature = "local-search")]
-    let vectors = if method == Method::Hybrid {
-        Some(crate::search::encode(&corpus.texts)?.1)
+    let (base, edges) = if method == Method::None {
+        (db.version().map_err(storage_error)?, BTreeMap::new())
     } else {
-        None
+        let graph = db.load().map_err(storage_error)?;
+        (graph.version, suggestions(&graph, &origins)?)
     };
+    let version = db.finish(base, &origins, &edges).map_err(storage_error)?;
+    Ok(
+        json!({"method":method.label(),"version":version,"created":edges.len(),"processed":origins.len(),"pending":0}),
+    )
+}
+
+fn suggestions(graph: &graph::Graph, origins: &[String]) -> Result<BTreeMap<String, Entry>> {
+    let corpus = Corpus::new(graph);
+    let ids = corpus.ids();
+    let index = Index::new(&corpus.texts, recall::tokens);
     let mut occupied = HashSet::new();
     for entry in graph.entries.values() {
         if let Data::Link { from, to, kind, .. } = &entry.data
@@ -64,20 +63,12 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
     }
     let mut edges = BTreeMap::new();
     let rev = graph.version.checked_add(1).ok_or("version_exhausted")?;
-    for from in &origins {
+    for from in origins {
         let Some(i) = corpus.position(from) else {
             continue;
         };
-        let mut candidates = if let Some(idx) = &index {
-            idx.rank(recall::tokens(corpus.texts[i]))
-        } else {
-            continue;
-        };
-        if let Some(v) = &vectors {
-            let dense = v.rank(v.get(i));
-            candidates = recall::search::fuse(&candidates, &dense, ids.len());
-        }
-        for (rank, to) in candidates
+        for (rank, to) in index
+            .rank(recall::tokens(corpus.texts[i]))
             .into_iter()
             .filter(|&j| j != i)
             .map(|j| ids[j])
@@ -99,17 +90,12 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
                     data: Data::Link {
                         from: from.clone(),
                         to: to.to_owned(),
-                        kind: format!("suggested:{}", method.label()),
+                        kind: "suggested:lexical".into(),
                         weight: 1.0 / (2 + rank) as f64,
                     },
                 },
             );
         }
     }
-    let version = db
-        .finish(graph.version, &origins, &edges)
-        .map_err(storage_error)?;
-    Ok(
-        json!({"method":method.label(),"version":version,"created":edges.len(),"processed":origins.len(),"pending":0}),
-    )
+    Ok(edges)
 }

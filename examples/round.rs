@@ -58,7 +58,7 @@ fn main() {
     if args.first().is_some_and(|s| s == "init") || args == ["batch"] {
         assert!(args.len() <= 2);
         let method = args.get(1).map(String::as_str).unwrap_or("lexical");
-        assert!(matches!(method, "none" | "lexical" | "hybrid"));
+        assert!(matches!(method, "none" | "lexical"));
         let options = ["mutate", "--connect", method];
         assert!(args == ["batch"] || !root.exists());
         let text = io::read_to_string(io::stdin()).unwrap();

@@ -76,12 +76,11 @@ Cue lookup follows suggestions. Explicit ID traversal skips them.
 Use `cortex mutate --connect METHOD` to select a policy explicitly.
 This also opts new unkeyed additions into initialization.
 
-| Method  | Effect on all pending origins in this store                                                |
-| ------- | ------------------------------------------------------------------------------------------ |
-| lexical | Rank by BM25.                                                                              |
-| hybrid  | Fuse lexical ranks with local semantic ranks. Requires the local-search build and encoder. |
-| none    | Mark complete without adding routes.                                                       |
-| defer   | Keep pending for another invocation.                                                       |
+| Method  | Effect on all pending origins in this store |
+| ------- | ------------------------------------------- |
+| lexical | Rank by BM25.                               |
+| none    | Mark complete without adding routes.        |
+| defer   | Keep pending for another invocation.        |
 
 A separate final JSON line reports `method`, `version`, `created`, `pending`
 and, when work was drained, `processed`. It appears for explicit policies
