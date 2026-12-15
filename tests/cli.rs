@@ -167,6 +167,49 @@ fn documented_exchange_matches_the_executable() {
     );
 }
 
+#[test]
+fn skill_examples_change_the_path_without_rewriting_the_memory() {
+    fn requests(skill: &str) -> Vec<Value> {
+        skill
+            .split("```json\n")
+            .skip(1)
+            .map(|s| serde_json::from_str(s.split_once("```").unwrap().0).unwrap())
+            .collect()
+    }
+    let daily = requests(include_str!("../skills/cortex/SKILL.md"));
+    let dream = requests(include_str!("../skills/cortex-dream/SKILL.md"));
+    let [cue, follow, record] = daily.as_slice() else {
+        panic!("update routine skill examples")
+    };
+    let [repair] = dream.as_slice() else {
+        panic!("update dream skill examples")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"proof","text":"PX-17 belongs to Frost."},
+ {"op":"add","id":"show","text":"Frost uses reed stock."}]}),
+        true,
+    );
+    assert_eq!(
+        run(p, "recall", cue.clone(), true)["items"][1]["id"],
+        "show"
+    );
+    assert_eq!(run(p, "recall", follow.clone(), true)["items"], json!([]));
+    run(p, "mutate", record.clone(), true);
+    let query = json!({"from":"show","exclude":["proof"]});
+    let before = run(p, "recall", query.clone(), true);
+    assert!(before["items"][0]["via"]["term"].is_string());
+    run(p, "mutate", repair.clone(), true);
+    let after = run(p, "recall", query, true);
+    assert_eq!(after["items"][0]["via"]["link"], "show-dry");
+    assert_eq!(after["items"][0]["id"], "dry");
+    assert_eq!(after["items"][0]["rev"], 2);
+}
+
 #[cfg(unix)]
 #[test]
 fn reject_redirected_store() {
