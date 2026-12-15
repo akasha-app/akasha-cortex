@@ -655,3 +655,50 @@ fn dream_checkpoints_surface_both_recoveries_and_regressions() {
     );
     assert_eq!(evaluate(), [true, true, true]);
 }
+#[test]
+fn structure_distinguishes_selective_routes_from_a_shared_hub() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let q = json!({"aggregate":"structure"});
+    let empty = run(p, "inspect", q.clone(), true);
+    assert!(empty["effective_bits"].is_null() && empty["mean_disparity"].is_null());
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"a","text":"Ink"},{"op":"add","id":"b","text":"Paper"},{"op":"add","id":"x","text":"Sample"},{"op":"add","id":"y","text":"Show"},{"op":"add","id":"z","text":"Proof"},
+        {"op":"link","id":"ax","from":"a","to":"x","weight":0.9},
+        {"op":"link","id":"ax2","from":"a","to":"x","weight":0.1},
+        {"op":"link","id":"ay","from":"a","to":"y","weight":0.1},
+        {"op":"link","id":"bx","from":"b","to":"x","weight":0.9},
+        {"op":"link","id":"by","from":"b","to":"y","weight":0.1},
+        {"op":"link","id":"zz","from":"z","to":"z"},
+        {"op":"link","id":"xy","from":"x","to":"y","kind":"next"},
+        {"op":"link","id":"yz","from":"y","to":"z","weight":0.0}
+        ]}),
+        true,
+    );
+    let hub = run(p, "inspect", q.clone(), true);
+    assert_eq!(hub["pairs"], 4);
+    assert_eq!(hub["isolated"], 1);
+    assert_eq!(hub["branching"], 2);
+    assert!(hub["effective_bits"].as_f64().unwrap().abs() < 1e-10);
+    run(
+        p,
+        "mutate",
+        json!({"base":1,"changes":[{"op":"weight","id":"bx","weight":0.1},{"op":"weight","id":"by","weight":0.9}]}),
+        true,
+    );
+    let r = run(p, "inspect", q, true);
+    assert!((r["effective_bits"].as_f64().unwrap() - 0.531).abs() < 0.001);
+    assert!((r["mean_disparity"].as_f64().unwrap() - 0.82).abs() < 1e-10);
+    assert_eq!(r["mean_disparity"], hub["mean_disparity"]);
+    assert_eq!(r["max_destination_share"], 0.5);
+    assert!(!r.to_string().contains("Ink"));
+    run(
+        p,
+        "inspect",
+        json!({"aggregate":"structure","limit":3}),
+        false,
+    );
+}

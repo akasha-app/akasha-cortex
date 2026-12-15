@@ -74,10 +74,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let mut graph = store.load().map_err(storage_error)?;
     check_version(&graph, q.version)?;
     if let Some(scope) = q.sources {
-        graph.entries.retain(|_, e| {
-            e.source.as_ref().is_some_and(|s| scope.contains(s))
-                || e.sources.iter().any(|s| scope.contains(s))
-        });
+        graph.restrict(&scope);
     }
     let mut out = json!({"version":graph.version,"items":[],"links":[],"limited":false});
     let docs = recall::search::Corpus::new(&graph);

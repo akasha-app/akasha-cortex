@@ -171,7 +171,10 @@ impl Store {
                 insert.execute(params![id, next, serde_json::to_string(&entry)?])?;
             }
         }
-        tx.execute("INSERT INTO receipts(key,digest) VALUES (?1,?2)", [key, digest])?;
+        tx.execute(
+            "INSERT INTO receipts(key,digest) VALUES (?1,?2)",
+            [key, digest],
+        )?;
         tx.commit()?;
         Ok((next, true))
     }

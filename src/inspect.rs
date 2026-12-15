@@ -40,6 +40,31 @@ fn project(mut item: Value, fields: &Option<Vec<String>>) -> Value {
 }
 
 pub fn inspect(store: &Store, q: Query) -> Result<Value> {
+    if q.aggregate.as_deref() == Some("structure") {
+        if q.id.is_some()
+            || q.ids.is_some()
+            || q.kind.is_some()
+            || q.since.is_some()
+            || q.contains.is_some()
+            || q.changes
+            || q.fields.is_some()
+            || q.group_by.is_some()
+            || q.stream
+            || q.incident.is_some()
+            || q.history.is_some()
+            || q.after.is_some()
+            || q.after_rev.is_some()
+            || q.limit.is_some()
+        {
+            return Err("invalid_request");
+        }
+        let mut graph = store.load().map_err(storage_error)?;
+        crate::check_version(&graph, q.version)?;
+        if let Some(keys) = q.sources {
+            graph.restrict(&keys.into_iter().collect());
+        }
+        return Ok(crate::structure::measure(&graph));
+    }
     let n = limit(q.limit)?;
     if let Some(id) = q.history {
         if q.id.is_some()

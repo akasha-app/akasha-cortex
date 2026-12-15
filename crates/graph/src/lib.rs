@@ -34,6 +34,12 @@ pub enum Data {
 }
 
 impl Graph {
+    pub fn restrict(&mut self, scope: &std::collections::BTreeSet<String>) {
+        self.entries.retain(|_, e| {
+            e.source.as_ref().is_some_and(|s| scope.contains(s))
+                || e.sources.iter().any(|s| scope.contains(s))
+        });
+    }
     pub fn incident(&self, id: &str) -> impl Iterator<Item = (&str, &Entry)> {
         self.entries
             .iter()

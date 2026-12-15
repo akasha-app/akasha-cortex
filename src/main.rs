@@ -4,6 +4,7 @@ mod inspect;
 mod pipeline;
 mod root;
 mod search;
+mod structure;
 
 use graph::Graph;
 use serde::Deserialize;
