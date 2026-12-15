@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 pub struct Plan {
     fingerprint: String,
     mix: bool,
+    #[serde(default)]
+    starts: Vec<usize>,
     ranks: Vec<Vec<usize>>,
 }
 
@@ -39,7 +41,17 @@ fn fingerprint(docs: &Corpus) -> String {
     fragment::fingerprint(&serde_json::to_vec(&(docs.ids(), &docs.texts)).unwrap())
 }
 
+fn starts(size: usize, distinct: bool) -> Vec<usize> {
+    let mut seen = std::collections::BTreeSet::new();
+    (1..)
+        .map(|n| draw(n, "start") as usize % size)
+        .filter(|&i| !distinct || seen.insert(i))
+        .take(100.min(size))
+        .collect()
+}
 pub fn prepare(method: &str) {
+    let distinct = method == "coverage";
+    let method = if distinct { "centered" } else { method };
     let graph = snapshot();
     assert_eq!(graph.version, 1);
     let docs = Corpus::new(&graph);
@@ -53,11 +65,7 @@ pub fn prepare(method: &str) {
             {
                 let mut enc = language::Encoder::open(std::path::Path::new("data/cortex")).unwrap();
                 Some(recall::search::Vectors::new(if method == "centered" {
-                    let inputs: Vec<_> = docs.texts.iter().map(|t| format!("query: {t}")).collect();
-                    let vectors = enc
-                        .encode_uncached(&inputs.iter().map(String::as_str).collect::<Vec<_>>())
-                        .unwrap();
-                    language_centered(&docs.texts, vectors)
+                    enc.index(&docs.texts).unwrap()
                 } else {
                     enc.passages(&docs.texts).unwrap()
                 }))
@@ -67,9 +75,12 @@ pub fn prepare(method: &str) {
         } else {
             None
         };
-    let ranks = (1..=50)
-        .map(|n| {
-            let seed = draw(n, "start") as usize % size;
+    let starts = starts(size, distinct);
+    let ranks = starts
+        .iter()
+        .enumerate()
+        .map(|(i, &seed)| {
+            let n = i + 1;
             let words = lexical
                 .as_ref()
                 .map(|x| x.rank(recall::tokens(docs.texts[seed])));
@@ -87,6 +98,7 @@ pub fn prepare(method: &str) {
         })
         .collect();
     let plan = Plan {
+        starts,
         fingerprint: fingerprint(&docs),
         mix: matches!(method, "current" | "mixed"),
         ranks,
@@ -101,7 +113,11 @@ pub fn batch(start: usize) -> Vec<Value> {
     assert_eq!(plan.fingerprint, fingerprint(&docs));
     (start..start + 10)
         .map(|n| {
-            let seed = draw(n, "start") as usize % docs.texts.len();
+            let seed = plan
+                .starts
+                .get(n - 1)
+                .copied()
+                .unwrap_or_else(|| draw(n, "start") as usize % docs.texts.len());
             let mut items = docs.ranked_neighborhood(seed, plan.ranks[n - 1].clone());
             if plan.mix {
                 let extra = docs
@@ -142,30 +158,19 @@ pub fn batch(start: usize) -> Vec<Value> {
         })
         .collect()
 }
-#[cfg(feature = "local-search")]
-mod centering;
-
-#[cfg(feature = "local-search")]
-fn language_centered(texts: &[&str], vectors: Vec<Vec<f32>>) -> Vec<Vec<f32>> {
-    // Only the bilingual fixture separates its languages by ASCII.
-    let labels: Vec<_> = texts.iter().map(|s| usize::from(s.is_ascii())).collect();
-    let means = centering::means(&vectors, &labels, true);
-    vectors
-        .iter()
-        .zip(labels)
-        .map(|(v, l)| centering::center(v, &means[l]))
-        .collect()
-}
-
-#[cfg(all(test, feature = "local-search"))]
 #[test]
-fn remove_only_the_language_mean() {
-    let v = language_centered(
-        &["a", "b", "あ", "い"],
-        vec![vec![2., 1.], vec![0., 1.], vec![2., 9.], vec![0., 9.]],
-    );
+fn coverage_preserves_first_occurrences() {
+    let raw = starts(128, false);
+    let distinct = starts(128, true);
+    assert_eq!(distinct.len(), 100);
     assert_eq!(
-        v,
-        vec![vec![1., 0.], vec![-1., 0.], vec![1., 0.], vec![-1., 0.]]
+        distinct
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        100
     );
+    let mut seen = std::collections::BTreeSet::new();
+    let first: Vec<_> = raw.into_iter().filter(|id| seen.insert(*id)).collect();
+    assert!(distinct.starts_with(&first));
 }
