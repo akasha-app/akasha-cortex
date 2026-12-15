@@ -11,6 +11,9 @@ struct Probe {
 }
 #[derive(Deserialize)]
 struct Case {
+    group: String,
+    context: usize,
+    foil: usize,
     anchor: usize,
     decision: usize,
     direction: String,
@@ -59,6 +62,16 @@ fn encode(model: &mut language::Encoder, prefix: &str, texts: &[&str]) -> Vec<V>
     model
         .encode_uncached(&inputs.iter().map(String::as_str).collect::<Vec<_>>())
         .unwrap()
+}
+
+fn held_out(vectors: &[V], labels: &[usize], families: &[&str], omit: &str) -> [V; 2] {
+    let (selected, languages): (Vec<_>, Vec<_>) = families
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| **g != omit)
+        .map(|(i, _)| (vectors[i].clone(), labels[i]))
+        .unzip();
+    means(&selected, &languages, true)
 }
 
 pub fn run() {
@@ -126,7 +139,14 @@ pub fn run() {
             .map(|x| x.paraphrase.as_str())
             .collect::<Vec<_>>(),
     );
-    for method in ["cosine", "global", "language"] {
+    let mut families = vec![""; texts.len()];
+    for c in &cases {
+        for id in [c.anchor, c.decision, c.context, c.foil] {
+            families[id] = &c.group;
+        }
+    }
+    assert!(!families.contains(&""));
+    for method in ["cosine", "global", "language", "holdout"] {
         let d_mean = means(&docs, &labels, method == "language");
         let q_mean = means(&queries, &labels, method == "language");
         let convert = |v: &V, m: &V| {
@@ -145,7 +165,19 @@ pub fn run() {
         for kind in ["translation", "paraphrase", "indirect", "same_language"] {
             let mut ranks = vec![];
             let mut evaluate = |a: usize, t: usize, v: &V| {
-                ranks.push(rank(&index, &convert(v, &q_mean[labels[a]]), a, t))
+                let position = if method == "holdout" {
+                    let avg = held_out(&docs, &labels, &families, families[a]);
+                    let query_avg = held_out(&queries, &labels, &families, families[a]);
+                    let candidates: Vec<_> = docs
+                        .iter()
+                        .zip(&labels)
+                        .map(|(row, &l)| center(row, &avg[l]))
+                        .collect();
+                    rank(&candidates, &center(v, &query_avg[labels[a]]), a, t)
+                } else {
+                    rank(&index, &convert(v, &q_mean[labels[a]]), a, t)
+                };
+                ranks.push(position)
             };
             if kind == "same_language" {
                 for c in &cases {
@@ -186,4 +218,12 @@ fn rank_excludes_only_the_anchor_and_breaks_ties_by_id() {
     let docs = vec![vec![1., 0.], vec![0., 1.], vec![1., 0.], vec![1., 0.]];
     assert_eq!(rank(&docs, &docs[0], 0, 3), 2);
     assert_eq!(rank(&docs, &docs[0], 0, 1), 3);
+}
+#[test]
+fn holdout_omits_the_whole_family_from_both_languages() {
+    let v = vec![vec![1.], vec![2.], vec![30.], vec![40.]];
+    assert_eq!(
+        held_out(&v, &[0, 1, 0, 1], &["a", "a", "b", "b"], "b"),
+        [vec![1.], vec![2.]]
+    );
 }
