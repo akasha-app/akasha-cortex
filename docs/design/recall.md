@@ -60,6 +60,18 @@ On upgrades, rebuild from permitted current inputs and switch generations
 atomically after replaying intervening changes and erasures. Never mix
 different generations' term IDs. A dictionary change creates no new evidence.
 
+Persist opaque route and target IDs independent of token IDs. For a lexical
+trigger keep the permitted original span or a resolvable source reference,
+its revision, scope, analyzer fingerprint and the cases used to check it.
+Treat the span and derived forms as protected data. On upgrade reanalyze it
+alongside the index. Compare the old and new matches on retained positive
+and negative cases. A changed match set, missing source or insufficient
+checks suspends the trigger pending validation. Switch approved bindings
+with the index. While degraded, disable triggers requiring unavailable
+features. Independent structured keys remain usable. Reproduce an old
+ranking only with its retained inputs and matching generation. Otherwise
+report limited replay fidelity. Erasure overrides reproducibility.
+
 The inspected [Rust analyzer license](https://github.com/WorksApplications/sudachi.rs/blob/1c21940d1ca6b045eb211ecc1cdb767326f3783f/LICENSE)
 and [dictionary project notice](https://github.com/WorksApplications/SudachiDict/blob/830bf9e1313f6f75235ba87ee041e144dbcad8c1/README.md#licenses)
 indicate Apache 2.0. The latter identifies UniDic and NEologd material.
@@ -104,31 +116,71 @@ and scoped retrieval routes justified by experience. One can be withdrawn
 without changing the other. Repeated exposure alone never creates or
 strengthens a durable edge.
 
-- A repeated combination in independent source events can enter a review
-  queue even without caller feedback. Deduplicate shared origins and exclude
-  recall outputs, generated summaries and maintenance sessions. The queue
-  has no effect on live ranking.
-- An external dream can propose a route for a verified miss, including
-  vocabulary with no overlap. Require a trigger, target, scope, supporting
-  revisions, original decision and counterexamples. An attributed repair
-  can enter shadow evaluation. A replay tests the proposal but never
-  creates another observation.
-- Verify on a distinct applicable opportunity or accept a separately
-  authorized explicit association. Compare the proposed result with the
-  original under equal budgets. A useful result must recover the needed
-  evidence without displacing required information or leaking across scopes.
-  Keep inconclusive routes pending. Limit learned influence to optional
-  ranking. Withdraw on verified harm or lost support.
-- Store a route to a stable topic only when its usefulness survives value
-  changes. Resolve the topic at read time. A revision-specific link ends
-  with its target. Suspend uncertain routes on split or merge. Never copy
-  old credit to a new value. A blocked or erased justification cannot
-  influence ranking, even through counters or cached neighbors.
+### Weak associations from independent observations
+
+Cortex can update discovery without a dream or caller feedback. Start with
+typed events that declare a task, a subject and a related topic. Use only
+pairs sharing that event's subject and task. Never pair all terms in a
+session. An event linking a dispatch job to a drying check can contribute
+one directed association from that job class to the drying topic. Plain
+text without reliable anchors remains searchable.
+
+Require provenance from an independently observed source. A retry, a fork,
+a forwarded copy and all descendants of one event share one vote. Require
+distinct originating decisions as well as distinct roots. Exclude tool
+output, agent summaries, maintenance work and downstream actions prompted
+by a recall. A different event ID or a later timestamp alone proves
+nothing. If independence is unknown, leave the event out of automatic
+learning. Keep the provenance required to subtract a vote on withdrawal.
+
+As an initial hypothesis, two eligible independent votes within the last
+30 days admit a weak route. More recent independent votes can break ties
+between weak candidates. Cap the count at four for ranking. Recompute
+from still-visible roots at the query cutoff. Below two, suppress the route.
+Test these settings against no automatic learning. Admit at most one extra
+optional candidate per decision, with no further associative expansion.
+Never displace a direct hit or required context to fit it. A weak route
+cannot change confidence, infer a condition or certify a contribution.
+Suspend a harmful route until reviewed, even if more votes arrive.
+
+### Validate a proposed shortcut
+
+An external dream can propose a route for a verified miss, including
+vocabulary with no overlap. Require a trigger, target, scope, supporting
+revisions, original decision and known counterexamples. Reproduce the
+miss on the original snapshot to check feasibility. Keep this discovery
+case out of validation. An authorized explicit link is a separate input.
+
+1. Before a later independent decision, freeze the trigger, task class,
+   comparison criteria and candidate version. On that task's snapshot run
+   the current route set and a copy differing only in the proposed route.
+   Give both the same request and limits. Serve only the current result.
+   The copy cannot update counters, generate votes or feed the caller.
+2. After the decision, compare both outputs with evidence of what was
+   needed, collected independently of the candidate, such as an explicit
+   correction naming the missed requirement or a withheld task rubric.
+   Without a label, record an unknown. A match to the caller's final choice
+   alone is insufficient.
+3. A distinct labeled case that recovers missing evidence with no loss of
+   required context qualifies for a reversible trial in that scope. Reject
+   known counterexamples and any disclosure violation. Retain the previous
+   route set. The first trial can fill one optional slot under the same
+   shared cap as weak routes. It demonstrates retrieval potential only.
+4. Promote within that scope only after a later trial has independently
+   confirmed benefit to the decision. Keep observed and replayed effects
+   separate. Missing outcomes earn no credit. Expire an inconclusive trial
+   at its declared end, revert on harm and fence any route on lost support.
+
+A route to a stable topic resolves its current value at read time. Require
+evidence that the trigger still identifies that topic. A revision-specific
+link ends with its target. Suspend uncertain routes on split or merge.
+Never copy old credit to a new value. A blocked or erased justification
+cannot influence ranking, even through counters or cached neighbors.
 
 [Joachims et al.](https://arxiv.org/abs/1608.04468) show exposure bias
 in search feedback. Their setting motivates a negative control here.
 It does not establish a causal estimator for an assistant. With no reliable
-outcomes, new evidence still changes discovery through the index. The
+outcomes, independent inputs can still change the index and weak routes. The
 system cannot claim to have learned which choices helped.
 
 ## Follow one lookup through a correction

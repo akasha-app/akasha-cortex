@@ -26,7 +26,10 @@ required. An interactive agent and a batch job can use the same operations.
    cues and a size limit. Return applicable claims, conditions, uncertainty,
    source handles, conflicts and a trace handle. Distinguish no match,
    incomplete search and unresolved evidence. Never truncate away a
-   qualification. Report insufficient budget if required context cannot fit.
+   qualification. Recheck requirements revealed by related items. Report
+   incomplete coverage when a required check cannot finish and insufficient
+   budget when required context cannot fit. Separate tentative hypotheses
+   from established claims. Neither hypotheses nor associations grant authority.
 3. **Refine** with a new cue or a specific gap under the same round budget.
    **Explain** a result or an authorized omission from retained history,
    subject to current access. A historical answer identifies both when it
@@ -36,7 +39,7 @@ required. An interactive agent and a batch job can use the same operations.
    correction takes effect immediately, even without a preceding recall.
 5. **Consolidate** separately, on explicit invocation by a local runner.
    Report changes, outstanding conflicts and rollback handles. Interrupted
-   work may be retried. Recall never waits for a model or a full rebuild.
+   work may be retried. The default path requires no model or full rebuild.
 
 In the fictional studio, a caller supplies “gallery sample” and a show ID.
 If the copy type is missing, the answer includes both conditional choices

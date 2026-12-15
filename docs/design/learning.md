@@ -84,11 +84,28 @@ Use different operations for three superficially similar cases.
   independently sourced equivalent assertion can add a justification.
 - **Abstraction.** A reviewing agent proposes a new, independently
   addressable claim with source revisions, counterexamples and a proposed
-  scope. Retain the examples. Reject any unsupported expansion of scope.
+  scope. Retain the examples. Apply the hypothesis rules below.
 - **Repeated joint use.** First assemble the items together at read time.
   A validated cue may later make this cheaper. Co-use alone cannot merge
   identities. A drying note and a stock exception can be useful together
   even though either may change tomorrow.
+
+### Generalization without wider disclosure
+
+Disclosure scope determines who may see a claim and for what purpose.
+Intersect these permissions across the inputs of each justification.
+Applicability describes the situations in which a claim might hold.
+An external reviewer can propose broader applicability as a tentative
+hypothesis, with source revisions, proposed conditions, counterexamples
+and a review deadline. Keep the original observations unchanged.
+
+For example, two requests for a preview before a print run could suggest
+a preference for previews on other jobs. Label it as tentative and ask
+when relevant. It cannot override a stated preference, become a mandatory
+condition, authorize an action or count as evidence for itself. At expiry
+or on a counterexample, suspend it for narrowing or withdrawal. Only a
+separate authorized confirmation can establish the broader claim. Recheck
+support, retention and access after each source change.
 
 After a correction, recheck cues against their targets. A cue pointing to
 the stock key can resolve the new value. A cue tied to the retired revision
@@ -114,6 +131,31 @@ access. A learned cue can suggest a key but cannot supply a missing value.
 If the required lookup cannot complete, return an incomplete result.
 Use ranking for discovery and optional context such as a related drying note.
 
+### Resolve requirements discovered during retrieval
+
+Maintain a worklist of registered keys. Initialize it from the task and
+explicit request. After each discovery step, including any optional
+candidate that would be returned, enqueue newly relevant keys before
+finalizing the answer. A suggestion can trigger a lookup. Only authorized
+structured facts and registered applicability rules can make its result
+binding. A textual hint with no such rule stays advisory.
+
+For example, a proof ID can reveal its show through a verified assignment.
+If the dispatch rule requires the show's drying policy, fetch the current
+policy even when the original query mentioned only the proof. If the
+assignment is ambiguous, surface the missing discriminator. The caller
+must not receive an unconditional dispatch recommendation.
+
+Resolve dependencies until no relevant binding changes. Deduplicate by
+key, scope, time, snapshot and known input bindings. Revisit dependents
+when a binding changes. A cycle with missing input remains unresolved.
+Dependency checks use the same budget and do not grant another discovery
+hop. Drop optional context first. If any required check cannot finish,
+return incomplete. If a correction invalidates the snapshot, restart
+within the remaining budget or return incomplete.
+
+### Candidate selection and refinement
+
 1. Select an authorized partition and snapshot before searching. Resolve
    validity and mandatory constraints. Count bytes, elapsed time, rounds,
    candidates, edge visits and output tokens across the whole decision.
@@ -132,7 +174,8 @@ Use ranking for discovery and optional context such as a related drying note.
    fan-in. Limit neighbors per node and total visits. Aggregate arrivals by
    node per step. Stop at small change, hop limit or resource exhaustion.
    A cycle can redistribute mass but cannot mint evidence.
-4. Rank with bounded activation, importance and strength terms. Preserve
+4. Resolve newly discovered requirements before emission. Rank optional
+   results with bounded activation, importance and strength terms. Preserve
    uncertainty and group shared roots to avoid filling the answer with
    paraphrases. Return the winning cues, strongest authorized paths, as-of
    time, version and any cutoff. Tie-break by stable ID. A small exact scan
@@ -226,8 +269,9 @@ using white justify testing a show-specific pattern, not a universal rule.
 Prefer exact keys and typed rules. If ambiguity dominates measured errors,
 the external agent may try a small local model on permitted fragments only, offline
 with no tools. Record model and input revisions. Require structured proposals
-with supporting IDs. Reject unknown references, expanded scope and invalid
-intervals. Structural validation cannot establish semantic equivalence.
+with supporting IDs. Reject unknown references, expanded disclosure and
+invalid intervals. Broader applicability must follow the tentative
+hypothesis rules. Structural validation cannot establish semantic equivalence.
 Leave uncertain merges or abstractions pending trusted confirmation.
 
 Resolve conflicts conservatively, recompute dependencies and prune weak

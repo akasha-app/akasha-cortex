@@ -65,7 +65,9 @@ Reject excluded inputs, credentials and unknown authority before logging
 or indexing. Pattern checks are only a backstop. For each justification
 intersect audiences and purposes across its jointly required inputs,
 including feedback and edge endpoints. Inherit their earliest retention
-limit and narrowest applicability. Quarantine an empty intersection.
+limit. For established claims keep the narrowest supported applicability.
+Only a [labeled hypothesis](learning.md#generalization-without-wider-disclosure)
+may propose broader applicability. Quarantine an empty permission intersection.
 If several justifications independently suffice, reconstruct the answer
 from the visible ones only. Hidden support must not change even the
 confidence, wording or ordering of an independently visible claim.
