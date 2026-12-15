@@ -88,6 +88,36 @@ impl<'a> Corpus<'a> {
             .unzip();
         Self { graph, ids, texts }
     }
+    pub fn position(&self, id: &str) -> Option<usize> {
+        self.ids.binary_search(&id).ok()
+    }
+
+    /// Return the seed, then alternate linked and unlinked lexical neighbors.
+    pub fn neighborhood(&self, seed: usize) -> Vec<(&'a str, Vec<&'a str>)> {
+        let id = self.ids[seed];
+        let mut edges = std::collections::BTreeMap::<usize, Vec<&str>>::new();
+        for (key, entry) in self.graph.incident(id) {
+            if let Data::Link { from, to, .. } = &entry.data
+                && let Some(i) = self.position(if from == id { to } else { from })
+            {
+                edges.entry(i).or_default().push(key);
+            }
+        }
+        let mut result = vec![(id, edges.remove(&seed).unwrap_or_default())];
+        let hits = Index::new(&self.texts, crate::tokens).rank(crate::tokens(self.texts[seed]));
+        let mut similar = hits
+            .into_iter()
+            .filter(|&i| i != seed && !edges.contains_key(&i));
+        for (&i, links) in &edges {
+            result.push((self.ids[i], links.clone()));
+            if let Some(j) = similar.next() {
+                result.push((self.ids[j], vec![]))
+            }
+        }
+        result.extend(similar.map(|i| (self.ids[i], vec![])));
+        result
+    }
+
     pub fn results(
         &self,
         direct: Vec<usize>,

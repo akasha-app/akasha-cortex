@@ -437,3 +437,82 @@ fn compare_local_profiles() {
         rs[5 * cues.len() + 5]["ids"][0]
     );
 }
+#[test]
+fn focus_mixes_incident_edges_and_unconnected_hits_in_scope() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let empty = run(p, "inspect", json!({"focus":true}), true);
+    assert_eq!(
+        empty,
+        json!({"version":0,"items":[],"links":[],"limited":false})
+    );
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"job","text":"Frost proofs","source":"s"},
+        {"op":"add","id":"dry","text":"Wait overnight","source":"s"},
+        {"op":"add","id":"other","text":"Frost catalog","source":"s"},
+        {"op":"add","id":"hidden","text":"Frost proofs","source":"t"},
+        {"op":"link","id":"in","from":"dry","to":"job","source":"s"},
+        {"op":"link","id":"out","from":"job","to":"dry","source":"s","weight":0.2},
+        {"op":"link","id":"secret","from":"hidden","to":"job","source":"t"}
+        ]}),
+        true,
+    );
+    let r = run(
+        p,
+        "inspect",
+        json!({"focus":"job","sources":["s"],"limit":3,"version":1}),
+        true,
+    );
+    assert_eq!(r["version"], 1);
+    assert_eq!(r["limited"], false);
+    assert_eq!(
+        r["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["job", "dry", "other"]
+    );
+    assert_eq!(r["links"].as_array().unwrap().len(), 2);
+    assert_eq!(r["links"][0]["from"], "dry");
+    assert_eq!(r["links"][1]["weight"], 0.2);
+    let r = run(p, "inspect", json!({"focus":"job","limit":1}), true);
+    assert_eq!(r["items"].as_array().unwrap().len(), 1);
+    assert_eq!(r["links"], json!([]));
+    assert_eq!(r["limited"], true);
+    assert_eq!(
+        run(p, "inspect", json!({"focus":true,"sources":["t"]}), true)["items"][0]["id"],
+        "hidden"
+    );
+    for q in [
+        json!({"focus":false}),
+        json!({"focus":"in"}),
+        json!({"focus":"job","version":0}),
+        json!({"focus":"job","sources":[]}),
+        json!({"focus":true,"fields":["text"]}),
+        json!({"focus":"job","history":"job"}),
+    ] {
+        run(p, "inspect", q, false);
+    }
+}
+#[test]
+fn focus_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[{"op":"add","id":"a","text":"雪\n".repeat(20000)},{"op":"add","id":"b","text":"snow"},{"op":"link","id":"l","kind":"n".repeat(20000),"from":"a","to":"b"}]}),
+        true,
+    );
+    let r = run(p, "inspect", json!({"focus":"a"}), true);
+    assert!(r.to_string().len() < 16384);
+    assert_eq!(r["items"][0]["id"], "a");
+    assert_eq!(r["items"][0]["truncated"], true);
+    assert_eq!(r["limited"], true);
+    assert_eq!(r["links"], json!([]));
+}

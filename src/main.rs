@@ -1,3 +1,4 @@
+mod focus;
 mod inspect;
 mod pipeline;
 mod root;
@@ -66,8 +67,18 @@ fn query(cmd: &str) -> Result<Value> {
         return Err("invalid_request");
     }
     if cmd == "inspect" {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum ReadRequest {
+            Focus(focus::Query),
+            Inspect(Box<inspect::Query>),
+        }
         let q = serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?;
-        return inspect::inspect(&Store::open(&root::database()?).map_err(storage_error)?, q);
+        let db = Store::open(&root::database()?).map_err(storage_error)?;
+        return match q {
+            ReadRequest::Focus(f) => focus::read(&db, f),
+            ReadRequest::Inspect(i) => inspect::inspect(&db, *i),
+        };
     }
     let mut queries = vec![];
     let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();
