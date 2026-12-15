@@ -124,3 +124,52 @@ unchanged lexical control. Batch-by-batch reconstruction and a separate
 score replay produced matching final graph snapshots in every arm.
 The small differences between B, C, D and F do not establish a stable
 ordering from one trial per method.
+
+## INT8 follow-up with paired review
+
+Use the [INT8 E5 export](embeddings.md#eight-bit-model-comparison) with
+default prefixes and no custom settings. Build the examples with
+`--features local-search`. On two fresh unlinked imports run
+`./round prepare dense > views.json` and
+`./round prepare centered > views.json`, respectively. The former uses
+the normal passage encoder for all candidates. The latter uses query
+prefixes on both sides and subtracts the corpus mean for each language
+before renormalization. ASCII separates languages only in this fixture.
+The comparison changes both preprocessing choices together. Neither
+method changes the scoring query. These are prepared neighborhoods,
+not a change to the default CLI exploration policy.
+
+One reviewer saw both sets of ten views together before each batch,
+knew earlier aggregate results and used the same edit rules as above.
+This was an exploratory paired review, without independent blinding.
+The reviewer did not consult case labels when choosing edits. Replay
+with the earlier shell loop using `for arm in int8-dense int8-centered`.
+Both replayed final snapshots matched the reviewed graphs exactly.
+Each row gives mean nDCG@5 at six checkpoints and final hit counts.
+
+| Discovery                                  |      0 |     10 |     20 |     30 |     40 |     50 | Recall@5 | Same | Cross |
+| ------------------------------------------ | -----: | -----: | -----: | -----: | -----: | -----: | -------: | ---: | ----: |
+| [INT8 passage](int8-dense.jsonl)           | 0.2936 | 0.3162 | 0.3198 | 0.3615 | 0.3772 | 0.3877 |   0.5156 |   10 |     0 |
+| [INT8 centered query](int8-centered.jsonl) | 0.2936 | 0.3547 | 0.4049 | 0.4606 | 0.4737 | 0.5242 |   0.5625 |   10 |     7 |
+
+Before review, eight same-language decisions and no cross-language
+decisions were retrieved. Passage discovery exposed four distinct
+decision pairs including one cross-language pair. It produced 23 links.
+Centered query discovery exposed 12 pairs including seven cross-language
+pairs. It produced 29 links. The final seven cross-language hits split
+into four Japanese-to-English and three English-to-Japanese. The lexical
+control stayed at 0.2936. All checkpoints had 11 cases with a misleading
+alternative in the top five.
+
+Passage review improved ten cases, left 21 unchanged and hurt one.
+Centered review improved 14, left 17 unchanged and hurt one. For the
+screening cue, route r27 in the passage run promoted a map pricing
+memory, moving the cable failure from second to third. For the night
+shift cue, route r50 in the centered run promoted packaging advice,
+moving the shift time from second to third. Setting just the respective
+weight to zero on each replay restored that case's original nDCG.
+Useful links can amplify irrelevant lexical matches.
+
+This tests retrieval after editing, not successful downstream decisions.
+The same cases informed selection of the centered variant. The run
+does not isolate quantization, reviewer effects or generalization.

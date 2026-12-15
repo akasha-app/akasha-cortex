@@ -47,19 +47,26 @@ pub fn prepare(method: &str) {
     assert_eq!(size, 128);
     let lexical = matches!(method, "lexical" | "current" | "hybrid" | "mixed")
         .then(|| Index::new(&docs.texts, recall::tokens));
-    let dense: Option<recall::search::Vectors> = if matches!(method, "dense" | "hybrid" | "mixed") {
-        #[cfg(feature = "local-search")]
-        {
-            let mut enc = language::Encoder::open(std::path::Path::new("data/cortex")).unwrap();
-            Some(recall::search::Vectors::new(
-                enc.passages(&docs.texts).unwrap(),
-            ))
-        }
-        #[cfg(not(feature = "local-search"))]
-        panic!("build with local-search")
-    } else {
-        None
-    };
+    let dense: Option<recall::search::Vectors> =
+        if matches!(method, "dense" | "centered" | "hybrid" | "mixed") {
+            #[cfg(feature = "local-search")]
+            {
+                let mut enc = language::Encoder::open(std::path::Path::new("data/cortex")).unwrap();
+                Some(recall::search::Vectors::new(if method == "centered" {
+                    let inputs: Vec<_> = docs.texts.iter().map(|t| format!("query: {t}")).collect();
+                    let vectors = enc
+                        .encode_uncached(&inputs.iter().map(String::as_str).collect::<Vec<_>>())
+                        .unwrap();
+                    language_centered(&docs.texts, vectors)
+                } else {
+                    enc.passages(&docs.texts).unwrap()
+                }))
+            }
+            #[cfg(not(feature = "local-search"))]
+            panic!("build with local-search")
+        } else {
+            None
+        };
     let ranks = (1..=50)
         .map(|n| {
             let seed = draw(n, "start") as usize % size;
@@ -134,4 +141,31 @@ pub fn batch(start: usize) -> Vec<Value> {
             json!({"version":graph.version,"items":records,"links":links})
         })
         .collect()
+}
+#[cfg(feature = "local-search")]
+mod centering;
+
+#[cfg(feature = "local-search")]
+fn language_centered(texts: &[&str], vectors: Vec<Vec<f32>>) -> Vec<Vec<f32>> {
+    // Only the bilingual fixture separates its languages by ASCII.
+    let labels: Vec<_> = texts.iter().map(|s| usize::from(s.is_ascii())).collect();
+    let means = centering::means(&vectors, &labels, true);
+    vectors
+        .iter()
+        .zip(labels)
+        .map(|(v, l)| centering::center(v, &means[l]))
+        .collect()
+}
+
+#[cfg(all(test, feature = "local-search"))]
+#[test]
+fn remove_only_the_language_mean() {
+    let v = language_centered(
+        &["a", "b", "あ", "い"],
+        vec![vec![2., 1.], vec![0., 1.], vec![2., 9.], vec![0., 9.]],
+    );
+    assert_eq!(
+        v,
+        vec![vec![1., 0.], vec![-1., 0.], vec![1., 0.], vec![-1., 0.]]
+    );
 }

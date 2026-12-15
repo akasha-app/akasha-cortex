@@ -20,12 +20,8 @@ struct Case {
 }
 
 type V = Vec<f32>;
-fn center(v: &[f32], mean: &[f32]) -> V {
-    let delta: V = v.iter().zip(mean).map(|(x, y)| x - y).collect();
-    let len = delta.iter().map(|x| x * x).sum::<f32>().sqrt();
-    assert!(len > 0.);
-    delta.iter().map(|x| x / len).collect()
-}
+mod centering;
+use centering::{center, means};
 fn rank(docs: &[V], query: &[f32], anchor: usize, target: usize) -> usize {
     let dot = |d: &V| d.iter().zip(query).map(|(a, b)| a * b).sum::<f32>();
     let score = dot(&docs[target]);
@@ -40,22 +36,6 @@ fn rank(docs: &[V], query: &[f32], anchor: usize, target: usize) -> usize {
             s > score || (s == score && *id < target)
         })
         .count()
-}
-fn means(vectors: &[V], labels: &[usize], split: bool) -> [V; 2] {
-    std::array::from_fn(|lang| {
-        let mut total = vec![0.; vectors[0].len()];
-        let mut n = 0;
-        for (v, &l) in vectors.iter().zip(labels) {
-            if !split || l == lang {
-                for (a, b) in total.iter_mut().zip(v) {
-                    *a += b
-                }
-                n += 1;
-            }
-        }
-        total.iter_mut().for_each(|x| *x /= n as f32);
-        total
-    })
 }
 fn encode(model: &mut language::Encoder, prefix: &str, texts: &[&str]) -> Vec<V> {
     let inputs: Vec<_> = texts.iter().map(|t| format!("{prefix}{t}")).collect();
