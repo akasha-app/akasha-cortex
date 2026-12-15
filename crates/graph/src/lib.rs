@@ -13,6 +13,8 @@ pub struct Entry {
     pub rev: i64,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
     #[serde(flatten)]
     pub data: Data,
 }
@@ -59,6 +61,7 @@ mod tests {
             g.entries.insert(
                 id.into(),
                 Entry {
+                    sources: vec![],
                     rev: 1,
                     source: None,
                     data: Data::Link {

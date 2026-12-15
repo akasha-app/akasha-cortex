@@ -88,6 +88,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                         k.as_str(),
                         "id" | "type"
                             | "source"
+                            | "sources"
                             | "rev"
                             | "bytes"
                             | "text"

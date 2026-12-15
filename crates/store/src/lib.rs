@@ -1,4 +1,5 @@
 //! Append only changed records. A null body retires an ID.
+mod documents;
 use graph::Graph;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::path::Path;
@@ -68,7 +69,7 @@ impl Store {
  WHERE rev=(SELECT max(rev) FROM revisions WHERE id=r.id)
  AND (body IS NOT NULL OR ?1)
  AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))
- AND (?3 IS NULL OR json_extract(body,'$.source') IN (SELECT value FROM json_each(?3)))
+ AND (?3 IS NULL OR json_extract(body,'$.source') IN (SELECT value FROM json_each(?3)) OR EXISTS(SELECT 1 FROM json_each(body,'$.sources') WHERE value IN (SELECT value FROM json_each(?3))))
  AND (?4 IS NULL OR coalesce(json_extract(body,'$.type'),'retired')=?4)
  AND (?5 IS NULL OR json_extract(body,'$.from')=?5 OR json_extract(body,'$.to')=?5)
  AND (?6 IS NULL OR id>?6) AND (?7 IS NULL OR rev>?7)
@@ -123,7 +124,7 @@ impl Store {
  CREATE INDEX by_version ON revisions(rev);
  PRAGMA user_version = 1;",
             )?,
-            1 | 2 => (),
+            1..=3 => (),
             _ => return Err(Error::Storage),
         }
         if schema < 2 {
@@ -131,6 +132,9 @@ impl Store {
                 "CREATE TABLE receipts (key TEXT PRIMARY KEY, digest TEXT NOT NULL);
                               PRAGMA user_version = 2;",
             )?;
+        }
+        if schema < 3 {
+            documents::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))
@@ -254,7 +258,7 @@ impl Store {
 }
 fn version(db: &Connection) -> Result<i64, Error> {
     Ok(
-        db.query_row("SELECT coalesce(max(rev),0) FROM revisions", [], |r| {
+        db.query_row("SELECT max(coalesce((SELECT max(rev) FROM revisions),0), coalesce((SELECT max(generation) FROM receipts),0))", [], |r| {
             r.get(0)
         })?,
     )
@@ -270,6 +274,7 @@ mod append_tests {
         batch.entries.insert(
             "m".into(),
             graph::Entry {
+                sources: vec![],
                 rev: 1,
                 source: None,
                 data: graph::Data::Memory {
@@ -312,6 +317,7 @@ mod tests {
         graph.entries.insert(
             "a".into(),
             graph::Entry {
+                sources: vec![],
                 rev: 1,
                 source: None,
                 data: graph::Data::Memory { text: "ink".into() },

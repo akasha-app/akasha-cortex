@@ -153,7 +153,15 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
                 continue;
             }
         };
-        g.entries.insert(id, Entry { rev, source, data });
+        g.entries.insert(
+            id,
+            Entry {
+                rev,
+                source,
+                data,
+                sources: vec![],
+            },
+        );
     }
     Ok(g)
 }

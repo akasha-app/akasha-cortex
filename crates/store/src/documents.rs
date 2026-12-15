@@ -1,0 +1,229 @@
+//! The producer's block IDs identify positions, not durable memory IDs.
+use super::{CURRENT, Error, Store, version};
+use graph::{Data, Entry, Graph};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+pub(super) fn migrate(db: &Connection) -> Result<(), Error> {
+    db.execute_batch("ALTER TABLE receipts ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX receipt_generation ON receipts(generation);
+CREATE TABLE prior_documents(key TEXT,digest TEXT,PRIMARY KEY(key,digest)) WITHOUT ROWID;
+CREATE TABLE occurrences(key TEXT,slot INTEGER,mid TEXT,content TEXT,PRIMARY KEY(key,slot)) WITHOUT ROWID;
+CREATE INDEX matching_content ON occurrences(content);
+CREATE INDEX memory_sources ON occurrences(mid);
+CREATE TABLE pending(id TEXT PRIMARY KEY) WITHOUT ROWID;
+INSERT INTO occurrences
+ SELECT c.key,cast(substr(r.id,length(c.key)+2) as integer),r.id,json_extract(r.body,'$.text')
+ FROM revisions r JOIN receipts c ON c.key=json_extract(r.body,'$.source')
+ WHERE c.key LIKE 'md:%' AND json_extract(r.body,'$.type')='memory'
+ AND r.id=c.key||':'||cast(substr(r.id,length(c.key)+2) as integer)
+ AND rev=(SELECT min(rev) FROM revisions WHERE id=r.id);
+PRAGMA user_version=3;")?;
+    Ok(())
+}
+
+fn current(db: &Connection, id: &str) -> Result<Option<Entry>, Error> {
+    let body: Option<String> = db
+        .query_row(
+            "SELECT body FROM revisions WHERE id=? ORDER BY rev DESC LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(body.map(|s| serde_json::from_str(&s)).transpose()?)
+}
+fn save(db: &Connection, id: &str, rev: i64, entry: Option<&Entry>) -> Result<(), Error> {
+    db.execute(
+        "INSERT INTO revisions VALUES(?,?,?)",
+        params![id, rev, entry.map(serde_json::to_string).transpose()?],
+    )?;
+    Ok(())
+}
+fn fresh(db: &Connection, id: &str, rev: i64) -> Result<String, Error> {
+    if db
+        .prepare("SELECT 1 FROM revisions WHERE id=?")?
+        .exists([id])?
+    {
+        Ok(format!("{id}:v{rev}"))
+    } else {
+        Ok(id.to_owned())
+    }
+}
+
+impl Store {
+    pub fn reconcile(
+        &mut self,
+        key: &str,
+        digest: &str,
+        doc: &Graph,
+        expected: Option<i64>,
+    ) -> Result<(i64, bool), Error> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let base = version(&tx)?;
+        let prior: Option<String> = tx
+            .query_row("SELECT digest FROM receipts WHERE key=?", [key], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if prior.as_deref() == Some(digest) {
+            return Ok((base, false));
+        }
+        if expected.is_some_and(|v| v != base) {
+            return Err(Error::Stale);
+        }
+        if expected.is_none()
+            && tx
+                .prepare("SELECT 1 FROM prior_documents WHERE key=? AND digest=?")?
+                .exists(params![key, digest])?
+        {
+            return Err(Error::SourceChanged);
+        }
+        let rev = base.checked_add(1).ok_or(Error::Storage)?;
+        let n = doc.entries.len().div_ceil(2);
+        if n == 0 || doc.entries.len() != 2 * n - 1 {
+            return Err(Error::Storage);
+        }
+        let mut old = BTreeMap::<String, VecDeque<String>>::new();
+        let mut affected = BTreeSet::new();
+        {
+            let mut stmt =
+                tx.prepare("SELECT mid,content FROM occurrences WHERE key=? ORDER BY slot")?;
+            let mut rows = stmt.query([key])?;
+            while let Some(r) = rows.next()? {
+                let mid: String = r.get(0)?;
+                affected.insert(mid.clone());
+                old.entry(r.get(1)?).or_default().push_back(mid);
+            }
+        }
+        tx.execute("DELETE FROM occurrences WHERE key=?", [key])?;
+        let mut new = BTreeMap::new();
+        let mut chain = Vec::new();
+        for i in 0..n {
+            let slot = format!("{key}:{i}");
+            let entry = doc.entries.get(&slot).ok_or(Error::Storage)?;
+            let Data::Memory { text } = &entry.data else {
+                return Err(Error::Storage);
+            };
+            if entry.source.as_deref() != Some(key) {
+                return Err(Error::Storage);
+            }
+            if i > 0 {
+                let link = doc
+                    .entries
+                    .get(&format!("{key}:next:{i}"))
+                    .ok_or(Error::Storage)?;
+                if !matches!(&link.data,Data::Link{from,to,kind,weight} if kind=="next"&&from==&format!("{key}:{}",i-1)&&to==&slot&&*weight==1.)
+                    || link.source.as_deref() != Some(key)
+                {
+                    return Err(Error::Storage);
+                }
+            }
+            let mut found = old.get_mut(text).and_then(VecDeque::pop_front);
+            if found.is_none() {
+                let mut stmt = tx
+                    .prepare("SELECT DISTINCT mid FROM occurrences WHERE content=? ORDER BY mid")?;
+                for row in stmt.query_map([text], |r| r.get::<_, String>(0))? {
+                    let id = row?;
+                    if new.contains_key(&id)
+                        || current(&tx, &id)?.is_some_and(|e| e.data == entry.data)
+                    {
+                        found = Some(id);
+                        break;
+                    }
+                }
+            }
+            let id = if let Some(id) = found {
+                id
+            } else {
+                let id = fresh(&tx, &slot, rev)?;
+                new.insert(id.clone(), entry.clone());
+                id
+            };
+            tx.execute(
+                "INSERT INTO occurrences VALUES(?,?,?,?)",
+                params![key, i as i64, id, text],
+            )?;
+            affected.insert(id.clone());
+            chain.push(id);
+        }
+        let mut retired = BTreeSet::new();
+        for id in affected {
+            let added = new.contains_key(&id);
+            let Some(mut e) = (if added {
+                new.remove(&id)
+            } else {
+                current(&tx, &id)?
+            }) else {
+                retired.insert(id);
+                continue;
+            };
+            let sources = tx
+                .prepare("SELECT DISTINCT key FROM occurrences WHERE mid=? ORDER BY key")?
+                .query_map([&id], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            if sources.is_empty() {
+                save(&tx, &id, rev, None)?;
+                retired.insert(id.clone());
+                tx.execute("DELETE FROM pending WHERE id=?", [id])?;
+                continue;
+            }
+            let first = Some(sources[0].clone());
+            let all = if sources.len() > 1 { sources } else { vec![] };
+            if added || e.source != first || e.sources != all {
+                e.source = first;
+                e.sources = all;
+                e.rev = rev;
+                save(&tx, &id, rev, Some(&e))?;
+                if added {
+                    tx.execute("INSERT INTO pending VALUES(?)", [id])?;
+                }
+            }
+        }
+        if let Some(prior) = prior {
+            tx.execute(
+                "INSERT OR IGNORE INTO prior_documents VALUES(?,?)",
+                params![key, prior],
+            )?;
+            let mut obsolete = vec![];
+            let mut stmt = tx.prepare(CURRENT)?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let e: Entry = serde_json::from_str(&row.get::<_, String>(1)?)?;
+                if let Data::Link { from, to, kind, .. } = e.data
+                    && ((kind == "next" && e.source.as_deref() == Some(key))
+                        || retired.contains(&from)
+                        || retired.contains(&to))
+                {
+                    obsolete.push(row.get::<_, String>(0)?);
+                }
+            }
+            drop(rows);
+            for id in obsolete {
+                save(&tx, &id, rev, None)?;
+            }
+        }
+        for (i, pair) in chain.windows(2).enumerate() {
+            if retired.contains(&pair[0]) || retired.contains(&pair[1]) {
+                continue;
+            }
+            let slot = format!("{key}:next:{}", i + 1);
+            let id = fresh(&tx, &slot, rev)?;
+            let mut e = doc.entries[&slot].clone();
+            e.rev = rev;
+            if let Data::Link { from, to, .. } = &mut e.data {
+                *from = pair[0].clone();
+                *to = pair[1].clone();
+            }
+            save(&tx, &id, rev, Some(&e))?;
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO receipts(key,digest,generation) VALUES(?,?,?)",
+            params![key, digest, rev],
+        )?;
+        tx.commit()?;
+        Ok((rev, true))
+    }
+}

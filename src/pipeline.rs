@@ -67,7 +67,8 @@ fn fragment_one(arg: OsString) -> Result<()> {
 
 fn apply(store: &mut Store, mut batch: mutate::Batch) -> Result<Value> {
     if let Some(key) = batch.key.take() {
-        if key.trim().is_empty() || batch.base.is_some() {
+        let expected = batch.base.take();
+        if key.trim().is_empty() || (expected.is_some() && !key.starts_with("md:")) {
             return Err("invalid_request");
         }
         // Keyed documents are self-contained. No read of the live graph is needed.
@@ -75,9 +76,12 @@ fn apply(store: &mut Store, mut batch: mutate::Batch) -> Result<Value> {
         let digest = fragment::fingerprint(
             &serde_json::to_vec(&additions.entries).map_err(|_| "invalid_request")?,
         );
-        let (version, applied) = store
-            .append(&key, &digest, &additions)
-            .map_err(storage_error)?;
+        let (version, applied) = if key.starts_with("md:") {
+            store.reconcile(&key, &digest, &additions, expected)
+        } else {
+            store.append(&key, &digest, &additions)
+        }
+        .map_err(storage_error)?;
         Ok(json!({"version":version,"applied":applied,"key":key}))
     } else {
         let graph = store.load().map_err(storage_error)?;

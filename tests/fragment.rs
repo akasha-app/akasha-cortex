@@ -99,8 +99,10 @@ fn mixed_inputs_preserve_order_and_retry_without_duplicate_edits() {
     std::fs::write(p.join("a.md"), "Changed").unwrap();
     let changed = run(p, &["fragment", "a.md"], b"ignored");
     let conflict = run(p, &["mutate"], &changed.stdout);
-    assert!(!conflict.status.success());
-    assert_eq!(lines(&conflict)[0]["error"], "source_changed");
+    assert!(conflict.status.success());
+    assert_eq!(lines(&conflict)[0]["applied"], true);
+    let stale = run(p, &["mutate"], &o.stdout);
+    assert_eq!(lines(&stale)[0]["error"], "source_changed");
     let scan = run(p, &["inspect"], b"{}");
     assert_eq!(lines(&scan)[0]["items"].as_array().unwrap().len(), 3);
 }
@@ -122,4 +124,56 @@ fn stream_stops_after_failure_without_losing_prior_commits() {
     );
     assert!(o.status.success());
     assert_eq!(lines(&o)[0]["version"], 2);
+}
+fn import(p: &Path, name: &str, text: &str) -> Value {
+    std::fs::write(p.join(name), text).unwrap();
+    let doc = run(p, &["fragment", name], b"");
+    assert!(doc.status.success());
+    let out = run(p, &["mutate"], &doc.stdout);
+    assert!(out.status.success(), "{:?}", lines(&out));
+    lines(&out)[0].clone()
+}
+fn inspect(p: &Path, q: Value) -> Value {
+    lines(&run(p, &["inspect"], q.to_string().as_bytes()))[0].clone()
+}
+#[test]
+fn import_moves_shared_memories_without_resetting_edits() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let a = import(p, "a.md", "Ink\n\nDry");
+    let id = inspect(p, json!({"contains":"Dry"}))["items"][0]["id"].clone();
+    let b = import(p, "b.md", "Dry");
+    assert_eq!(
+        inspect(p, json!({"type":"memory","aggregate":"count"}))["count"],
+        2
+    );
+    assert_eq!(
+        inspect(p, json!({"sources":[b["key"]]}))["items"][0]["id"],
+        id
+    );
+    let change = json!({"changes":[{"op":"add","id":"hand","text":"Proof"},{"op":"link","id":"learned","from":"hand","to":id,"weight":0.3}]});
+    assert!(
+        run(p, &["mutate"], change.to_string().as_bytes())
+            .status
+            .success()
+    );
+    import(p, "a.md", "New\n\nDry\n\nInk");
+    assert_eq!(
+        inspect(p, json!({"id":"learned"}))["items"][0]["weight"],
+        0.3
+    );
+    import(p, "a.md", "New");
+    assert_eq!(inspect(p, json!({"id":id}))["items"][0]["source"], b["key"]);
+    assert_eq!(
+        inspect(
+            p,
+            json!({"sources":[a["key"]],"type":"memory","aggregate":"count"})
+        )["count"],
+        1
+    );
+    import(p, "b.md", "Other");
+    assert_eq!(
+        inspect(p, json!({"ids":[id,"learned"]}))["items"],
+        json!([])
+    );
 }

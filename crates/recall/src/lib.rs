@@ -190,6 +190,7 @@ mod tests {
             g.entries.insert(
                 id.into(),
                 Entry {
+                    sources: vec![],
                     rev: 1,
                     source: None,
                     data: Data::Memory { text: text.into() },
@@ -205,6 +206,7 @@ mod tests {
             g.entries.insert(
                 id.into(),
                 Entry {
+                    sources: vec![],
                     rev: 1,
                     source: None,
                     data: Data::Link {
