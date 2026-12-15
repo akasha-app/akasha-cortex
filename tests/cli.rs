@@ -516,3 +516,49 @@ fn focus_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
     assert_eq!(r["limited"], true);
     assert_eq!(r["links"], json!([]));
 }
+#[test]
+fn repeated_focus_observes_new_edges_without_replaying_the_previous_pass() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"job","source":"paper","text":"Frost coated proofs"},
+        {"op":"add","id":"dry","source":"paper","text":"Dry coated proofs overnight"},
+        {"op":"add","id":"note","source":"paper","text":"Frost gallery"},
+        {"op":"add","id":"draft","source":"paper","text":"Only a draft"},
+        {"op":"link","id":"order","source":"paper","kind":"next","from":"job","to":"draft"}
+        ]}),
+        true,
+    );
+    let focus = json!({"focus":"job","sources":["paper"],"limit":3});
+    let first = run(p, "inspect", focus.clone(), true);
+    assert_eq!(first["items"][1]["id"], "draft");
+    assert_eq!(first["items"][2]["id"], "dry");
+    let edit = json!({"base":first["version"],"changes":[{"op":"link","id":"rule","source":"paper","from":"job","to":"dry"}]});
+    run(p, "mutate", edit.clone(), true);
+    assert_eq!(run(p, "mutate", edit, false)["error"], "stale_version");
+    let second = run(
+        p,
+        "inspect",
+        json!({"focus":"dry","sources":["paper"]}),
+        true,
+    );
+    assert_eq!(second["links"][0]["id"], "rule");
+    run(
+        p,
+        "mutate",
+        json!({"base":second["version"],"changes":[{"op":"weight","id":"rule","weight":0.0}]}),
+        true,
+    );
+    let third = run(
+        p,
+        "inspect",
+        json!({"focus":"dry","sources":["paper"]}),
+        true,
+    );
+    assert_eq!(third["version"], 3);
+    assert_eq!(third["links"][0]["weight"], 0.0);
+    assert_eq!(third["items"][0]["rev"], 1);
+}
