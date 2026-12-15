@@ -35,8 +35,7 @@ runtime are not bundled. Review each license and retain the dictionary's
 COPYING and NOTICE before any redistribution.
 
 Set `CORTEX_MODEL` to switch directories for the next invocation.
-The legacy `CORTEX_E5` takes precedence over the default only when
-`CORTEX_MODEL` is unset. A broken override fails without fallback.
+A broken override fails without fallback.
 Use a self-contained ONNX file with int64 input IDs and attention mask,
 optional zero token type IDs, and float32 token states as its first
 output (batch, sequence, fixed width). Pooling is masked mean with L2
@@ -69,7 +68,7 @@ degenerate residuals or insufficient groups. Scoped exploration fits
 only the visible corpus. Only raw vectors are cached. Set
 `center_languages` to false for uncentered query/passage encoding.
 
-For the original FP32 benchmark, set `CORTEX_E5` to the
+For the original FP32 benchmark, set `CORTEX_MODEL` to the
 [pinned ONNX directory](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx)
 with model SHA-256
 `ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665`

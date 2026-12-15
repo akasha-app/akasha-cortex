@@ -150,7 +150,7 @@ files as `model.onnx` and point the corresponding environment variable at
 each directory. These are comparisons of distributed exports. Conversion
 and graph optimizations may also affect the results.
 
-- `CORTEX_E5` uses [Xenova's INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
+- `CORTEX_MODEL` uses [Xenova's INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
   with SHA-256 `4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c`.
 - `CORTEX_MINILM` uses [the ARM64 INT8 export](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/blob/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/onnx/model_qint8_arm64.onnx)
   with SHA-256 `783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672`.

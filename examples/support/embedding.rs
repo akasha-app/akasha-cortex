@@ -67,7 +67,7 @@ pub fn run() {
         std::env::var_os(if mode == "mini" {
             "CORTEX_MINILM"
         } else {
-            "CORTEX_E5"
+            "CORTEX_MODEL"
         })
         .unwrap(),
     );

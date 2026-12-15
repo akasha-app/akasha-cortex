@@ -63,10 +63,8 @@ fn pool(data: &[f32], mask: &[i64]) -> Result<Vec<f32>> {
     }
     Ok(v)
 }
-fn model_path(dir: &Path, selected: Option<PathBuf>, legacy: Option<PathBuf>) -> PathBuf {
-    selected
-        .or(legacy)
-        .unwrap_or_else(|| dir.join("models/multilingual-e5-small-int8"))
+fn model_path(dir: &Path, selected: Option<PathBuf>) -> PathBuf {
+    selected.unwrap_or_else(|| dir.join("models/multilingual-e5-small-int8"))
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -129,11 +127,7 @@ pub struct Encoder {
 }
 impl Encoder {
     pub fn open(dir: &Path) -> Result<Self> {
-        let path = model_path(
-            dir,
-            env::var_os("CORTEX_MODEL").map(Into::into),
-            env::var_os("CORTEX_E5").map(Into::into),
-        );
+        let path = model_path(dir, env::var_os("CORTEX_MODEL").map(Into::into));
         if !path.is_absolute() {
             return Err("expected absolute model path".into());
         }
@@ -369,17 +363,13 @@ mod tests {
         }
     }
     #[test]
-    fn model_selection_prefers_explicit_then_legacy_then_local_int8() {
+    fn model_selection_uses_explicit_or_local_int8() {
         let root = Path::new("store");
         assert_eq!(
-            model_path(root, None, None),
+            model_path(root, None),
             root.join("models/multilingual-e5-small-int8")
         );
-        assert_eq!(model_path(root, None, Some("old".into())), Path::new("old"));
-        assert_eq!(
-            model_path(root, Some("chosen".into()), Some("old".into())),
-            Path::new("chosen")
-        );
+        assert_eq!(model_path(root, Some("chosen".into())), Path::new("chosen"));
     }
 
     #[test]
