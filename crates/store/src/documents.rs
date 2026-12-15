@@ -154,6 +154,7 @@ impl Store {
             chain.push(id);
         }
         let mut retired = BTreeSet::new();
+        let mut reassigned = BTreeMap::new();
         for id in affected {
             let added = new.contains_key(&id);
             let Some(mut e) = (if added {
@@ -183,28 +184,47 @@ impl Store {
                 save(&tx, &id, rev, Some(&e))?;
                 if added {
                     tx.execute("INSERT INTO pending VALUES(?)", [id])?;
+                } else {
+                    reassigned.insert(id, e);
                 }
             }
         }
-        if let Some(prior) = prior {
+        if let Some(prior) = &prior {
             tx.execute(
                 "INSERT OR IGNORE INTO prior_documents VALUES(?,?)",
                 params![key, prior],
             )?;
+        }
+        if prior.is_some() || !reassigned.is_empty() {
             let mut obsolete = vec![];
+            let mut updates = vec![];
             let mut stmt = tx.prepare(CURRENT)?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
-                let e: Entry = serde_json::from_str(&row.get::<_, String>(1)?)?;
-                if let Data::Link { from, to, kind, .. } = e.data
-                    && ((kind == "next" && e.source.as_deref() == Some(key))
-                        || retired.contains(&from)
-                        || retired.contains(&to))
+                let mut e: Entry = serde_json::from_str(&row.get::<_, String>(1)?)?;
+                let Data::Link { from, to, kind, .. } = &e.data else {
+                    continue;
+                };
+                let id: String = row.get(0)?;
+                if (kind == "next" && e.source.as_deref() == Some(key))
+                    || retired.contains(from)
+                    || retired.contains(to)
                 {
-                    obsolete.push(row.get::<_, String>(0)?);
+                    obsolete.push(id);
+                } else if id.starts_with("suggestion:")
+                    && kind.starts_with("suggested:")
+                    && let Some(origin) = reassigned.get(from)
+                {
+                    e.source.clone_from(&origin.source);
+                    e.sources.clone_from(&origin.sources);
+                    e.rev = rev;
+                    updates.push((id, e));
                 }
             }
             drop(rows);
+            for (id, e) in updates {
+                save(&tx, &id, rev, Some(&e))?;
+            }
             for id in obsolete {
                 save(&tx, &id, rev, None)?;
             }

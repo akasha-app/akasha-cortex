@@ -229,3 +229,21 @@ fn exploration_can_discover_an_unrelated_memory_without_a_write() {
     assert_eq!(r["links"], json!([]));
     assert_eq!(inspect(p, json!({}))["version"], 1);
 }
+#[test]
+fn suggestions_follow_the_sources_of_their_origin() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let a = import(p, "a.md", "Ink blue\n\nInk red");
+    let b = import(p, "b.md", "Ink blue\n\nInk red");
+    let count = |key: &Value| {
+        inspect(
+            p,
+            json!({"type":"link","sources":[key],"aggregate":"count"}),
+        )["count"]
+            .clone()
+    };
+    assert_eq!(count(&b["key"]), 3);
+    import(p, "a.md", "Tea");
+    assert_eq!(count(&a["key"]), 0);
+    assert_eq!(count(&b["key"]), 3);
+}
