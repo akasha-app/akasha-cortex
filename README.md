@@ -9,7 +9,7 @@ Build with `cargo build --locked`. In an empty disposable data root,
 `cortex mutate` accepts this input.
 
 ```json
-{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}
+{ "changes": [{ "op": "add", "id": "a", "text": "Frost uses reed stock." }] }
 ```
 
 Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
@@ -18,13 +18,13 @@ describe the research goals.
 
 ## Development
 
-| Package | Role |
-| --- | --- |
-| akasha-cortex-graph | Shared snapshot and record types |
-| akasha-cortex-store | SQLite persistence, revisions and conflict detection |
-| akasha-cortex-recall | Read-only lexical and associative ranking |
-| akasha-cortex-mutate | Pure batch validation and graph edits |
-| akasha-cortex | Process boundary, inspection, JSON and data root |
+| Package              | Role                                                 |
+| -------------------- | ---------------------------------------------------- |
+| akasha-cortex-graph  | Shared snapshot and record types                     |
+| akasha-cortex-store  | SQLite persistence, revisions and conflict detection |
+| akasha-cortex-recall | Read-only lexical and associative ranking            |
+| akasha-cortex-mutate | Pure batch validation and graph edits                |
+| akasha-cortex        | Process boundary, inspection, JSON and data root     |
 
 The three library consumers of graph are siblings. Keep scoring out of
 storage and validation out of retrieval. The first implementation loads

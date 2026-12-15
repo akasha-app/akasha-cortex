@@ -23,12 +23,26 @@ opaque source reference when available. A source is metadata and conveys
 no authority. Each operation in a batch targets a different ID.
 
 ```json
-{"changes":[
-  {"op":"add","id":"a","text":"PX-17 belongs to Frost.","source":"s1"},
-  {"op":"add","id":"b","text":"Frost uses reed stock."},
-  {"op":"add","id":"c","text":"Allow overnight drying."},
-  {"op":"link","id":"bc","from":"b","to":"c","kind":"suggests","weight":0.8}
-]}
+{
+  "changes": [
+    {
+      "op": "add",
+      "id": "a",
+      "text": "PX-17 belongs to Frost.",
+      "source": "s1"
+    },
+    { "op": "add", "id": "b", "text": "Frost uses reed stock." },
+    { "op": "add", "id": "c", "text": "Allow overnight drying." },
+    {
+      "op": "link",
+      "id": "bc",
+      "from": "b",
+      "to": "c",
+      "kind": "suggests",
+      "weight": 0.8
+    }
+  ]
+}
 ```
 
 A successful batch returns `{"version":1}`. Operations run in order and
@@ -40,14 +54,30 @@ IDs fail even after retirement. No automatic deduplication by text occurs.
 ## Start with cortex recall
 
 ```json
-{"cue":"PX-17"}
+{ "cue": "PX-17" }
 ```
 
 ```json
-{"version":1,"limited":false,"items":[
-  {"id":"a","rev":1,"type":"memory","text":"PX-17 belongs to Frost.","source":"s1"},
-  {"id":"b","rev":1,"type":"memory","text":"Frost uses reed stock.","via":{"from":"a","term":"frost"}}
-]}
+{
+  "version": 1,
+  "limited": false,
+  "items": [
+    {
+      "id": "a",
+      "rev": 1,
+      "type": "memory",
+      "text": "PX-17 belongs to Frost.",
+      "source": "s1"
+    },
+    {
+      "id": "b",
+      "rev": 1,
+      "type": "memory",
+      "text": "Frost uses reed stock.",
+      "via": { "from": "a", "term": "frost" }
+    }
+  ]
+}
 ```
 
 Direct hits come first. Cortex expands the best seeds once. Explicit
@@ -62,13 +92,23 @@ Send another `cortex recall` request. Choose either `cue` or `from`.
 The agent carries forward the version and any IDs it wants to skip.
 
 ```json
-{"from":"b","version":1,"exclude":["a","b"]}
+{ "from": "b", "version": 1, "exclude": ["a", "b"] }
 ```
 
 ```json
-{"version":1,"limited":false,"items":[
-  {"id":"c","rev":1,"type":"memory","text":"Allow overnight drying.","via":{"from":"b","link":"bc"}}
-]}
+{
+  "version": 1,
+  "limited": false,
+  "items": [
+    {
+      "id": "c",
+      "rev": 1,
+      "type": "memory",
+      "text": "Allow overnight drying.",
+      "via": { "from": "b", "link": "bc" }
+    }
+  ]
+}
 ```
 
 A changed version requires a fresh lookup. Without a version the latest
@@ -96,16 +136,16 @@ A reviewing agent can use `inspect` to find an isolated memory, try a
 cue, then submit a `mutate` batch against the inspected snapshot.
 
 ```json
-{"base":1,"changes":[{"op":"weight","id":"bc","weight":0.5}]}
+{ "base": 1, "changes": [{ "op": "weight", "id": "bc", "weight": 0.5 }] }
 ```
 
-| Operation | Fields beyond ID | Effect |
-| --- | --- | --- |
-| add | text, optional source | Create a memory. |
-| link | from, to, optional kind, weight and source | Connect existing memories. Parallel edges are allowed. |
-| weight | weight | Set one edge's strength. |
-| replace | text, optional source | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
-| remove | none | Retire a link or a memory and its incident links. History remains. |
+| Operation | Fields beyond ID                           | Effect                                                                                                     |
+| --------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| add       | text, optional source                      | Create a memory.                                                                                           |
+| link      | from, to, optional kind, weight and source | Connect existing memories. Parallel edges are allowed.                                                     |
+| weight    | weight                                     | Set one edge's strength.                                                                                   |
+| replace   | text, optional source                      | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
+| remove    | none                                       | Retire a link or a memory and its incident links. History remains.                                         |
 
 The last three operations require `base`. Use it for any edit based on
 a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal

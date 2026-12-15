@@ -145,6 +145,28 @@ fn a_late_storage_conflict_rolls_back_the_entire_batch() {
     assert_eq!(scan["items"], json!([]));
 }
 
+#[test]
+fn documented_exchange_matches_the_executable() {
+    let examples: Vec<Value> = include_str!("../docs/spec/memory.md")
+        .split("```json\n")
+        .skip(1)
+        .map(|block| serde_json::from_str(block.split_once("```").unwrap().0).unwrap())
+        .collect();
+    let [create, cue, first, follow, second, edit] = examples.as_slice() else {
+        panic!("update the documented exchange")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, "mutate", create.clone(), true), json!({"version":1}));
+    assert_eq!(run(p, "recall", cue.clone(), true), *first);
+    assert_eq!(run(p, "recall", follow.clone(), true), *second);
+    assert_eq!(run(p, "mutate", edit.clone(), true), json!({"version":2}));
+    assert_eq!(
+        run(p, "recall", follow.clone(), false)["error"],
+        "stale_version"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn reject_redirected_store() {
