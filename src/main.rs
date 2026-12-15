@@ -74,10 +74,10 @@ fn request(cmd: &str) -> Result<Request> {
 fn query(cmd: &str) -> Result<Value> {
     let request = request(cmd)?;
     let store = Store::open(&root::database()?).map_err(storage_error)?;
-    let graph = store.load().map_err(storage_error)?;
     match request {
-        Request::Inspect(q) => inspect::inspect(&store, &graph, q),
+        Request::Inspect(q) => inspect::inspect(&store, q),
         Request::Recall(q) => {
+            let graph = store.load().map_err(storage_error)?;
             check_version(&graph, q.version)?;
             let seed = match (q.cue.as_deref(), q.from.as_deref()) {
                 (Some(cue), None) => recall::Seed::Cue(cue),

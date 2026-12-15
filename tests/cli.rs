@@ -210,6 +210,79 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
     assert_eq!(after["items"][0]["rev"], 2);
 }
 
+#[test]
+fn inspect_filters_before_counting_or_projecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[{"op":"add","source":"u","text":"月","id":"a"},{"op":"add","source":"v","text":"ink","id":"b"},{"op":"link","id":"l","from":"a","to":"b"},{"op":"link","id":"n","kind":"next","from":"a","to":"b"}]}),
+        true,
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"sources":["u","w"],"fields":["id","bytes","outgoing"]}),
+            true
+        )["items"],
+        json!([{"id":"a","bytes":3,"outgoing":1}])
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"sources":[],"aggregate":"count"}),
+            true
+        )["count"],
+        0
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"aggregate":"count","group_by":"type"}),
+            true
+        )["groups"],
+        json!({"memory":2,"link":2})
+    );
+    run(
+        p,
+        "mutate",
+        json!({"base":1,"changes":[{"op":"remove","id":"l"},{"op":"add","text":"spruce","id":"c"}]}),
+        true,
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"since":1,"type":"memory","fields":["id"]}),
+            true
+        )["items"],
+        json!([{"id":"c"}])
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"since":1,"changes":true,"fields":["id","type"]}),
+            true
+        )["items"],
+        json!([{"id":"c","type":"memory"},{"id":"l","type":"retired"}])
+    );
+    assert_eq!(
+        run(
+            p,
+            "inspect",
+            json!({"ids":["a"],"contains":"月","fields":["id"]}),
+            true
+        )["items"],
+        json!([{"id":"a"}])
+    );
+    run(p, "inspect", json!({"fields":["invalid"]}), false);
+}
+
 #[cfg(unix)]
 #[test]
 fn reject_redirected_store() {

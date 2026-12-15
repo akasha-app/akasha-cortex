@@ -1,13 +1,24 @@
-use crate::{Result, limit};
-use graph::Graph;
+use crate::{Result, limit, storage_error};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use store::Store;
+use std::io::Write;
+use store::{Selection, Store};
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
 pub struct Query {
     id: Option<String>,
+    ids: Option<Vec<String>>,
+    sources: Option<Vec<String>>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    since: Option<i64>,
+    contains: Option<String>,
+    changes: bool,
+    fields: Option<Vec<String>>,
+    aggregate: Option<String>,
+    group_by: Option<String>,
+    stream: bool,
     incident: Option<String>,
     history: Option<String>,
     after: Option<String>,
@@ -16,15 +27,41 @@ pub struct Query {
     limit: Option<usize>,
 }
 
-pub fn inspect(store: &Store, g: &Graph, q: Query) -> Result<Value> {
+fn project(mut item: Value, fields: &Option<Vec<String>>) -> Value {
+    if let Some(fields) = fields {
+        if let Some(text) = item["text"].as_str() {
+            item["bytes"] = json!(text.len());
+        }
+        item.as_object_mut()
+            .unwrap()
+            .retain(|k, _| fields.contains(k));
+    }
+    item
+}
+
+pub fn inspect(store: &Store, q: Query) -> Result<Value> {
     let n = limit(q.limit)?;
     if let Some(id) = q.history {
-        if q.id.is_some() || q.incident.is_some() || q.after.is_some() || q.version.is_some() {
+        if q.id.is_some()
+            || q.ids.is_some()
+            || q.sources.is_some()
+            || q.incident.is_some()
+            || q.after.is_some()
+            || q.version.is_some()
+            || q.since.is_some()
+            || q.contains.is_some()
+            || q.kind.is_some()
+            || q.fields.is_some()
+            || q.aggregate.is_some()
+            || q.group_by.is_some()
+            || q.stream
+            || q.changes
+        {
             return Err("invalid_request");
         }
         let mut rows = store
             .history(&id, q.after_rev.unwrap_or(0), (n + 1) as u32)
-            .map_err(crate::storage_error)?;
+            .map_err(storage_error)?;
         let next = (rows.len() > n).then(|| rows[n - 1].0);
         rows.truncate(n);
         let items: Vec<_> = rows
@@ -33,34 +70,86 @@ pub fn inspect(store: &Store, g: &Graph, q: Query) -> Result<Value> {
             .collect();
         return Ok(json!({"items":items,"next_rev":next}));
     }
-    if q.after_rev.is_some() || (q.after.is_some() && q.version.is_none()) {
+    let count = q.aggregate.is_some();
+    if q.after_rev.is_some()
+        || (q.after.is_some() && q.version.is_none())
+        || q.id.is_some() && (q.ids.is_some() || q.incident.is_some())
+        || q.aggregate.as_deref().is_some_and(|a| a != "count")
+        || q.group_by.as_deref().is_some_and(|g| !count || g != "type")
+        || count && (q.fields.is_some() || q.after.is_some() || q.limit.is_some() || q.stream)
+        || q.changes && q.since.is_none()
+        || q.kind
+            .as_deref()
+            .is_some_and(|v| !matches!(v, "memory" | "link" | "retired"))
+        || q.fields.as_ref().is_some_and(|f| {
+            f.is_empty()
+                || f.iter().any(|k| {
+                    !matches!(
+                        k.as_str(),
+                        "id" | "type"
+                            | "source"
+                            | "rev"
+                            | "bytes"
+                            | "text"
+                            | "from"
+                            | "to"
+                            | "weight"
+                            | "kind"
+                            | "outgoing"
+                    )
+                })
+        })
+    {
         return Err("invalid_request");
     }
-    crate::check_version(g, q.version)?;
-    let mut rows: Box<dyn Iterator<Item = (&str, &graph::Entry)>> = match (&q.id, &q.incident) {
-        (None, None) => Box::new(g.entries.iter().map(|(k, v)| (k.as_str(), v))),
-        (Some(id), None) => Box::new(
-            g.entries
-                .get_key_value(id)
-                .map(|(k, v)| (k.as_str(), v))
-                .into_iter(),
-        ),
-        (None, Some(id)) => Box::new(g.incident(id)),
-        _ => return Err("invalid_request"),
+    let filter = Selection {
+        ids: q.ids.or_else(|| q.id.map(|id| vec![id])),
+        sources: q.sources,
+        kind: q.kind,
+        since: q.since,
+        contains: q.contains,
+        after: q.after,
+        incident: q.incident,
+        changes: q.changes,
+        degree: q
+            .fields
+            .as_ref()
+            .is_some_and(|f| f.iter().any(|k| k == "outgoing")),
     };
     let mut items = Vec::new();
-    let mut next = None;
-    for (id, entry) in rows
-        .by_ref()
-        .filter(|(id, _)| q.after.as_deref().is_none_or(|after| *id > after))
-    {
-        if items.len() == n {
-            next = items.last().map(|item: &Value| item["id"].clone());
-            break;
+    let mut last = Value::Null;
+    let mut next = Value::Null;
+    let mut groups = std::collections::BTreeMap::new();
+    let mut total = 0usize;
+    let version = store
+        .scan(&filter, q.version, |version, item| {
+            if count {
+                total += 1;
+                *groups
+                    .entry(item["type"].as_str().unwrap_or("unknown").to_owned())
+                    .or_insert(0usize) += 1;
+                return Ok(true);
+            }
+            if items.len() == n {
+                if !q.stream {
+                    next = last.take();
+                    return Ok(false);
+                }
+                let page = json!({"version":version,"items":items,"next":last});
+                writeln!(std::io::stdout().lock(), "{page}").map_err(|_| store::Error::Storage)?;
+                items.clear();
+            }
+            last = item["id"].clone();
+            items.push(project(item, &q.fields));
+            Ok(true)
+        })
+        .map_err(storage_error)?;
+    if count {
+        let mut result = json!({"version":version,"count":total});
+        if q.group_by.is_some() {
+            result["groups"] = json!(groups);
         }
-        let mut item = json!(entry);
-        item["id"] = json!(id);
-        items.push(item);
+        return Ok(result);
     }
-    Ok(json!({"items":items,"version":g.version,"next":next}))
+    Ok(json!({"version":version,"items":items,"next":next}))
 }

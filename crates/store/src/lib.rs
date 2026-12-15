@@ -21,6 +21,89 @@ impl From<serde_json::Error> for Error {
     }
 }
 
+#[derive(Default)]
+pub struct Selection {
+    pub ids: Option<Vec<String>>,
+    pub sources: Option<Vec<String>>,
+    pub kind: Option<String>,
+    pub incident: Option<String>,
+    pub after: Option<String>,
+    pub since: Option<i64>,
+    pub contains: Option<String>,
+    pub changes: bool,
+    pub degree: bool,
+}
+
+impl Store {
+    /// The transaction pins a single generation even when the consumer streams pages.
+    pub fn scan(
+        &self,
+        s: &Selection,
+        expected: Option<i64>,
+        mut visit: impl FnMut(i64, serde_json::Value) -> Result<bool, Error>,
+    ) -> Result<i64, Error> {
+        let tx = self.0.unchecked_transaction()?;
+        let v = version(&tx)?;
+        if expected.is_some_and(|n| n != v) {
+            return Err(Error::Stale);
+        }
+        let mut degree = std::collections::HashMap::<String, usize>::new();
+        if s.degree {
+            let mut stmt = tx.prepare(CURRENT)?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let entry: graph::Entry = serde_json::from_str(&row.get::<_, String>(1)?)?;
+                if let graph::Data::Link {
+                    kind, from, weight, ..
+                } = entry.data
+                    && kind != "next"
+                    && weight > 0.0
+                {
+                    *degree.entry(from).or_default() += 1;
+                }
+            }
+        }
+        let mut stmt = tx.prepare(
+            "SELECT id, rev, body FROM revisions r
+ WHERE rev=(SELECT max(rev) FROM revisions WHERE id=r.id)
+ AND (body IS NOT NULL OR ?1)
+ AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))
+ AND (?3 IS NULL OR json_extract(body,'$.source') IN (SELECT value FROM json_each(?3)))
+ AND (?4 IS NULL OR coalesce(json_extract(body,'$.type'),'retired')=?4)
+ AND (?5 IS NULL OR json_extract(body,'$.from')=?5 OR json_extract(body,'$.to')=?5)
+ AND (?6 IS NULL OR id>?6) AND (?7 IS NULL OR rev>?7)
+ AND (?8 IS NULL OR instr(json_extract(body,'$.text'),?8)>0)
+ ORDER BY id",
+        )?;
+        let mut rows = stmt.query(params![
+            s.changes,
+            s.ids.as_ref().map(serde_json::to_string).transpose()?,
+            s.sources.as_ref().map(serde_json::to_string).transpose()?,
+            s.kind,
+            s.incident,
+            s.after,
+            s.since,
+            s.contains
+        ])?;
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let body: Option<String> = row.get(2)?;
+            let mut item = match body {
+                Some(body) => serde_json::from_str(&body)?,
+                None => serde_json::json!({"rev":row.get::<_,i64>(1)?,"type":"retired"}),
+            };
+            if s.degree {
+                item["outgoing"] = serde_json::json!(degree.get(&id).copied().unwrap_or(0));
+            }
+            item["id"] = id.into();
+            if !visit(v, item)? {
+                break;
+            }
+        }
+        Ok(v)
+    }
+}
+
 pub struct Store(Connection);
 const CURRENT: &str = "SELECT id, body FROM revisions r
     WHERE rev=(SELECT max(rev) FROM revisions WHERE id=r.id)
