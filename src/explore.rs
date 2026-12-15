@@ -13,6 +13,8 @@ struct Query {
     from: Option<String>,
     no_random: bool,
     dense: bool,
+    batch: bool,
+    offset: Option<usize>,
     seed: Option<u64>,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
@@ -23,6 +25,10 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     let mut q = Query::default();
     let mut file = None;
     while let Some(flag) = args.next() {
+        if flag == "--batch" && !q.batch {
+            q.batch = true;
+            continue;
+        }
         if flag == "--dense" && !q.dense {
             q.dense = true;
             continue;
@@ -39,6 +45,9 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
                 .ok_or("invalid_request")
         };
         match flag.to_str() {
+            Some("--offset") if q.offset.is_none() => {
+                q.offset = Some(string()?.parse().map_err(|_| "invalid_request")?)
+            }
             Some("--seed") if q.seed.is_none() => {
                 q.seed = Some(string()?.parse().map_err(|_| "invalid_request")?)
             }
@@ -58,6 +67,9 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             _ => return Err("invalid_request"),
         }
     }
+    if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
+        return Err("invalid_request");
+    }
     if let Some(path) = file {
         let mut bytes = Vec::new();
         std::fs::File::open(path)
@@ -75,6 +87,22 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
 
 const MAX_BYTES: usize = 16 * 1024;
 const PREVIEW: usize = 2048;
+
+fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
+    if offset >= size {
+        return vec![];
+    }
+    let mut used = BTreeSet::new();
+    (0..u64::MAX)
+        .map(|i| {
+            let hash = fragment::fingerprint(format!("{}:start", seed.wrapping_add(i)).as_bytes());
+            (u64::from_str_radix(&hash[..16], 16).unwrap() % size as u64) as usize
+        })
+        .filter(|&i| used.insert(i))
+        .skip(offset)
+        .take(10.min(size - offset))
+        .collect()
+}
 
 pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let q = parse(args)?;
@@ -95,16 +123,27 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             u64::from_str_radix(&hash[..16], 16).unwrap()
         }
     };
-    let seed = match q.from {
-        Some(id) => docs.position(&id).ok_or("missing_memory")?,
-        None => {
-            if docs.texts.is_empty() {
-                return Ok(out);
+    let seeds = if q.batch {
+        starts(
+            docs.texts.len(),
+            q.seed.unwrap_or_else(|| draw("batch")),
+            q.offset.unwrap_or_default(),
+        )
+    } else {
+        vec![match q.from {
+            Some(id) => docs.position(&id).ok_or("missing_memory")?,
+            None => {
+                if docs.texts.is_empty() {
+                    return Ok(out);
+                }
+                (draw("start") % docs.texts.len() as u64) as usize
             }
-            (draw("start") % docs.texts.len() as u64) as usize
-        }
+        }]
     };
-    let mut neighbors = if q.dense {
+    if seeds.is_empty() {
+        return Ok(out);
+    }
+    let mut groups: Vec<_> = if q.dense {
         #[cfg(not(feature = "local-search"))]
         return Err("local_search_disabled");
         #[cfg(feature = "local-search")]
@@ -114,13 +153,41 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             let vectors = recall::search::Vectors::new(
                 encoder.index(&docs.texts).map_err(|_| "embedding_error")?,
             );
-            docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed)))
+            seeds
+                .iter()
+                .map(|&seed| docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed))))
+                .collect()
         }
     } else {
-        docs.neighborhood(seed)
+        let index = recall::search::Index::new(&docs.texts, recall::tokens);
+        seeds
+            .iter()
+            .map(|&seed| {
+                docs.ranked_neighborhood(seed, index.rank(recall::tokens(docs.texts[seed])))
+            })
+            .collect()
+    };
+    let mut neighbors = if q.batch {
+        let mut seen = BTreeSet::new();
+        let mut merged = vec![];
+        for i in 0..n {
+            for group in &groups {
+                if let Some(&(id, _)) = group.get(i)
+                    && seen.insert(id)
+                {
+                    merged.push((id, vec![]));
+                }
+            }
+        }
+        if groups.iter().any(|g| g.len() > n) {
+            out["limited"] = json!(true);
+        }
+        merged
+    } else {
+        groups.pop().unwrap()
     };
     let mut random = None;
-    if n > 1 && !q.no_random {
+    if !q.batch && n > 1 && !q.no_random {
         let seen: BTreeSet<_> = neighbors.iter().take(n).map(|(id, _)| *id).collect();
         let linked: BTreeSet<_> = neighbors
             .iter()
@@ -144,9 +211,11 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             }
         }
     }
-    let mut remaining = MAX_BYTES - out.to_string().len() - 1;
+    let mut visible = BTreeSet::new();
+    let budget = if q.batch { 10 * MAX_BYTES } else { MAX_BYTES };
+    let mut remaining = budget - out.to_string().len() - 1;
     for (i, (id, edges)) in neighbors.into_iter().enumerate() {
-        if i == n {
+        if !q.batch && i == n {
             out["limited"] = json!(true);
             break;
         }
@@ -176,12 +245,30 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             out["limited"] = json!(true);
             break;
         }
+        if q.batch {
+            visible.insert(id);
+        }
         for edge in edges {
             let mut link = json!(graph.entries[edge]);
             link["id"] = json!(edge);
             if !append(&mut out["links"], link, &mut remaining) {
                 out["limited"] = json!(true);
                 break;
+            }
+        }
+    }
+    if q.batch {
+        for (id, entry) in &graph.entries {
+            if let Data::Link { from, to, .. } = &entry.data
+                && visible.contains(from.as_str())
+                && visible.contains(to.as_str())
+            {
+                let mut link = json!(entry);
+                link["id"] = json!(id);
+                if !append(&mut out["links"], link, &mut remaining) {
+                    out["limited"] = json!(true);
+                    break;
+                }
             }
         }
     }

@@ -267,7 +267,31 @@ A source list filters memories and edges by their own source before
 ranking. Unattributed records are excluded. A scoped view can miss links
 even when both endpoints are visible. These selectors do not grant access.
 
-The entire response including newline fits 16 KiB. Text previews stop at
+### Joint exploration
+
+```sh
+cortex explore --batch --dense --seed 1
+cortex explore --batch --dense --seed 1 --offset 10
+```
+
+`--batch` draws up to ten distinct starts, takes `--limit` items from
+each (default six), and returns their union once in the usual response.
+Process starts first, then each successive rank in start order. Include
+all in-scope links between displayed memories within the byte budget.
+There is no distinguished first cue or extra random neighbor in this
+mode. Omit `--dense` for BM25. Do not combine `--batch` with `--from`.
+
+For repeated batches, choose a fixed unsigned seed and advance `--offset`
+by ten. The offset counts distinct starts in the stream of consecutive
+seeds, skipping repeated draws. It requires both `--batch` and `--seed`.
+The result is empty after the last start. Link edits preserve start order.
+Restart after changing the scoped memory IDs. Without an explicit seed
+each invocation starts a fresh sample.
+
+### Output limits
+
+The entire response including newline fits 16 KiB for a single neighborhood
+or 160 KiB for a joint batch. Text previews stop at
 a UTF-8 boundary within 2,048 bytes and carry `truncated:true` if shortened.
 `limited:true` signals a shortened preview or omitted candidates or edges.
 An oversized seed identity returns `seed_too_large`. Read full records or

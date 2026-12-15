@@ -394,6 +394,9 @@ fn compare_local_profiles() {
         ]}),
         true,
     );
+    let joint = explore(p, &["--batch", "--dense", "--seed", "1"], true);
+    assert_eq!(joint["items"].as_array().unwrap().len(), 7);
+    assert_eq!(joint["links"].as_array().unwrap().len(), 1);
     let neighbors = explore(p, &["--from", "shipping", "--dense", "--no-random"], true);
     assert_eq!(neighbors["items"][0]["id"], "shipping");
     assert!(neighbors["items"].as_array().unwrap().len() > 1);
@@ -703,5 +706,82 @@ fn structure_distinguishes_selective_routes_from_a_shared_hub() {
         "inspect",
         json!({"aggregate":"structure","limit":3}),
         false,
+    );
+}
+#[test]
+fn joint_exploration_is_scoped_repeatable_and_includes_cross_links() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let mut changes: Vec<_> = (0..13)
+        .map(|i| json!({"op":"add","id":format!("n{i}"),"source":"s","text":"shared"}))
+        .collect();
+    changes.extend([
+        json!({"op":"add","id":"hidden","text":"shared","source":"t"}),
+        json!({"op":"link","id":"edge","from":"n1","to":"n2","source":"s"}),
+        json!({"op":"link","id":"secret","from":"n2","to":"n1","source":"t"}),
+    ]);
+    run(p, "mutate", json!({"changes":changes}), true);
+    let args = ["--batch", "--source", "s", "--seed", "1", "--limit", "1"];
+    let a = explore(p, &args, true);
+    assert_eq!(a, explore(p, &args, true));
+    assert_eq!(a["items"].as_array().unwrap().len(), 10);
+    let b = explore(p, &[&args[..], &["--offset", "10"]].concat(), true);
+    assert_eq!(b["items"].as_array().unwrap().len(), 3);
+    let ids: std::collections::BTreeSet<_> = [&a, &b]
+        .into_iter()
+        .flat_map(|x| x["items"].as_array().unwrap())
+        .map(|x| x["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 13);
+    assert!(!ids.contains("hidden"));
+    let all = explore(
+        p,
+        &["--batch", "--source", "s", "--seed", "1", "--limit", "13"],
+        true,
+    );
+    assert_eq!(all["items"].as_array().unwrap().len(), 13);
+    assert_eq!(all["links"].as_array().unwrap().len(), 1);
+    assert_eq!(all["links"][0]["id"], "edge");
+    assert_eq!(all["version"], 1);
+    for bad in [
+        vec!["--batch", "--from", "n1"],
+        vec!["--offset", "1"],
+        vec!["--batch", "--offset", "10"],
+        vec!["--batch", "--batch"],
+    ] {
+        explore(p, &bad, false);
+    }
+    explore(p, &["--batch", "--version", "2"], false);
+}
+#[test]
+fn joint_exploration_bounds_long_text_and_returns_only_visible_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let mut changes: Vec<_> = (0..100)
+        .map(|i| json!({"op":"add","id":format!("n{i}"),"text":"日".repeat(800)}))
+        .collect();
+    changes.extend(
+        (1..100)
+            .map(|i| json!({"op":"link","id":format!("e{i}"),"from":"n0","to":format!("n{i}")})),
+    );
+    run(p, "mutate", json!({"changes":changes}), true);
+    let r = explore(p, &["--batch", "--seed", "1", "--limit", "100"], true);
+    assert!(r.to_string().len() < 160 * 1024);
+    assert_eq!(r["limited"], true);
+    let ids: std::collections::BTreeSet<_> = r["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.len() >= 10 && ids.len() < 100);
+    assert!(r["links"].as_array().unwrap().iter().all(|e| {
+        ["from", "to"]
+            .iter()
+            .all(|k| ids.contains(e[*k].as_str().unwrap_or("")))
+    }));
+    assert_eq!(
+        explore(p, &["--batch", "--seed", "1", "--offset", "100"], true)["items"],
+        json!([])
     );
 }
