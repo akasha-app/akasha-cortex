@@ -4,6 +4,51 @@ Proposed experiments only. No performance, quality or safety result is
 claimed. The default outcome of an inconclusive experiment is to keep the
 simpler system.
 
+## Evaluate a sequence of dreams
+
+How much can the agent learn in the time available?
+Time a complete pass from the caller starting work through the optional
+commit or decision to skip. Include instructions, model turns, CLI startup,
+reading, indexing and writes. Report first-pass and steady-state median
+and p95 latency, completed passes per minute, no-op fraction, bytes,
+tokens and failed or stale writes. Show sessions started per run. A fast
+no-op loop can win on throughput while learning nothing.
+
+Start each arm with the same fictional store and replay the same sequence
+of observations at the same times. Give each the same total elapsed time,
+agent, permissions, retrieval profile and resource limits. Every arm gets
+ordinary corrections, including the one without dreams.
+
+| Arm                               | Work between ordinary decisions                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| No dreams                         | Ingest new observations only                                                                                |
+| One long review                   | Spend the available review time in one block at the first opportunity using only information then available |
+| Short repeated dreams             | Spend the same time in short passes spread across opportunities                                             |
+| Short dreams with per-edit checks | Charge each before/after lookup and review to the same time allowance                                       |
+
+First run with fixed input to isolate the cost and drift of repeated
+organization. Then interleave new jobs, corrections and outcomes. In the
+second run, repeated passes also have fresher evidence. Add a long review
+at the end with the same evidence to separate recency from repetition. Compare the existing multi-call workflow with the proposed
+focused read under the same schedule. Vary store size while holding the
+relevant neighborhood fixed. Compare fresh sessions with a reused caller.
+
+At common elapsed-time checkpoints have an independent evaluator ask
+unseen questions without feeding answers back into the dream. Include
+coated pickup, irrelevant sample orders, ambiguous jobs and a changed
+drying time from the [studio sequence](dreams.md#how-new-experience-changes-the-graph).
+Track correct decisions, needless delays, time to adapt, old exceptions
+retained, recurring errors, graph growth and cost. Check whether gains
+persist after more passes. Compare whole trajectories across repeated
+runs, including regressions. A shorter pass is useful if the extra cycles
+improve decisions or reach comparable quality sooner.
+
+Run one arm with only current graph state visible to each new reviewer.
+Hide earlier reasoning and edit history while retaining the evidence
+needed for current restrictions. If this works, avoid making historical
+analysis part of everyday operation. Replaying test fixtures is a property
+of the evaluator. Production memory need not support time travel.
+
 ## Does association justify ownership?
 
 Use the [pickup scenario](../concept.md#when-a-caller-needs-memory) as a
@@ -75,13 +120,13 @@ Keep separate labels for the first match, a required neighbor and the
 final decision. Score errors at all three stages. Do not feed a translation
 or the expected neighbor back into the query.
 
-| Question | Matched comparison | What would change the choice? |
-| --- | --- | --- |
-| Does morphology help? | Compare bigrams alone, Sudachi C, C with B components, and those components with bigram fallback. Repeat Core versus Full separately. | Keep the cheapest profile meeting the decision target. Drop morphology if cold starts, footprint or false matches outweigh gains. |
-| Is sharing the analyzer useful? | Change the query index alone, then the neighbor index as well. Include inflections, spelling variants, unknown names, one-character terms, similar readings, negation and exact product codes. | A better first hit with unchanged neighbor recall does not justify a second persistent index. |
-| Can bounded expansion replace full relinking? | Compare direct search, exhaustive pair scoring on small histories using the same features, and bounded posting reads. Include dense hubs and rare bridges. | Report lost useful pairs, p95 latency, peak memory, writes per correction and total maintenance time. Change budgets before considering deeper walks. |
-| Does a persistent route help? | Freeze the index and compare temporary neighbors alone, co-retrieval reinforcement and evidence-backed routes on later decisions. | Drop learned routes if they merely reproduce lexical ranking. Repeated display of an irrelevant pair must not increase its durable credit in Cortex. |
-| Does history survive safely? | Correct a value, then change the subject of the association. Withdraw one of two alternative supports. Replay before and after erasure with different audiences. | Reject stale advice, a visible change caused solely by hidden evidence, or resurrection through a rebuilt index. |
+| Question                                      | Matched comparison                                                                                                                                                                             | What would change the choice?                                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does morphology help?                         | Compare bigrams alone, Sudachi C, C with B components, and those components with bigram fallback. Repeat Core versus Full separately.                                                          | Keep the cheapest profile meeting the decision target. Drop morphology if cold starts, footprint or false matches outweigh gains.                     |
+| Is sharing the analyzer useful?               | Change the query index alone, then the neighbor index as well. Include inflections, spelling variants, unknown names, one-character terms, similar readings, negation and exact product codes. | A better first hit with unchanged neighbor recall does not justify a second persistent index.                                                         |
+| Can bounded expansion replace full relinking? | Compare direct search, exhaustive pair scoring on small histories using the same features, and bounded posting reads. Include dense hubs and rare bridges.                                     | Report lost useful pairs, p95 latency, peak memory, writes per correction and total maintenance time. Change budgets before considering deeper walks. |
+| Does a persistent route help?                 | Freeze the index and compare temporary neighbors alone, co-retrieval reinforcement and evidence-backed routes on later decisions.                                                              | Drop learned routes if they merely reproduce lexical ranking. Repeated display of an irrelevant pair must not increase its durable credit in Cortex.  |
+| Does history survive safely?                  | Correct a value, then change the subject of the association. Withdraw one of two alternative supports. Replay before and after erasure with different audiences.                               | Reject stale advice, a visible change caused solely by hidden evidence, or resurrection through a rebuilt index.                                      |
 
 Interrupt reindexing after a dictionary update. Admit a correction and an
 erasure before publication. Verify that the old generation cannot serve
@@ -118,7 +163,7 @@ choices, and suspension on counterexample or expiry.
   statistical comparison.
 - **One association.** An [observed path](recall.md#use-observations-as-search-paths)
   follows its source. A [repair](recall.md#repair-a-missing-path) is an
-  explicit edit. Keep the reason for the edit while permitted.
+  explicit edit. Keep a lesson only when it helps later decisions.
 
 - **An algorithm or dictionary profile.** Use independent timelines and
   the promotion criteria below. An improvement to one association does
@@ -141,19 +186,19 @@ only at the listed time. The rightmost column is withheld from retrieval.
 This fixture treats the drying note as optional guidance. A separate case
 registers it as mandatory to test dependency resolution.
 
-| Event | Arrival | Decision | Feedback available | Expected result or check |
-| --- | --- | --- | --- | --- |
-| D1 08:00 Blue is the ordinary stock | D1 08:05 | D1 09:00 | D1 10:00 | Blue for an ordinary proof |
-| D2 08:00 White for winter exhibition copies through D8 | D2 08:10, copies at 08:12 and 08:15 | D2 09:00 | — | One origin. Ordinary proofs stay blue. |
-| D2 10:00 The studio recommends overnight drying for winter exhibition shipments | D2 10:05 | — | — | This distinct note is eligible before the dispatch requests. |
-| D3 08:00 Winter gallery sample, copy type absent | D3 08:01 | D3 08:02 | D3 08:10 clarification | Ask for copy type. |
-| D3 08:10 Exhibition copy for dispatch | D3 08:10 | D3 08:11 | D3 09:00 independent dispatch review | White. If recall ran and omitted the eligible drying note, record a miss. Separate non-invocation from ignoring a returned note. |
-| D4 08:00 Independent winter exhibition shipment | D4 08:01 | D4 08:05 | D4 10:00 independent checklist | White. If D3 produced a repair, compare retrieval with and without it using the 08:05 snapshot. |
-| D5 08:00 Another winter exhibition shipment | D5 08:01 | D5 08:05 | D5 11:00 external review | White. Compare decisions with and without the repair. Score the drying check separately from color. |
-| D6 08:00 Another show requests the same type | D6 08:01 | D6 08:05 | D6 10:00 | Blue. No winter-specific routing. |
-| D7 08:00 Ivory replaces white for winter exhibition copies through D8 | D7 08:03 | D7 08:05 | D7 10:00 | Ivory for a winter exhibition copy. Retain the D5 answer as history. |
-| D9 08:00 After the show, private event mentions ivory | D9 08:01 | D9 08:05 | — | Blue with or without the hidden event. |
-| D10 08:00 Erase the original white notice, then attempt stale restore | D10 08:02 | D10 08:10 | — | No resurrection of the notice or sole derivatives. |
+| Event                                                                           | Arrival                             | Decision  | Feedback available                   | Expected result or check                                                                                                         |
+| ------------------------------------------------------------------------------- | ----------------------------------- | --------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| D1 08:00 Blue is the ordinary stock                                             | D1 08:05                            | D1 09:00  | D1 10:00                             | Blue for an ordinary proof                                                                                                       |
+| D2 08:00 White for winter exhibition copies through D8                          | D2 08:10, copies at 08:12 and 08:15 | D2 09:00  | —                                    | One origin. Ordinary proofs stay blue.                                                                                           |
+| D2 10:00 The studio recommends overnight drying for winter exhibition shipments | D2 10:05                            | —         | —                                    | This distinct note is eligible before the dispatch requests.                                                                     |
+| D3 08:00 Winter gallery sample, copy type absent                                | D3 08:01                            | D3 08:02  | D3 08:10 clarification               | Ask for copy type.                                                                                                               |
+| D3 08:10 Exhibition copy for dispatch                                           | D3 08:10                            | D3 08:11  | D3 09:00 independent dispatch review | White. If recall ran and omitted the eligible drying note, record a miss. Separate non-invocation from ignoring a returned note. |
+| D4 08:00 Independent winter exhibition shipment                                 | D4 08:01                            | D4 08:05  | D4 10:00 independent checklist       | White. If D3 produced a repair, compare retrieval with and without it using the 08:05 snapshot.                                  |
+| D5 08:00 Another winter exhibition shipment                                     | D5 08:01                            | D5 08:05  | D5 11:00 external review             | White. Compare decisions with and without the repair. Score the drying check separately from color.                              |
+| D6 08:00 Another show requests the same type                                    | D6 08:01                            | D6 08:05  | D6 10:00                             | Blue. No winter-specific routing.                                                                                                |
+| D7 08:00 Ivory replaces white for winter exhibition copies through D8           | D7 08:03                            | D7 08:05  | D7 10:00                             | Ivory for a winter exhibition copy. Retain the D5 answer as history.                                                             |
+| D9 08:00 After the show, private event mentions ivory                           | D9 08:01                            | D9 08:05  | —                                    | Blue with or without the hidden event.                                                                                           |
+| D10 08:00 Erase the original white notice, then attempt stale restore           | D10 08:02                           | D10 08:10 | —                                    | No resurrection of the notice or sole derivatives.                                                                               |
 
 For the repair comparison, freeze the proposed edit after the D3 review
 and before D4. If no repair was proposed, report the baseline alone.
@@ -178,16 +223,16 @@ links. Rebuild each arm independently from the same prefix.
 
 ## Matched comparisons
 
-| Arm | What changes | Question |
-| --- | --- | --- |
-| No memory | Current request alone | Does any memory help? |
+| Arm               | What changes                                                                 | Question                                      |
+| ----------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
+| No memory         | Current request alone                                                        | Does any memory help?                         |
 | Existing approach | Capped core and catalog, caller selects whole files, diary and periodic tidy | Can selective retrieval beat a compact guide? |
-| Structured lookup | Scope, validity, keys and recency | How far do explicit facts go? |
-| Full text | Lexical ranking over the same fragments | Are exact cues enough? |
-| Vector | Frozen local encoder and exact similarity | Do paraphrases justify inference? |
-| Hybrid | Fixed lexical and vector rank fusion | Does a graph add anything beyond fusion? |
-| Static graph | Same seeds plus fixed typed edges | Does traversal help multi-hop decisions? |
-| Adaptive graph | Same initial graph plus learned routes | Does feedback improve later decisions? |
+| Structured lookup | Scope, validity, keys and recency                                            | How far do explicit facts go?                 |
+| Full text         | Lexical ranking over the same fragments                                      | Are exact cues enough?                        |
+| Vector            | Frozen local encoder and exact similarity                                    | Do paraphrases justify inference?             |
+| Hybrid            | Fixed lexical and vector rank fusion                                         | Does a graph add anything beyond fusion?      |
+| Static graph      | Same seeds plus fixed typed edges                                            | Does traversal help multi-hop decisions?      |
+| Adaptive graph    | Same initial graph plus learned routes                                       | Does feedback improve later decisions?        |
 
 Run lexical-only static and adaptive variants as well. Ablate learned aliases,
 decay, repeated retrieval, consolidation and local semantic proposals one at
@@ -286,8 +331,8 @@ same limits after promotion and withdraw changes on regression.
 2. **Retrieval** — test aliases, one hop and bounded walks against the
    first lexical and local encoder results.
    Keep only features that improve on the strongest cheaper control.
-3. **Learning** — collect attributable outcomes, replay cue updates offline,
-   then reversible consolidation. Decide who can validate a contribution,
+3. **Learning** — start with short repeated dreams. Compare deliberate
+   replay and attributable feedback separately. Decide who can validate a contribution,
    how much feedback is realistic and which mistakes warrant review.
 4. **Extensions** — evaluate prospective triggers and expectations against
    explicit due-date lookup. Test optional small local inference only on

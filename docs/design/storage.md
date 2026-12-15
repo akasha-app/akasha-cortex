@@ -10,13 +10,13 @@ indexes while several callers read. Erasure needs a reverse route from an
 origin to every derivative. These needs put throughput on only one side
 of the decision.
 
-| Candidate | Access pattern it favors | Cost or reason to reconsider |
-| --- | --- | --- |
-| Files and an in-memory scan | Tiny stores, portable inspection, cheap first experiment | Cold parsing grows with history. Atomic changes across provenance, indexes and erasures need a protocol. Keep as the correctness oracle. |
-| Embedded SQLite with optional FTS5 | Transactional revision and edge tables, range scans, indexed joins, lexical top hits | One writer in WAL mode. Measure lock waits, checkpoint stalls, tokenization and high-degree expansion. First prototype candidate. |
-| Server relational database | Concurrent writers, centralized policy, large shared joins | Operations, credentials and connectivity conflict with standalone use. Revisit only if independent writers must coordinate online. |
-| Native graph database | Deep variable-length traversal and path queries | Compare an embedded variant if adjacency dominates. Measure text integration, temporal filtering, deletion and startup before paying for another engine. |
-| Ordered embedded KV store | Prefix scans for adjacency and sequential event ingestion | Requires explicit reverse and secondary indexes, consistency checks and search integration. Try if relational overhead dominates bounded walks. |
+| Candidate                          | Access pattern it favors                                                             | Cost or reason to reconsider                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files and an in-memory scan        | Tiny stores, portable inspection, cheap first experiment                             | Cold parsing grows with history. Atomic changes across provenance, indexes and erasures need a protocol. Keep as the correctness oracle.                 |
+| Embedded SQLite with optional FTS5 | Transactional revision and edge tables, range scans, indexed joins, lexical top hits | One writer in WAL mode. Measure lock waits, checkpoint stalls, tokenization and high-degree expansion. First prototype candidate.                        |
+| Server relational database         | Concurrent writers, centralized policy, large shared joins                           | Operations, credentials and connectivity conflict with standalone use. Revisit only if independent writers must coordinate online.                       |
+| Native graph database              | Deep variable-length traversal and path queries                                      | Compare an embedded variant if adjacency dominates. Measure text integration, temporal filtering, deletion and startup before paying for another engine. |
+| Ordered embedded KV store          | Prefix scans for adjacency and sequential event ingestion                            | Requires explicit reverse and secondary indexes, consistency checks and search integration. Try if relational overhead dominates bounded walks.          |
 
 Compare using the [same traces](evaluation.md). For vectors start with exact
 local search on permitted slices. Try an approximate index only after
@@ -38,10 +38,10 @@ of interchange.
 
 Within each isolation boundary, retain admitted observations or minimal
 evidence handles, revisions, justifications, policy labels, feedback,
-corrections, withdrawal markers and generation manifests. This is the
-durable basis for memory. Source documents remain outside. Rebuild lexical
-postings, vector indexes, adjacency caches and score projections from this
-basis and pinned algorithm versions. If evidence expires, downgrade claims
+corrections and withdrawal markers as required by current claims and policy.
+Source documents remain outside. A dream needs no recovery image of the
+previous graph. Rebuild lexical postings, vector indexes, adjacency caches
+and score projections from retained inputs and pinned algorithm versions. If evidence expires, downgrade claims
 that can no longer be justified and disclose lost replay fidelity.
 
 Index both directions of support, edges by source and type, revisions by
@@ -83,12 +83,12 @@ Prevent raw input, model prompts and result bodies from entering ordinary logs.
 
 ## Four different requests
 
-| Request | Effect | Recovery |
-| --- | --- | --- |
-| Forget through disuse | Reduce ordinary recall or move to a cold tier | An authorized targeted query can recover it. |
-| Expire or supersede | Remove from current answers for the affected interval | Historical inspection remains possible with current permission. |
-| Undo a bad consolidation | Reconstruct a retained generation under current restrictions | Later evidence and corrections survive. |
-| Erase | Fence reads and re-imports, then purge the selected origin and its influence | No undo of erased data. |
+| Request                       | Effect                                                                       | Recovery                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Forget through disuse         | Reduce ordinary recall or move to a cold tier                                | An authorized targeted query can recover it.                    |
+| Expire or supersede           | Remove from current answers for the affected interval                        | Historical inspection remains possible with current permission. |
+| Reconsider a poor association | Revise current memory using available evidence                               | No prior arrangement is guaranteed to survive.                  |
+| Erase                         | Fence reads and re-imports, then purge the selected origin and its influence | No undo of erased data.                                         |
 
 For erasure, enumerate revisions, derivative fragments, edges, learned
 weights, replay samples, traces, exports, replicas, backups, temporary files,

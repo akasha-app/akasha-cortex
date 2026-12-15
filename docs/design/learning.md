@@ -6,9 +6,10 @@ below are later experiments. Keep the [Ghost control](selection.md) intact.
 A change to what Cortex believes and a change to what it retrieves require
 different evidence.
 
-The [dream](dreams.md) reconstructs opportunities from observations, with
-or without caller feedback. A missing invocation goes to the agent
-integration review and supplies no evidence for changing retrieval weights.
+A [dream](dreams.md) can start with current memory alone. When independent
+observations are available, the agent can also investigate missed
+opportunities. A missing invocation belongs in the integration review and
+supplies no evidence for changing retrieval weights.
 
 ## Represent a claim at the grain that can change
 
@@ -36,11 +37,11 @@ Unknown independence adds no corroboration bonus. A derived cycle with no
 external support proves nothing. Invalidate affected descendants immediately
 on withdrawal and rebuild from surviving inputs before serving them again.
 
-| Quantity | Question | What can change it |
-| --- | --- | --- |
+| Quantity   | Question                                       | What can change it                                                                                                                        |
+| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Confidence | How well supported is this claim here and now? | Source authority, independent support, counterevidence and correction. Begin with ordinal bands, calibrate before exposing probabilities. |
-| Importance | What is the cost of overlooking it? | Explicit stakes or a bounded task-specific rule. Reserve space for applicable critical constraints. |
-| Strength | How readily should it come to mind? | Time and verified helpful practice in a particular context. It cannot establish truth. |
+| Importance | What is the cost of overlooking it?            | Explicit stakes or a bounded task-specific rule. Reserve space for applicable critical constraints.                                       |
+| Strength   | How readily should it come to mind?            | Time and verified helpful practice in a particular context. It cannot establish truth.                                                    |
 
 Use half-open validity intervals and a separate history of when each revision
 was known. Unknown dates stay unknown. Match task, subject, project, audience
@@ -63,12 +64,12 @@ The [architecture comparison](../references/cognitive-architectures.md)
 suggests a split by what can be corrected independently. These are logical
 roles. The storage engine can keep them in a common representation.
 
-| Role | Identity and update | What must survive a correction |
-| --- | --- | --- |
-| Episode | A permitted event or decision with its own origin and observation time | The evidence available at the time, subject to retention and erasure |
-| Claim | A scoped assertion with an independently revisable value | Earlier revisions, their sources and unaffected intervals |
-| Retrieval cue | A condition that suggests a decision key or a related fragment | Its own justification and observed benefit, if still applicable |
-| Task view | A temporary selection of authorized revisions for this request | Only the permitted trace needed to explain the selection |
+| Role          | Identity and update                                                    | What must survive a correction                                       |
+| ------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Episode       | A permitted event or decision with its own origin and observation time | The evidence available at the time, subject to retention and erasure |
+| Claim         | A scoped assertion with an independently revisable value               | Earlier revisions, their sources and unaffected intervals            |
+| Retrieval cue | A condition that suggests a decision key or a related fragment         | Its own justification and observed benefit, if still applicable      |
+| Task view     | A temporary selection of authorized revisions for this request         | Only the permitted trace needed to explain the selection             |
 
 Keep text for nuance. Supply structured fields for any distinction Cortex
 must enforce without interpretation. For example, the key can be proof
@@ -187,14 +188,14 @@ within the remaining budget or return incomplete.
 
 ## Learn a route, not a fact
 
-| Event | Meaning | Permitted effect |
-| --- | --- | --- |
-| Recalled | Included in output | Exposure and cost only |
-| Used | Caller consulted a revision | Attribution candidate only |
-| Contributed | Evidence links a revision to a changed choice | Eligible for bounded credit after validation |
-| Succeeded | Outcome met a stated criterion | Score the round, never credit all returned items |
-| Corrected | Authorized replacement or rejection | Invalidate wrong content immediately, review implicated routes separately |
-| Missed | An eligible useful revision was absent | Diagnose the stage and propose a repair |
+| Event       | Meaning                                       | Permitted effect                                                          |
+| ----------- | --------------------------------------------- | ------------------------------------------------------------------------- |
+| Recalled    | Included in output                            | Exposure and cost only                                                    |
+| Used        | Caller consulted a revision                   | Attribution candidate only                                                |
+| Contributed | Evidence links a revision to a changed choice | Eligible for bounded credit after validation                              |
+| Succeeded   | Outcome met a stated criterion                | Score the round, never credit all returned items                          |
+| Corrected   | Authorized replacement or rejection           | Invalidate wrong content immediately, review implicated routes separately |
+| Missed      | An eligible useful revision was absent        | Diagnose the stage and propose a repair                                   |
 
 Record a round ID, source of feedback, task class, cue features, ranked
 revision IDs, selected paths, policy version and outcome time. Minimize
@@ -258,28 +259,18 @@ changes and exceptions that expire while an issue remains open.
 
 ## Consolidate outside the request
 
-On request, Cortex reads a watermark and stages a new memory generation.
-The external agent can inspect the candidate before publication. Replay a
-bounded mix of recent misses, harmful choices, rare old successes and
-ordinary rounds. Detect duplicate origins, merge equivalent fragments,
-split independently changing clauses and propose scoped abstractions from
-repeated independent patterns. Keep counterexamples. For example, two shows
-using white justify testing a show-specific pattern, not a universal rule.
+Start with a [short dream](dreams.md). The external agent reorganizes
+one neighborhood using what it can see now. A current association may be
+changed without knowing how it arose. Later experience can reshape the
+result again. A graph edit needs neither an inverse nor a prediction of
+its numerical benefit.
 
-Prefer exact keys and typed rules. If ambiguity dominates measured errors,
-the external agent may try a small local model on permitted fragments only, offline
-with no tools. Record model and input revisions. Require structured proposals
-with supporting IDs. Reject unknown references, expanded disclosure and
-invalid intervals. Broader applicability must follow the tentative
-hypothesis rules. Structural validation cannot establish semantic equivalence.
-Leave uncertain merges or abstractions pending trusted confirmation.
+Try retrieval changes freely within delegated scope. For example, connect
+two shows to a question about paper color. A shared cue need not promote
+a guessed color to a standing instruction. Preserve applicable conditions
+and independent origins when combining memories. Structural validation
+cannot establish semantic equivalence.
 
-Resolve conflicts conservatively, recompute dependencies and prune weak
-unsupported associations after a grace period. Protect sole support paths,
-rare constraints and open intentions. Use the [appropriate evaluation](evaluation.md#three-kinds-of-change)
-for each change. Publish a batch atomically only if its checks pass and
-inputs, policy and erasure epoch still match. Otherwise discard or
-rebase proposals on fresh inputs. Keep a change manifest with reasons and
-score deltas. Withdraw a regression by restoring the previous eligible
-generation and replaying later corrections and erasures. Never roll back
-the admission rules with the learned state.
+Ordinary reads do not train the store. Credit assignment, decay, staged
+replay and the other mechanisms above are independent experiments. Compare
+each with repeated direct edits before making it part of the loop.

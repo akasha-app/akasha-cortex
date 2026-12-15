@@ -30,12 +30,12 @@ the local CLI where it already works. It can pass the identifiers and
 context it has, even when it cannot name the missing consideration.
 Another permitted agent can use the same store in a later session.
 
-| Moment | Caller and setting | Exchange and purpose |
-| --- | --- | --- |
-| Before making a commitment | An interactive agent drafting a reply | Send the proof ID and proposed pickup time. Retrieve earlier constraints before promising delivery. |
-| When circumstances change | An authorized agent reviewing a new observation from Senses during a delegated check | Start from a changed pickup time. Find affected promises and decide whether to alert the person. The runner supplies the trigger. |
-| When the person corrects an assumption | The agent receiving the correction in another session | Record exactly which instruction changed, its source and when it applies. The next caller can avoid repeating the mistake. |
-| After the outcome is known | An external agent during a dream | Inspect what was available and what surfaced. Repair a missing cue, then check later decisions. If nobody called Cortex, review the integration instead. |
+| Moment                                 | Caller and setting                                                                   | Exchange and purpose                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Before making a commitment             | An interactive agent drafting a reply                                                | Send the proof ID and proposed pickup time. Retrieve earlier constraints before promising delivery.                               |
+| When circumstances change              | An authorized agent reviewing a new observation from Senses during a delegated check | Start from a changed pickup time. Find affected promises and decide whether to alert the person. The runner supplies the trigger. |
+| When the person corrects an assumption | The agent receiving the correction in another session                                | Record exactly which instruction changed, its source and when it applies. The next caller can avoid repeating the mistake.        |
+| During a quiet moment                  | An external agent during a dream                                                     | Look at one neighborhood, try a useful connection and move on. An outcome can inform a later pass.                                |
 
 For example, the proof ID leads to a show whose samples must dry overnight.
 An earlier pickup now puts a promise at risk. The useful outcome is that
@@ -55,8 +55,9 @@ matters. It cannot detect the change by itself or authorize a message.
   language model. Keep the cheapest method that meets the decision target.
 - Treat scope, time and disclosure as constraints. A strong association
   cannot confer authority. A useful memory can still be wrong.
-- Keep routine operation deterministic and model-free. Make improvements
-  inspectable, bounded and reversible while their evidence is retained.
+- Keep routine Cortex operations deterministic and model-free. Make a
+  [dream](design/dreams.md) cheap enough to repeat. The next pass can
+  work from current memory alone.
 
 ## First design to evaluate
 
@@ -77,9 +78,8 @@ source. It never polls accounts, edits the source of record, grants permission,
 executes a remembered instruction or takes the delegated action.
 
 An external agent conducts the **dream**, an asynchronous review of memory
-and its use. It combines permitted observations from Senses with inspection
-and replay in Cortex. The agent proposes changes and reviews their effects
-in later dreams. Cortex validates memory updates. Changes to agent guidance
+and its use. It can reorganize existing memories or learn from new
+observations supplied by Senses. Cortex validates memory updates. Changes to agent guidance
 or hooks require separate authority. No dedicated coordinator is required.
 
 ## Reading guide
@@ -92,7 +92,7 @@ or hooks require separate authority. No dedicated coordinator is required.
 - [Focused inspection, semantic retrieval and ranking experiments](design/discovery.md)
 - [Memory updates and learning alternatives](design/learning.md)
 - [Memory units in ACT-R, Soar and LIDA](references/cognitive-architectures.md)
-- [Dreams, missed calls and integration changes](design/dreams.md)
+- [Short dreams and optional integration review](design/dreams.md)
 - [Storage, deletion and recovery](design/storage.md)
 - [Experiments and adoption gates](design/evaluation.md)
 - [Prior work and the existing Akasha design](references/prior-work.md)

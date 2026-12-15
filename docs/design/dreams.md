@@ -1,10 +1,167 @@
-# Learning from days when Cortex was silent
+# Short, repeated dreams
 
-A **dream** is an external agent's asynchronous review of permitted evidence.
-The agent requests inspection, replay and validated updates from Cortex.
-Cortex runs deterministic maintenance even if no agent ever conducts a dream.
-It can start from an observed task even when Cortex has no recall trace.
-No agent needs to grade every answer. The design separates three questions.
+**Design proposal.** A dream is one local pass over current memory by an
+external agent. Give the agent a starting point. Show enough context to
+recognize a useful connection. Let it change the graph and stop. The next
+pass sees the result immediately, even if it has no idea how the graph
+got there.
+
+Optimize elapsed time from one opportunity to learn to the next. The
+practical test is how much better later decisions get in the same amount
+of time. There is no requirement to finish a collection, prove a gain,
+explain a previous edit or preserve a way back.
+
+## The shortest useful loop
+
+1. **Look nearby.** Start from a recent observation, correction, missed
+   consequence or any interesting memory. If the caller has no lead,
+   sample a memory within the permitted set. A disconnected fragment
+   should get a turn too.
+2. **Make sense of it.** The external agent reads a small neighborhood.
+   It can connect related experiences, distinguish exceptions, split a
+   compound thought, combine duplicates, form a tentative generalization
+   or let an unhelpful association weaken. Change as much as follows
+   naturally from this context. An unchanged pass is fine.
+3. **Write and stop.** Send the edits together to `mutate` against the
+   version just read. On success the current graph is the handoff. If
+   there is nothing worth changing, skip the write. On a stale version,
+   drop the stale proposal and let a fresh pass reconsider the situation.
+
+A caller with more time can repeat in the same agent session. Reuse the
+loaded skill and start each pass with fresh graph data. The caller owns
+the time budget and can stop between passes. No new session, scheduler,
+background service, whole-store sweep or checkpoint is required per pass.
+When the caller already has sufficient context, it can go straight to
+the write. If it needs more evidence, it can inspect further or move on.
+
+## How new experience changes the graph
+
+A fictional studio's job note names Frost. A separate note says coated
+proofs must dry overnight. An agent notices both and connects the job to
+the drying note. It does not know how often that reminder will help.
+
+Later an uncoated sample is held unnecessarily. Another dream sees the
+delay and today's notes. It associates the reminder with coated batches
+and weakens the broad connection. It need not know which dream created
+the link or reconstruct yesterday's graph. Some useful cues may be lost.
+
+A later pickup request omits the batch type. A third dream might connect
+pickup to a question about coating. If the studio changes its drying
+time, the question can remain useful. The current instruction supplies
+the duration. No earlier arrangement has to be recoverable.
+
+There is no guarantee of convergence. Repeated passes over static notes
+can discover structure or amplify an error. A new arrangement is not
+independent evidence for its own claims. Keep observations distinct from
+inferences. A useful lesson about a failure can itself become a memory
+when it will help later decisions. Most edits need no written account.
+
+## One read, one optional write
+
+The [current protocol](../spec/memory.md) already supports direct reads,
+ranked lookup and atomic edits. The missing operation is a compact read
+that can find both connected memories and plausible **unconnected**
+neighbors without asking an agent to join several lists. Try one new
+selection on `inspect` before adding any dream-specific command.
+
+For a known starting point the agent could send this request.
+
+```json
+{ "focus": "job", "limit": 4 }
+```
+
+A fictional store could return this neighborhood.
+
+```json
+{
+  "version": 8,
+  "items": [
+    {
+      "id": "job",
+      "type": "memory",
+      "rev": 3,
+      "text": "Frost uses coated proofs."
+    },
+    {
+      "id": "dry",
+      "type": "memory",
+      "rev": 7,
+      "text": "Coated proofs dry overnight."
+    }
+  ],
+  "links": [],
+  "limited": false
+}
+```
+
+The agent can use the existing write contract directly.
+
+```json
+{
+  "base": 8,
+  "changes": [{ "op": "link", "id": "job-dry", "from": "job", "to": "dry" }]
+}
+```
+
+- Allow `focus: true` to choose a starting memory when no ID is given.
+  Return the seed first. An empty selection returns no items. A missing
+  explicit seed fails. Use the same snapshot for the entire response.
+- Return nearby memories with their incident edges to the seed, including
+  direction, ID, kind and weight. Also search with the seed text for
+  neighbors outside those edges. Deduplicate memories. Start with local
+  lexical ranking and interleave the two lists while both have results.
+  Preserve the distinction between a stored edge and a search hit.
+  A similarity alone never creates an edge.
+- Apply any source restriction to the seed and candidate memories before
+  ranking. Only include permitted edges between returned endpoints. Count
+  the seed in the item limit. Bound total response bytes including edges.
+  Mark omissions with `limited`. An incomplete neighborhood cannot establish
+  that nothing else depends on a memory. Read full conditions when needed.
+  The prototype still assumes one trusted store. Filters cannot enforce
+  isolation between callers sharing that store.
+- Do not use a partial view to infer that a replacement is harmless.
+  Current `replace` and `remove` retire incident links. Inspect dependencies
+  when the intended edit needs them. Scope, authoritative corrections and
+  deletion requests remain binding even when a hypothesis is wrong.
+
+The proposed selector is not implemented. The
+[current skill](../../skills/cortex-dream/SKILL.md) still describes a
+controlled experiment. The next skill should teach the short loop first.
+No intermediate JSON transformation, saved cue file or per-edit report
+belongs on that path.
+
+## What to optimize first
+
+Measure the agent's reading and reasoning time as well as process startup,
+database access, retrieval and commit. First remove unnecessary turns and
+text. Try the compact read with the existing storage implementation.
+A short response can still hide expensive work. Today cue search and ordinary
+mutation load the current graph. If that dominates, index incident edges
+and lexical candidates, then validate the touched records and dependencies
+against the same generation. Compare with full validation for correctness.
+
+Keep embedding generation out of the critical path. Test an existing
+local index only when lexical candidates miss useful connections. Do not
+make a short pass wait for a cold corpus rebuild. If starting the agent
+dominates, compare multiple passes per invocation with separate invocations
+before building more storage machinery.
+
+## What belongs outside the loop
+
+The [study of repeated dreams](evaluation.md#evaluate-a-sequence-of-dreams)
+occasionally measures whether repeated work helps. Saving cases, joining
+baselines and comparing ranking policies belong to that study. History
+can help explain an outcome when available. Neither the study nor access
+to history is an input requirement for the next dream.
+
+The following sections describe an optional investigation of agent use.
+They apply when the question is why memory went unused or whether a change
+to the calling agent helped. They add no steps to a routine graph edit.
+
+## When Cortex was silent
+
+The rest of this document covers an optional source of feedback. No
+agent needs to grade every answer. Separate three questions.
 
 1. Did the agent seek memory when it would have helped?
 2. When asked, did Cortex return the right evidence in time?
@@ -18,16 +175,16 @@ would teach the graph to compensate for calls that never happened.
 
 Senses observes permitted work independently of the Cortex executable.
 It normalizes selected events from session logs or supported integration
-events. Cortex records its own bounded trace when it serves a request.
+events. A future caller may retain a bounded receipt for a lookup when permitted.
 The dream joins these inputs locally. No shared service is needed.
 
-| Input | Minimum useful information |
-| --- | --- |
-| Activity | Opaque task and session IDs, turn or branch, event order, time, task class, permitted structured cues and agent integration version |
-| Coverage | Source, included interval, observed start and end, gaps, supported event kinds, invocation channels covered and processing watermark |
-| Invocation | Attempt, tool-call ID when available, operation, success or failure, returned trace handle and delivery evidence if available |
-| Recall trace | Round, cutoff time, query features, applicable policy, generation, returned revisions, paths and budget cutoff |
-| Later observation | Observable proposal, action, outcome, correction or clarification, its origin, target and effective time |
+| Input             | Minimum useful information                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Activity          | Opaque task and session IDs, turn or branch, event order, time, task class, permitted structured cues and agent integration version  |
+| Coverage          | Source, included interval, observed start and end, gaps, supported event kinds, invocation channels covered and processing watermark |
+| Invocation        | Attempt, tool-call ID when available, operation, success or failure, returned trace handle and delivery evidence if available        |
+| Recall trace      | Round, cutoff time, query features, applicable policy, generation, returned revisions, paths and budget cutoff                       |
+| Later observation | Observable proposal, action, outcome, correction or clarification, its origin, target and effective time                             |
 
 Use a random, non-authorizing trace handle in the result to join a captured
 tool result to the exact revision set. A launcher can also pass an opaque
@@ -57,16 +214,16 @@ For a covered task, check the period before the first consequential choice.
 Include session priming and earlier still-valid results available in that
 branch. Check freshness, task scope and corrections before crediting reuse.
 
-| Evidence | Classification | First response |
-| --- | --- | --- |
-| Coverage incomplete or task association uncertain | Unknown | Repair observation or leave open |
-| No relevant decision | No call expected | Count unnecessary calls separately |
-| Valid evidence already in context | Reuse possible | Avoid a redundant lookup |
-| All supported channels covered, no attempt before the choice | No timely attempt within coverage | Review the trigger or agent guidance |
-| Attempt failed, was denied or never delivered | Invocation or delivery problem | Diagnose availability, preserve access restrictions |
-| Successful call returned no useful evidence | Coverage or retrieval problem | Reconstruct the eligible set at that time |
-| Evidence delivered but choice conflicts with it | Possible interpretation problem | Inspect conditions, conflicting inputs and presentation |
-| Choice agrees with a returned item | Consistent outcome | No automatic credit for influence |
+| Evidence                                                     | Classification                    | First response                                          |
+| ------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------- |
+| Coverage incomplete or task association uncertain            | Unknown                           | Repair observation or leave open                        |
+| No relevant decision                                         | No call expected                  | Count unnecessary calls separately                      |
+| Valid evidence already in context                            | Reuse possible                    | Avoid a redundant lookup                                |
+| All supported channels covered, no attempt before the choice | No timely attempt within coverage | Review the trigger or agent guidance                    |
+| Attempt failed, was denied or never delivered                | Invocation or delivery problem    | Diagnose availability, preserve access restrictions     |
+| Successful call returned no useful evidence                  | Coverage or retrieval problem     | Reconstruct the eligible set at that time               |
+| Evidence delivered but choice conflicts with it              | Possible interpretation problem   | Inspect conditions, conflicting inputs and presentation |
+| Choice agrees with a returned item                           | Consistent outcome                | No automatic credit for influence                       |
 
 “Never invoked” is stronger than “no timely attempt.” Check the entire
 covered interval for the former. Report a late attempt separately.
@@ -83,14 +240,14 @@ copy type and effective interval as conditions. A separate note about drying
 time is optional supporting context. The following are alternative histories
 for the same task, not independent evidence.
 
-| History | What the dream may change |
-| --- | --- |
-| A covered agent chose blue without a lookup. A valid exception already existed. | Replay the structured query as of the choice. If it would have returned white, propose an earlier lookup. Do not change edge weights. |
-| The caller supplied the stock key and show but omitted copy type. | Return conditional alternatives and name the missing field. Do not infer that “gallery” means exhibition. |
-| All conditions were supplied but a direct lookup omitted the registered exception. | Flag a correctness defect. A weighted route must never be needed to enforce a known exception. |
-| The exception arrived only after the choice, backdated to last week. | Revise current knowledge. The original agent could not have retrieved it then. |
-| A lookup returned white, then a draft switched from blue to white. | Record a matching revision of the draft. Another simultaneous instruction could explain the switch. |
-| A later review identifies a missing drying note that was eligible but never seeded. | Propose a scoped link to the note. Check its effect on later jobs in replay. |
+| History                                                                             | What the dream may change                                                                                                             |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A covered agent chose blue without a lookup. A valid exception already existed.     | Replay the structured query as of the choice. If it would have returned white, propose an earlier lookup. Do not change edge weights. |
+| The caller supplied the stock key and show but omitted copy type.                   | Return conditional alternatives and name the missing field. Do not infer that “gallery” means exhibition.                             |
+| All conditions were supplied but a direct lookup omitted the registered exception.  | Flag a correctness defect. A weighted route must never be needed to enforce a known exception.                                        |
+| The exception arrived only after the choice, backdated to last week.                | Revise current knowledge. The original agent could not have retrieved it then.                                                        |
+| A lookup returned white, then a draft switched from blue to white.                  | Record a matching revision of the draft. Another simultaneous instruction could explain the switch.                                   |
+| A later review identifies a missing drying note that was eligible but never seeded. | Propose a scoped link to the note. Check its effect on later jobs in replay.                                                          |
 
 Counterfactual replay freezes the evidence, policy, budget and query features
 available at the decision. A replay built from later clues is exploratory.
@@ -124,16 +281,16 @@ hooks, authorize itself or change the evaluator. Only generic, reviewed
 guidance may enter a shared repository. Never copy traces or private cues.
 Exclude maintenance itself from observations to prevent recursive calls.
 
-## Close the loop across dreams
+## Follow an integration change across dreams
 
-| When | Owner | Evidence passed forward |
-| --- | --- | --- |
-| Before a change | Senses | Covered opportunities, outcomes and active integration version |
-| Dream N | Reviewing agent | Proposal ID, target and baseline version, affected task class, predicted improvement, evaluation criteria and stop conditions |
-| Review and rollout | Authorized person or existing agent | Decision, proposal ID, actual change version, effective time, affected population and previous version |
-| Subsequent use | Senses | Fresh observations with coverage and the version actually active for each task |
-| Dream N+1 or later | Reviewing agent | Comparison with the frozen baseline, uncertainty, decision and reason to keep, revise or withdraw |
-| If withdrawal is needed | Authorized actor | Actual rollback version and effective time, checked again in later dreams |
+| When                    | Owner                               | Evidence passed forward                                                                                                       |
+| ----------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Before a change         | Senses                              | Covered opportunities, outcomes and active integration version                                                                |
+| Dream N                 | Reviewing agent                     | Proposal ID, target and baseline version, affected task class, predicted improvement, evaluation criteria and stop conditions |
+| Review and rollout      | Authorized person or existing agent | Decision, proposal ID, actual change version, effective time, affected population and previous version                        |
+| Subsequent use          | Senses                              | Fresh observations with coverage and the version actually active for each task                                                |
+| Dream N+1 or later      | Reviewing agent                     | Comparison with the frozen baseline, uncertainty, decision and reason to keep, revise or withdraw                             |
+| If withdrawal is needed | Authorized actor                    | Actual rollback version and effective time, checked again in later dreams                                                     |
 
 An application receipt can arrive as a permitted observation through Senses
 or directly from the actor. Approval, editing a file and activating a change
