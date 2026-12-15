@@ -58,13 +58,9 @@ when it will help later decisions. Most edits need no written account.
 
 ## One read, one optional write
 
-The [current protocol](../spec/memory.md) already supports direct reads,
-ranked lookup and atomic edits. The missing operation is a compact read
-that can find both connected memories and plausible **unconnected**
-neighbors without asking an agent to join several lists. Try one new
-selection on `inspect` before adding any dream-specific command.
-
-For a known starting point the agent could send this request.
+The [focus selector](../spec/memory.md#focus-on-one-neighborhood) returns
+connected memories and plausible unconnected neighbors in one snapshot.
+For a known starting point the agent can send this request.
 
 ```json
 { "focus": "job", "limit": 4 }
@@ -124,18 +120,16 @@ The agent can use the existing write contract directly.
   when the intended edit needs them. Scope, authoritative corrections and
   deletion requests remain binding even when a hypothesis is wrong.
 
-The proposed selector is not implemented. The
-[current skill](../../skills/cortex-dream/SKILL.md) still describes a
-controlled experiment. The next skill should teach the short loop first.
-No intermediate JSON transformation, saved cue file or per-edit report
-belongs on that path.
+The [dream skill](../../skills/cortex-dream/SKILL.md) uses this short loop.
+The caller needs no intermediate JSON transformation, saved cue file or
+per-edit report.
 
 ## What to optimize first
 
 Measure the agent's reading and reasoning time as well as process startup,
 database access, retrieval and commit. First remove unnecessary turns and
 text. Try the compact read with the existing storage implementation.
-A short response can still hide expensive work. Today cue search and ordinary
+A short response can still hide expensive work. Today focused inspection, cue search and ordinary
 mutation load the current graph. If that dominates, index incident edges
 and lexical candidates, then validate the touched records and dependencies
 against the same generation. Compare with full validation for correctness.

@@ -44,6 +44,10 @@ before running a pipeline again.
 - [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
 - [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
 
+For a [short dream](docs/design/dreams.md), pipe `{"focus":true}` to
+`cortex inspect`. The agent can read one neighborhood and send any edits
+to `cortex mutate` with the returned version as `base`. Repeat as needed.
+
 Each directory is self-contained. Make the desired skill directories
 available to your agent and put the built `cortex` binary on its PATH.
 Both skills use the same CLI. Neither schedules work or grants access.

@@ -203,6 +203,33 @@ with the same selector and `version` until `next` is null. Restart the
 scan on `stale_version`. Both read commands accept `limit` from 1 through
 1000, default 20. This caps records, not bytes or total search work.
 
+### Focus on one neighborhood
+
+Send `{"focus":true}` to sample one current memory, including isolated
+ones. Repeats are possible. Use `{"focus":"b","limit":6}` to start at a
+known memory. Only `version`, `sources` and `limit` combine with `focus`.
+The default is six memories including the seed. An empty sample returns
+empty lists. An absent or out-of-scope explicit seed returns `missing_memory`.
+
+One snapshot supplies `version`, `items`, `links` and `limited`. The seed
+comes first. Alternate distinct adjacent memories in ID order with
+unconnected BM25 matches for the seed text, then exhaust the remaining
+list up to the budget. This local read uses no embedding model. It
+includes incoming, outgoing, disabled, parallel and document-order edges
+between the seed and returned memories. An item need not have a stored link.
+
+A source list filters memories and edges by their own source before
+ranking. Unattributed records are excluded. A scoped view can miss links
+even when both endpoints are visible. These selectors do not grant access.
+
+The entire response including newline fits 16 KiB. Text previews stop at
+a UTF-8 boundary within 2,048 bytes and carry `truncated:true` if shortened.
+`limited:true` signals a shortened preview or omitted candidates or edges.
+An oversized seed identity returns `focus_too_large`. Read full records or
+incident links separately when necessary. A missing edge in a partial view
+does not establish that the edge is absent. Use this snapshot's version
+as the base for any [edit](#edit-during-a-dream).
+
 ### Select and summarize
 
 Combine `ids`, `sources`, `type`, case-sensitive literal `contains` on
