@@ -61,9 +61,10 @@ matters. It cannot detect the change by itself or authorize a message.
 
 ## First design to evaluate
 
-The [Cortex design](design/recall.md) uses the same local text analysis
-for search and discovery. It can find related entries without storing a
-link for every pair. Lasting associations require their own evidence.
+[Import again and reuse existing memories](design/initialization.md).
+Let a new memory start with a few editable associations from local search.
+A short dream can change them or encounter an unrelated memory.
+An association can be a guess. Only evidence supports a claim.
 The [seven-way comparison](design/selection.md) selects Ghost as an
 unchanged comparison system. Cortex can depart from it where the
 [decision tests](design/evaluation.md) justify the added cost.
@@ -88,6 +89,7 @@ or hooks require separate authority. No dedicated coordinator is required.
 - [Proposal to narrow what Cortex builds](adr/20261215-own-only-the-recall-policy-that-changes-decisions.md)
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
+- [Repeat imports, initial associations and exploration](design/initialization.md)
 - [Japanese retrieval and association discovery](design/recall.md)
 - [Focused inspection, semantic retrieval and ranking experiments](design/discovery.md)
 - [Memory updates and learning alternatives](design/learning.md)

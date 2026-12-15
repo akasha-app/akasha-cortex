@@ -62,6 +62,43 @@ structural changes to decide where to look more closely. Check usefulness
 occasionally against later independent outcomes when available. With no
 outcomes, report a structural change and leave benefit unknown.
 
+## Separate initialization from learning
+
+Take a reading after import **before** the first dream. A graph with two
+neighbors weighted 0.5 and 1/3 starts with normalized weights 0.6 and 0.4,
+disparity 0.52 and rescaled concentration 0.04. Every such row has the
+same bias by construction. Adding links to previously isolated memories
+can change effective information without any learning.
+
+Compare no initial associations, random stored links, lexical seeding and
+lexical plus local semantic seeding. Hold the eligible memories, fan-out
+budget and rank weights fixed. Record actual fan-out and missing candidates.
+Compare equal and score-based weights on the same selected pairs. Then
+vary ephemeral random neighbors in exploration while keeping initial
+edges fixed. Check both old-to-new and new-to-old discovery. Charge import
+time, index construction, disk use and pending work separately.
+
+For each starting graph keep an untouched twin receiving the same imports
+and corrections. Compare changes from each arm's own initial reading and
+subtract the change in its no-dream twin. Sample at 0, 10, 100 and 1,000
+passes for a first trajectory, plus equal elapsed-time checkpoints. Repeat
+with different draws and document orders. Track how many original routes
+are kept, changed, removed or replaced. Count newly found pairs separately.
+Exclude document order and ephemeral samples from the stored graph. Match
+by logical memory so a duplicated source cannot count as a new destination.
+
+Replay the identical import after weakening one edge and deleting another.
+Expect unchanged weights, no resurrected link, no extra independent support
+and no new memory. Repeat after permuting paragraphs. Document order may
+change. Then edit only one of two sources sharing a reminder. Check that
+the other still supports its original claim. Force identical vectors for
+a rule and its negation to verify that vector reuse cannot merge the facts.
+
+These measurements require no questions. Report graph drift and cost
+without calling either a gain in usefulness. When independent outcomes
+exist, check whether structural changes predict fewer repeated mistakes,
+including cases where a new neighbor displaced necessary evidence.
+
 ## Evaluate a sequence of dreams
 
 How much can the agent learn in the time available?

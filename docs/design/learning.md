@@ -13,6 +13,10 @@ supplies no evidence for changing retrieval weights.
 
 ## Represent a claim at the grain that can change
 
+The [repeat import design](initialization.md#what-should-become-one)
+separates occurrences from the memories they support. Matching vectors
+can share search work even when two occurrences disagree.
+
 Keep an observation ID for the originating event, a fragment ID for a
 logical assertion and a revision ID for its exact interpretation. IDs are
 opaque, unique and never recycled. A fragment contains a typed payload,
@@ -118,7 +122,8 @@ its replacement. If this separation has no measurable benefit, retain the
 
 Represent each relation as a separately identified directed edge with type,
 endpoints, provenance, scope, validity, policy, weight and last update.
-Two endpoints may have both an explicit dependency and an inferred
+An automatically initialized link starts as a retrieval hypothesis.
+Its weight has no bearing on confidence. Two endpoints may have both an explicit dependency and an inferred
 association. Reverse traversal needs its own semantics and weight.
 Support, contradiction, replacement and derivation control interpretation.
 Only allowlisted navigable types spread positive activation. Fetch conflicts

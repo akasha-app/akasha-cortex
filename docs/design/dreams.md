@@ -11,6 +11,29 @@ practical test is how much better later decisions get in the same amount
 of time. There is no requirement to finish a collection, prove a gain,
 explain a previous edit or preserve a way back.
 
+## Three things a dream can change
+
+| Question                                       | Edit                                                                                                  | Studio example                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Which fragments belong together?               | Discover, add, combine, redirect or drop links. Evaluate each direction separately.                   | Connect a pickup request to the coating check instead of linking every job to a delay. |
+| How strongly should one bring another to mind? | Adjust the weight of an existing route, including setting it to zero.                                 | Give a batch-specific reminder more weight than a generic studio rule.                 |
+| What should be a fragment?                     | Combine duplicates, split independent ideas, abstract a pattern or retire an obsolete interpretation. | Split a note about drying and invoicing so each can change independently.              |
+
+These are alternative edits, not three mandatory stages. A pass can use
+any combination or none. After a split or merge, keep only the links
+that still apply to the resulting fragments. Preserve independent origins
+and exceptions. Import supplies starting links. Evaluation observes the
+result separately. Neither is a fourth duty of a dream.
+
+## Start with a changing neighborhood
+
+[Initial associations](initialization.md) let a dream adjust a guess as
+soon as a memory arrives. Reimporting the same evidence preserves the
+current arrangement. A proposed random neighbor gives the agent a chance
+to see beyond the lexical and semantic candidates even for a fixed seed.
+The agent can keep, weaken or ignore a suggested link without proving why
+it was initialized. No initialization or import runs on the dream path.
+
 ## The shortest useful loop
 
 1. **Look nearby.** Start from a recent observation, correction, missed
@@ -107,7 +130,7 @@ The agent can use the existing write contract directly.
   neighbors outside those edges. Deduplicate memories. Start with local
   lexical ranking and interleave the two lists while both have results.
   Preserve the distinction between a stored edge and a search hit.
-  A similarity alone never creates an edge.
+  Exploration itself never writes an edge. Initial links are a separate write-time proposal.
 - Apply any source restriction to the seed and candidate memories before
   ranking. Only include permitted edges between returned endpoints. Count
   the seed in the item limit. Bound total response bytes including edges.

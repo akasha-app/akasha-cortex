@@ -8,13 +8,13 @@ each learned association. The [Ghost profile](selection.md) is a control.
 
 ## Which problems have existing answers?
 
-| Problem | What prior systems offer | Cortex choice and cost |
-| --- | --- | --- |
-| A Japanese note is searchable but never becomes a neighbor | Ghost segments Japanese for [full text](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/cjk.go#L13-L99), while its [topic tokenizer](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/entity/topic.go#L149-L162) trims non-ASCII ends. MemCore offers multilingual embeddings. | Share one local analyzer between lookup and association discovery. Measure dictionary startup and coverage before adding an encoder. |
-| A full relink compares every pair | Alaya creates links among retrieved results. MemCore [scans vectors](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/src/index.rs#L242-L249) at query time. Neither gives a bounded way to discover an unseen pair from text. | Retrieve neighbors on demand from an inverted index. This saves rebuild work but can miss a neighbor beyond the candidate budget. |
-| Frequent output reinforces itself | Alaya can create links from co-retrieval. Ghost strengthens existing links. ACT-R discounts ambiguous cues, but that cannot tell whether an answer helped. | Cap broad cues during discovery. Keep exposure separate from demonstrated benefit. Sparse feedback means fewer learned shortcuts. |
-| Editing a topic carries obsolete links forward | Ghost transfers links across versions. Graphiti distinguishes effective time from the time a change became known. | Resolve a topic at the requested times. Bind evidence and learned credit to the actual revisions. Revalidation costs more than copying edges. |
-| Repeated work deserves a shortcut | Soar learns procedures from problem solving. LIDA assembles a situation from current and remembered information. | Learn where to look, then assemble a temporary answer. The external agent still interprets the situation and chooses an action. |
+| Problem                                                    | What prior systems offer                                                                                                                                                                                                                                                                                                                                          | Cortex choice and cost                                                                                                                        |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Japanese note is searchable but never becomes a neighbor | Ghost segments Japanese for [full text](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/store/cjk.go#L13-L99), while its [topic tokenizer](https://github.com/rcliao/ghost/blob/320518a174b44ad316d43c7f9411c83a9dff4f3e/internal/entity/topic.go#L149-L162) trims non-ASCII ends. MemCore offers multilingual embeddings. | Share one local analyzer between lookup and association discovery. Measure dictionary startup and coverage before adding an encoder.          |
+| A full relink compares every pair                          | Alaya creates links among retrieved results. MemCore [scans vectors](https://github.com/Strawberry-Study-Group/memcli/blob/1d4bd4a19c91c8685a7d382b070b673c5e578d6a/src/index.rs#L242-L249) at query time. Neither gives a bounded way to discover an unseen pair from text.                                                                                      | Retrieve neighbors on demand from an inverted index. This saves rebuild work but can miss a neighbor beyond the candidate budget.             |
+| Frequent output reinforces itself                          | Alaya can create links from co-retrieval. Ghost strengthens existing links. ACT-R discounts ambiguous cues, but that cannot tell whether an answer helped.                                                                                                                                                                                                        | Cap broad cues during discovery. Keep exposure separate from demonstrated benefit. Sparse feedback means fewer learned shortcuts.             |
+| Editing a topic carries obsolete links forward             | Ghost transfers links across versions. Graphiti distinguishes effective time from the time a change became known.                                                                                                                                                                                                                                                 | Resolve a topic at the requested times. Bind evidence and learned credit to the actual revisions. Revalidation costs more than copying edges. |
+| Repeated work deserves a shortcut                          | Soar learns procedures from problem solving. LIDA assembles a situation from current and remembered information.                                                                                                                                                                                                                                                  | Learn where to look, then assemble a temporary answer. The external agent still interprets the situation and chooses an action.               |
 
 See the [source comparison](selection.md#primary-sources-and-inspected-paths)
 and [cognitive architectures](../references/cognitive-architectures.md).
@@ -80,6 +80,10 @@ notices before packaging. No dictionary, code or word list is bundled here.
 
 ## Discover neighbors without a permanent similarity graph
 
+Keep this on-demand approach as the no-initialization control. The
+[new proposal](initialization.md) also saves a small set of candidates
+once per new memory. Both approaches share the same candidate providers.
+
 For each authorized search partition maintain postings from a term to
 matching revisions and a reverse list for replacement and erasure. Index
 a new revision once. Retire stale postings at the same visibility boundary
@@ -112,10 +116,10 @@ all-pairs pass. It cannot find arbitrary synonyms with no shared evidence.
 ## What survives a request
 
 A temporary neighbor is explained by matching spans and the index version.
-It vanishes after the request. Store explicit relations supplied with evidence
-and scoped retrieval routes justified by experience. One can be withdrawn
-without changing the other. Repeated exposure alone never creates or
-strengthens a durable edge.
+It vanishes after the request. At ingestion, selected neighbors can become
+editable suggestions. Keep these distinct from explicit relations supplied
+with evidence and routes chosen by a dream. Repeated exposure alone never
+creates or strengthens a durable edge.
 
 ### Use observations as search paths
 
