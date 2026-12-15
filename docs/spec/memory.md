@@ -1,6 +1,6 @@
 # Memory for agents
 
-Local prototype. Read commands accept up to 1 MiB of JSON on stdin.
+Local prototype. `recall` and `inspect` accept up to 1 MiB of JSON on stdin.
 By default one object produces one JSON response on stdout. The document pipeline below
 also accepts streams. Exit zero means success.
 Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
@@ -189,26 +189,21 @@ snapshot is used. The caller owns the overall budget and visited set.
 `limited` indicates more ranked results than the output count allows.
 An empty result only describes this step. No read changes graph weights.
 
-## Inspect the graph with cortex inspect
+## Discover a neighborhood with cortex explore
 
-- `{}` scans all current memories and links, including isolated nodes.
-- `{"id":"b"}` selects a single entry.
-- `{"incident":"b"}` lists incoming and outgoing links.
-- `{"history":"b"}` lists revisions in ascending order with a null
-  entry for retirement. Pass `next_rev` as `after_rev` to continue this
-  append-only stream. It can include changes made between requests.
+```sh
+cortex explore
+cortex explore --from b --limit 10
+cortex explore --sources-from scope.json --version 8
+```
 
-Current entries are ordered by ID. Pass the returned `next` as `after`
-with the same selector and `version` until `next` is null. Restart the
-scan on `stale_version`. Both read commands accept `limit` from 1 through
-1000, default 20. This caps records, not bytes or total search work.
-
-### Focus on one neighborhood
-
-Send `{"focus":true}` to sample one current memory, including isolated
-ones. Repeats are possible. Use `{"focus":"b","limit":6}` to start at a
-known memory. Only `version`, `sources` and `limit` combine with `focus`.
-The default is six memories including the seed. An empty sample returns
+This command takes options and reads no stdin. Omit `--from` to let Cortex
+choose a memory. It currently samples at random, including isolated entries.
+Repeats are possible. Use `--version` to require the current generation.
+`--limit` accepts 1 through 1000, default six including the seed.
+Repeat `--source KEY` or use `--sources-from FILE` for a JSON array of
+source keys up to 1 MiB. An empty array selects nothing. Avoid sensitive
+values in command arguments as they can appear in process listings. An empty sample returns
 empty lists. An absent or out-of-scope explicit seed returns `missing_memory`.
 
 One snapshot supplies `version`, `items`, `links` and `limited`. The seed
@@ -225,10 +220,24 @@ even when both endpoints are visible. These selectors do not grant access.
 The entire response including newline fits 16 KiB. Text previews stop at
 a UTF-8 boundary within 2,048 bytes and carry `truncated:true` if shortened.
 `limited:true` signals a shortened preview or omitted candidates or edges.
-An oversized seed identity returns `focus_too_large`. Read full records or
+An oversized seed identity returns `seed_too_large`. Read full records or
 incident links separately when necessary. A missing edge in a partial view
 does not establish that the edge is absent. Use this snapshot's version
 as the base for any [edit](#edit-during-a-dream).
+
+## Inspect the graph with cortex inspect
+
+- `{}` scans all current memories and links, including isolated nodes.
+- `{"id":"b"}` selects a single entry.
+- `{"incident":"b"}` lists incoming and outgoing links.
+- `{"history":"b"}` lists revisions in ascending order with a null
+  entry for retirement. Pass `next_rev` as `after_rev` to continue this
+  append-only stream. It can include changes made between requests.
+
+Current entries are ordered by ID. Pass the returned `next` as `after`
+with the same selector and `version` until `next` is null. Restart the
+scan on `stale_version`. `recall` and `inspect` accept `limit` from 1 through
+1000, default 20. This caps records, not bytes or total search work.
 
 ### Select and summarize
 

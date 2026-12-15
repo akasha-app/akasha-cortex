@@ -437,11 +437,22 @@ fn compare_local_profiles() {
         rs[5 * cues.len() + 5]["ids"][0]
     );
 }
+fn explore(p: &Path, args: &[&str], ok: bool) -> Value {
+    let o = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .env("AKASHA_DATA", p)
+        .arg("explore")
+        .args(args)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(o.status.success(), ok, "{result}");
+    result
+}
 #[test]
-fn focus_mixes_incident_edges_and_unconnected_hits_in_scope() {
+fn explore_mixes_incident_edges_and_unconnected_hits_in_scope() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
-    let empty = run(p, "inspect", json!({"focus":true}), true);
+    let empty = explore(p, &[], true);
     assert_eq!(
         empty,
         json!({"version":0,"items":[],"links":[],"limited":false})
@@ -460,10 +471,18 @@ fn focus_mixes_incident_edges_and_unconnected_hits_in_scope() {
         ]}),
         true,
     );
-    let r = run(
+    let r = explore(
         p,
-        "inspect",
-        json!({"focus":"job","sources":["s"],"limit":3,"version":1}),
+        &[
+            "--from",
+            "job",
+            "--source",
+            "s",
+            "--limit",
+            "3",
+            "--version",
+            "1",
+        ],
         true,
     );
     assert_eq!(r["version"], 1);
@@ -480,27 +499,48 @@ fn focus_mixes_incident_edges_and_unconnected_hits_in_scope() {
     assert_eq!(r["links"].as_array().unwrap().len(), 2);
     assert_eq!(r["links"][0]["from"], "dry");
     assert_eq!(r["links"][1]["weight"], 0.2);
-    let r = run(p, "inspect", json!({"focus":"job","limit":1}), true);
+    let r = explore(p, &["--from", "job", "--limit", "1"], true);
     assert_eq!(r["items"].as_array().unwrap().len(), 1);
     assert_eq!(r["links"], json!([]));
     assert_eq!(r["limited"], true);
     assert_eq!(
-        run(p, "inspect", json!({"focus":true,"sources":["t"]}), true)["items"][0]["id"],
+        explore(p, &["--source", "t"], true)["items"][0]["id"],
         "hidden"
     );
-    for q in [
-        json!({"focus":false}),
-        json!({"focus":"in"}),
-        json!({"focus":"job","version":0}),
-        json!({"focus":"job","sources":[]}),
-        json!({"focus":true,"fields":["text"]}),
-        json!({"focus":"job","history":"job"}),
+    run(p, "inspect", json!({"focus":true}), false);
+    let file = p.join("scope.json");
+    std::fs::write(&file, r#"["s","t"]"#).unwrap();
+    assert_eq!(
+        explore(
+            p,
+            &["--from", "job", "--sources-from", file.to_str().unwrap()],
+            true
+        )["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    std::fs::write(&file, "[]").unwrap();
+    assert_eq!(
+        explore(p, &["--sources-from", file.to_str().unwrap()], true)["items"],
+        json!([])
+    );
+    for args in [
+        &["--from", "in"][..],
+        &["--from", "job", "--version", "0"],
+        &["--from", "job", "--source", "t"],
+        &["--limit", "0"],
+        &["--from"],
+        &["--limit", "2", "--limit", "3"],
+        &["--unknown"],
+        &["--from", "--limit", "3"],
     ] {
-        run(p, "inspect", q, false);
+        explore(p, args, false);
     }
 }
 #[test]
-fn focus_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
+fn explore_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     run(
@@ -509,7 +549,7 @@ fn focus_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
         json!({"changes":[{"op":"add","id":"a","text":"雪\n".repeat(20000)},{"op":"add","id":"b","text":"snow"},{"op":"link","id":"l","kind":"n".repeat(20000),"from":"a","to":"b"}]}),
         true,
     );
-    let r = run(p, "inspect", json!({"focus":"a"}), true);
+    let r = explore(p, &["--from", "a"], true);
     assert!(r.to_string().len() < 16384);
     assert_eq!(r["items"][0]["id"], "a");
     assert_eq!(r["items"][0]["truncated"], true);
@@ -517,7 +557,7 @@ fn focus_bounds_serialized_output_even_for_large_unicode_and_parallel_edges() {
     assert_eq!(r["links"], json!([]));
 }
 #[test]
-fn repeated_focus_observes_new_edges_without_replaying_the_previous_pass() {
+fn repeated_explore_observes_new_edges_without_replaying_the_previous_pass() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
     run(
@@ -532,19 +572,17 @@ fn repeated_focus_observes_new_edges_without_replaying_the_previous_pass() {
         ]}),
         true,
     );
-    let focus = json!({"focus":"job","sources":["paper"],"limit":3});
-    let first = run(p, "inspect", focus.clone(), true);
+    let first = explore(
+        p,
+        &["--from", "job", "--source", "paper", "--limit", "3"],
+        true,
+    );
     assert_eq!(first["items"][1]["id"], "draft");
     assert_eq!(first["items"][2]["id"], "dry");
     let edit = json!({"base":first["version"],"changes":[{"op":"link","id":"rule","source":"paper","from":"job","to":"dry"}]});
     run(p, "mutate", edit.clone(), true);
     assert_eq!(run(p, "mutate", edit, false)["error"], "stale_version");
-    let second = run(
-        p,
-        "inspect",
-        json!({"focus":"dry","sources":["paper"]}),
-        true,
-    );
+    let second = explore(p, &["--from", "dry", "--source", "paper"], true);
     assert_eq!(second["links"][0]["id"], "rule");
     run(
         p,
@@ -552,12 +590,7 @@ fn repeated_focus_observes_new_edges_without_replaying_the_previous_pass() {
         json!({"base":second["version"],"changes":[{"op":"weight","id":"rule","weight":0.0}]}),
         true,
     );
-    let third = run(
-        p,
-        "inspect",
-        json!({"focus":"dry","sources":["paper"]}),
-        true,
-    );
+    let third = explore(p, &["--from", "dry", "--source", "paper"], true);
     assert_eq!(third["version"], 3);
     assert_eq!(third["links"][0]["weight"], 0.0);
     assert_eq!(third["items"][0]["rev"], 1);

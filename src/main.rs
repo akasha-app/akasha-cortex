@@ -1,4 +1,4 @@
-mod focus;
+mod explore;
 mod inspect;
 mod pipeline;
 mod root;
@@ -67,18 +67,8 @@ fn query(cmd: &str) -> Result<Value> {
         return Err("invalid_request");
     }
     if cmd == "inspect" {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum ReadRequest {
-            Focus(focus::Query),
-            Inspect(Box<inspect::Query>),
-        }
         let q = serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?;
-        let db = Store::open(&root::database()?).map_err(storage_error)?;
-        return match q {
-            ReadRequest::Focus(f) => focus::read(&db, f),
-            ReadRequest::Inspect(i) => inspect::inspect(&db, *i),
-        };
+        return inspect::inspect(&Store::open(&root::database()?).map_err(storage_error)?, q);
     }
     let mut queries = vec![];
     let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();
@@ -116,6 +106,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let cmd = args.next();
     let result = match cmd.as_deref().and_then(|s| s.to_str()) {
+        Some("explore") => explore::read(args).map(Some),
         Some("fragment") => match pipeline::fragments(args.collect()) {
             Ok(()) => return ExitCode::SUCCESS,
             Err(error) => {

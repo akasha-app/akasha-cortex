@@ -1,37 +1,71 @@
 use crate::{Result, check_version, limit, storage_error};
 use graph::Data;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, hash_map::RandomState},
     hash::BuildHasher,
 };
+use std::{ffi::OsString, io::Read};
 use store::Store;
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Seed {
-    Id(String),
-    Sample(bool),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Query {
-    focus: Seed,
+#[derive(Default)]
+struct Query {
+    from: Option<String>,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
     version: Option<i64>,
 }
 
+fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
+    let mut q = Query::default();
+    let mut file = None;
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or("invalid_request")?;
+        let string = || {
+            value
+                .to_str()
+                .filter(|s| !s.trim().is_empty())
+                .ok_or("invalid_request")
+        };
+        match flag.to_str() {
+            Some("--from") if q.from.is_none() => q.from = Some(string()?.to_owned()),
+            Some("--source") if file.is_none() => {
+                q.sources
+                    .get_or_insert_with(BTreeSet::new)
+                    .insert(string()?.to_owned());
+            }
+            Some("--sources-from") if q.sources.is_none() && file.is_none() => file = Some(value),
+            Some("--limit") if q.limit.is_none() => {
+                q.limit = Some(string()?.parse().map_err(|_| "invalid_limit")?)
+            }
+            Some("--version") if q.version.is_none() => {
+                q.version = Some(string()?.parse().map_err(|_| "invalid_request")?)
+            }
+            _ => return Err("invalid_request"),
+        }
+    }
+    if let Some(path) = file {
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .map_err(|_| "input_error")?
+            .take(1_048_577)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "input_error")?;
+        if bytes.len() > 1_048_576 {
+            return Err("input_too_large");
+        }
+        q.sources = Some(serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?);
+    }
+    Ok(q)
+}
+
 const MAX_BYTES: usize = 16 * 1024;
 const PREVIEW: usize = 2048;
 
-pub fn read(store: &Store, q: Query) -> Result<Value> {
+pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
+    let q = parse(args)?;
     let n = limit(q.limit.or(Some(6)))?;
-    if matches!(q.focus, Seed::Sample(false)) {
-        return Err("invalid_request");
-    }
+    let store = Store::open(&crate::root::database()?).map_err(storage_error)?;
     let mut graph = store.load().map_err(storage_error)?;
     check_version(&graph, q.version)?;
     if let Some(scope) = q.sources {
@@ -41,9 +75,9 @@ pub fn read(store: &Store, q: Query) -> Result<Value> {
     }
     let mut out = json!({"version":graph.version,"items":[],"links":[],"limited":false});
     let docs = recall::search::Corpus::new(&graph);
-    let seed = match q.focus {
-        Seed::Id(id) => docs.position(&id).ok_or("missing_memory")?,
-        Seed::Sample(_) => {
+    let seed = match q.from {
+        Some(id) => docs.position(&id).ok_or("missing_memory")?,
+        None => {
             if docs.texts.is_empty() {
                 return Ok(out);
             }
@@ -73,7 +107,7 @@ pub fn read(store: &Store, q: Query) -> Result<Value> {
         }
         if !append(&mut out["items"], item, &mut remaining) {
             if i == 0 {
-                return Err("focus_too_large");
+                return Err("seed_too_large");
             }
             out["limited"] = json!(true);
             break;

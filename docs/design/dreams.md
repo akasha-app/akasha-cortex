@@ -58,12 +58,12 @@ when it will help later decisions. Most edits need no written account.
 
 ## One read, one optional write
 
-The [focus selector](../spec/memory.md#focus-on-one-neighborhood) returns
+The [explore command](../spec/memory.md#discover-a-neighborhood-with-cortex-explore) returns
 connected memories and plausible unconnected neighbors in one snapshot.
 For a known starting point the agent can send this request.
 
-```json
-{ "focus": "job", "limit": 4 }
+```sh
+cortex explore --from job --limit 4
 ```
 
 A fictional store could return this neighborhood.
@@ -99,7 +99,7 @@ The agent can use the existing write contract directly.
 }
 ```
 
-- Allow `focus: true` to choose a starting memory when no ID is given.
+- Run `cortex explore` to let Cortex choose a starting memory.
   Return the seed first. An empty selection returns no items. A missing
   explicit seed fails. Use the same snapshot for the entire response.
 - Return nearby memories with their incident edges to the seed, including
@@ -129,7 +129,7 @@ per-edit report.
 Measure the agent's reading and reasoning time as well as process startup,
 database access, retrieval and commit. First remove unnecessary turns and
 text. Try the compact read with the existing storage implementation.
-A short response can still hide expensive work. Today focused inspection, cue search and ordinary
+A short response can still hide expensive work. Today exploration, cue search and ordinary
 mutation load the current graph. If that dominates, index incident edges
 and lexical candidates, then validate the touched records and dependencies
 against the same generation. Compare with full validation for correctness.
