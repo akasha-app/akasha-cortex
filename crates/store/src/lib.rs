@@ -1,12 +1,13 @@
 //! Append only changed records. A null body retires an ID.
 use graph::Graph;
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::path::Path;
 
 #[derive(Debug)]
 pub enum Error {
     Stale,
     ReusedId,
+    SourceChanged,
     Storage,
 }
 impl From<rusqlite::Error> for Error {
@@ -29,7 +30,8 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self, Error> {
         let mut db = Connection::open(path)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+        let schema = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        match schema {
             0 => tx.execute_batch(
                 "CREATE TABLE revisions (
  id TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT,
@@ -38,11 +40,53 @@ impl Store {
  CREATE INDEX by_version ON revisions(rev);
  PRAGMA user_version = 1;",
             )?,
-            1 => (),
+            1 | 2 => (),
             _ => return Err(Error::Storage),
+        }
+        if schema < 2 {
+            tx.execute_batch(
+                "CREATE TABLE receipts (key TEXT PRIMARY KEY, digest TEXT NOT NULL);
+                              PRAGMA user_version = 2;",
+            )?;
         }
         tx.commit()?;
         Ok(Self(db))
+    }
+
+    /// Insert a self-contained graph once. The boolean reports new work.
+    pub fn append(&mut self, key: &str, digest: &str, batch: &Graph) -> Result<(i64, bool), Error> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current = version(&tx)?;
+        let prior: Option<String> = tx
+            .query_row("SELECT digest FROM receipts WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(prior) = prior {
+            return if prior == digest {
+                Ok((current, false))
+            } else {
+                Err(Error::SourceChanged)
+            };
+        }
+        let next = current.checked_add(1).ok_or(Error::Storage)?;
+        {
+            let mut exists = tx.prepare("SELECT 1 FROM revisions WHERE id=?1")?;
+            let mut insert = tx.prepare("INSERT INTO revisions VALUES (?1,?2,?3)")?;
+            for (id, entry) in &batch.entries {
+                if exists.exists([id])? {
+                    return Err(Error::ReusedId);
+                }
+                let mut entry = entry.clone();
+                entry.rev = next;
+                insert.execute(params![id, next, serde_json::to_string(&entry)?])?;
+            }
+        }
+        tx.execute("INSERT INTO receipts VALUES (?1,?2)", [key, digest])?;
+        tx.commit()?;
+        Ok((next, true))
     }
 
     pub fn load(&self) -> Result<Graph, Error> {
@@ -131,6 +175,44 @@ fn version(db: &Connection) -> Result<i64, Error> {
             r.get(0)
         })?,
     )
+}
+
+#[cfg(test)]
+mod append_tests {
+    use super::*;
+    #[test]
+    fn receipt_survives_later_edits_and_conflict_does_not_reserve_key() {
+        let mut store = Store::open(Path::new(":memory:")).unwrap();
+        let mut batch = Graph::default();
+        batch.entries.insert(
+            "m".into(),
+            graph::Entry {
+                rev: 1,
+                source: None,
+                data: graph::Data::Memory {
+                    text: "Paper".into(),
+                },
+            },
+        );
+        assert_eq!(store.append("a", "digest", &batch).unwrap(), (1, true));
+        assert!(matches!(
+            store.append("b", "other", &batch),
+            Err(Error::ReusedId)
+        ));
+        let mut g = store.load().unwrap();
+        g.entries.clear();
+        store.commit(&g).unwrap();
+        assert_eq!(store.append("a", "digest", &batch).unwrap(), (2, false));
+        assert!(store.load().unwrap().entries.is_empty());
+        assert!(matches!(
+            store.append("a", "changed", &batch),
+            Err(Error::SourceChanged)
+        ));
+        let entry = batch.entries.remove("m").unwrap();
+        batch.entries.insert("new".into(), entry);
+        assert_eq!(store.append("b", "other", &batch).unwrap(), (3, true));
+        assert_eq!(store.load().unwrap().entries["new"].rev, 3);
+    }
 }
 
 #[cfg(test)]

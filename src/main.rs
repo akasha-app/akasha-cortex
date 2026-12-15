@@ -40,6 +40,7 @@ fn storage_error(error: store::Error) -> &'static str {
         store::Error::Storage => "storage_error",
         store::Error::Stale => "stale_version",
         store::Error::ReusedId => "retired_id",
+        store::Error::SourceChanged => "source_changed",
     }
 }
 
