@@ -85,11 +85,11 @@ fn main() {
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
-    validate(&batches);
-    assert_eq!(
-        cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"],
-        2
-    );
+    let initial = cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"]
+        .as_u64()
+        .unwrap();
+    assert!(matches!(initial, 1 | 2));
+    validate(&batches, initial);
     score(Some(0));
     for (i, batch) in batches.iter().enumerate() {
         if !batch["changes"].as_array().unwrap().is_empty() {
@@ -99,9 +99,9 @@ fn main() {
     }
 }
 
-fn validate(batches: &[serde_json::Value]) {
+fn validate(batches: &[serde_json::Value], mut expected: u64) {
     assert!(!batches.is_empty());
-    let mut expected = 2;
+
     for batch in batches {
         assert_eq!(batch["base"], expected);
         let changes = batch["changes"].as_array().unwrap();
@@ -119,16 +119,20 @@ fn validate(batches: &[serde_json::Value]) {
 
 #[test]
 fn skips_are_not_generations() {
-    validate(&[
-        json!({"base":2,"changes":[]}),
-        json!({"base":2,"changes":[{"op":"weight"}]}),
-        json!({"base":3,"changes":[]}),
-    ]);
+    validate(
+        &[
+            json!({"base":2,"changes":[]}),
+            json!({"base":2,"changes":[{"op":"weight"}]}),
+            json!({"base":3,"changes":[]}),
+        ],
+        2,
+    );
+    validate(&[json!({"base":1,"changes":[]})], 1);
 }
 #[test]
 #[should_panic]
 fn cannot_replay_a_fragment_edit() {
-    validate(&[json!({"base":2,"changes":[{"op":"remove"}]})]);
+    validate(&[json!({"base":2,"changes":[{"op":"remove"}]})], 2);
 }
 
 fn cases() -> Vec<Case> {

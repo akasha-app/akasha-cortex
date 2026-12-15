@@ -11,7 +11,7 @@ use store::Store;
 pub enum Method {
     Lexical,
     Hybrid,
-    Random,
+    Random(Option<u64>),
     None,
     Defer,
 }
@@ -19,7 +19,7 @@ impl Method {
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "lexical" => Ok(Self::Lexical),
-            "random" => Ok(Self::Random),
+            "random" => Ok(Self::Random(None)),
             "none" => Ok(Self::None),
             "defer" => Ok(Self::Defer),
             "hybrid" if cfg!(feature = "local-search") => Ok(Self::Hybrid),
@@ -31,7 +31,7 @@ impl Method {
         match self {
             Self::Lexical => "lexical",
             Self::Hybrid => "hybrid",
-            Self::Random => "random",
+            Self::Random(_) => "random",
             Self::None => "none",
             Self::Defer => "defer",
         }
@@ -82,10 +82,17 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
         };
         let mut candidates = if let Some(idx) = &index {
             idx.rank(recall::tokens(corpus.texts[i]))
-        } else if method == Method::Random {
+        } else if let Method::Random(seed) = method {
             let mut v: Vec<_> = (0..ids.len()).collect();
             for j in 0..v.len() {
-                let k = j + rng.hash_one((i, j)) as usize % (v.len() - j);
+                let draw = match seed {
+                    None => rng.hash_one((i, j)),
+                    Some(key) => {
+                        let digest = fragment::fingerprint(format!("{key}:{i}:{j}").as_bytes());
+                        u64::from_str_radix(&digest[..16], 16).unwrap()
+                    }
+                };
+                let k = j + (draw % (v.len() - j) as u64) as usize;
                 v.swap(j, k);
             }
             v

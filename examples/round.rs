@@ -53,8 +53,15 @@ fn main() {
         std::env::var_os("AKASHA_DATA").as_deref(),
         Some(root.as_os_str())
     );
-    if args == ["init"] {
-        assert!(!root.exists());
+    if args.first().is_some_and(|s| s == "init") || args == ["batch"] {
+        assert!(args.len() <= 2);
+        let method = args.get(1).map(String::as_str).unwrap_or("lexical");
+        assert!(matches!(method, "none" | "lexical" | "hybrid" | "random"));
+        let mut options = vec!["mutate", "--connect", method];
+        if method == "random" {
+            options.extend(["--seed", "1"]);
+        }
+        assert!(args == ["batch"] || !root.exists());
         let text = io::read_to_string(io::stdin()).unwrap();
         let doc = fragment::fragment("year", &text).unwrap();
         let changes: Vec<_> = doc["changes"]
@@ -66,10 +73,12 @@ fn main() {
             .map(|(i, x)| json!({"op":"add","id":format!("m{i}"),"text":x["text"]}))
             .collect();
         assert_eq!(changes.len(), 128);
-        for line in cli(
-            &["mutate", "--connect", "lexical"],
-            &json!({"changes":changes}).to_string(),
-        ) {
+        let batch = json!({"changes":changes}).to_string();
+        if args == ["batch"] {
+            println!("{batch}");
+            return;
+        }
+        for line in cli(&options, &batch) {
             println!("{line}");
         }
         return;

@@ -308,3 +308,24 @@ fn seeded_exploration_repeats_the_start_and_discovery() {
     );
     assert!(!sample("bad").status.success());
 }
+#[test]
+fn random_initialization_can_replay_a_fixed_draw() {
+    let sample = |seed: &str| {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let doc = run(
+            p,
+            &["fragment", "-"],
+            b"ink\n\nblue\n\nitem\n\ncoat\n\nlate",
+        );
+        let out = run(
+            p,
+            &["mutate", "--connect", "random", "--seed", seed],
+            &doc.stdout,
+        );
+        assert!(out.status.success());
+        inspect(p, json!({"type":"link","limit":100}))
+    };
+    assert_eq!(sample("1"), sample("1"));
+    assert_ne!(sample("1"), sample("2"));
+}
