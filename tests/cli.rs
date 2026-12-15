@@ -5,6 +5,23 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[test]
+fn compare_rank_changes_without_disclosing_text() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[{"op":"add","id":"a","text":"reef reef"},{"op":"add","id":"b","text":"reef dive ocean"},{"op":"add","id":"c","text":"dry"},{"op":"link","id":"l","from":"a","to":"c"}]}),
+        true,
+    );
+    let q = json!({"cue":"reef","limit":2,"profile":"lexical_graph","ids_only":true,"baseline":["b","a"]});
+    let r = run(d.path(), "recall", q, true);
+    assert_eq!(r["ids"], json!(["a", "c"]));
+    assert_eq!(r["removed"], json!(["b"]));
+    assert_eq!(r["moved"][0]["to"], 1);
+    assert!(r.get("items").is_none());
+}
+
 fn run(root: &Path, cmd: &str, input: Value, ok: bool) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
         .arg(cmd)
@@ -291,4 +308,127 @@ fn reject_redirected_store() {
     std::os::unix::fs::symlink(other.path(), dir.path().join("cortex")).unwrap();
     run(dir.path(), "inspect", json!({}), false);
     assert_eq!(other.path().read_dir().unwrap().count(), 0);
+}
+fn lines(p: &Path, cmd: &str, qs: Vec<Value>) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .arg(cmd)
+        .env("AKASHA_DATA", p)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for q in qs {
+        writeln!(stdin, "{q}").unwrap();
+    }
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    serde_json::Deserializer::from_slice(&output.stdout)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+#[test]
+fn stream_pages_and_compare_associations() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"a","text":"Frost"},
+        {"op":"add","id":"b","text":"Frost catalog"},
+        {"op":"add","id":"c","text":"Dry overnight"},
+        {"op":"add","id":"d","text":"unrelated"},
+        {"op":"link","from":"a","to":"c","weight":0.1,"id":"l1"},
+        {"op":"link","from":"a","to":"c","id":"l2"},
+        {"op":"link","from":"a","to":"d","id":"l3","kind":"next"},
+        {"op":"link","from":"a","to":"d","id":"l4","weight":0.0},
+        {"op":"link","from":"d","to":"a","id":"l5"}
+        ]}),
+        true,
+    );
+    let pages = lines(
+        p,
+        "inspect",
+        vec![json!({"stream":true,"limit":2,"type":"memory","fields":["id"]})],
+    );
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["next"], "b");
+    assert!(pages[1]["next"].is_null());
+    let rs = lines(
+        p,
+        "recall",
+        vec![
+            json!({"cue":"Frost","profile":"lexical","ids_only":true}),
+            json!({"cue":"Frost","profile":"lexical_graph"}),
+            json!({"cue":"Frost","profile":"lexical_graph","exclude":["a"],"ids_only":true}),
+        ],
+    );
+    assert_eq!(rs[0]["ids"], json!(["a", "b"]));
+    assert_eq!(rs[1]["items"][1]["via"]["link"], "l2");
+    assert_eq!(rs[2]["ids"], json!(["c", "b"]));
+}
+#[cfg(feature = "local-search")]
+#[test]
+#[ignore = "requires IPADIC, multilingual E5 and ONNX Runtime"]
+fn compare_local_profiles() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+        {"op":"add","id":"shipping","text":"配送コストを削減する"},
+        {"op":"add","id":"rush","text":"特急配送は費用より速度を優先"},
+        {"op":"add","id":"job","text":"PX-17 Frost"},
+        {"op":"add","id":"catalog","text":"Frost catalog"},
+        {"op":"add","id":"dry","text":"Allow overnight drying."},
+        {"op":"add","id":"parcel","text":"先週荷物を送った"},
+        {"op":"link","id":"edge","from":"job","to":"dry"}
+        ]}),
+        true,
+    );
+    let profiles = [
+        "classic",
+        "lexical",
+        "lexical_graph",
+        "japanese",
+        "dense",
+        "hybrid",
+        "graph",
+    ];
+    let cues = [
+        "送料を抑えたい",
+        "送る",
+        "PX-17",
+        "PX-17 Frost",
+        "lower shipping expenses",
+        "天体観測",
+    ];
+    let qs = profiles
+        .iter()
+        .flat_map(|profile| {
+            cues.iter()
+                .map(move |cue| json!({"cue":cue,"profile":profile,"limit":2,"ids_only":true}))
+        })
+        .collect();
+    let rs = lines(p, "recall", qs);
+    assert_eq!(rs.len(), profiles.len() * cues.len());
+    for (profile, rows) in profiles.iter().zip(rs.chunks(cues.len())) {
+        println!(
+            "{profile} {:?}",
+            rows.iter()
+                .map(|r| r["ids"].to_string())
+                .collect::<Vec<_>>()
+        );
+    }
+    assert_eq!(rs[3 * cues.len() + 1]["ids"][0], "parcel");
+    assert_eq!(rs[4 * cues.len()]["ids"][0], "shipping");
+    assert_eq!(rs[6 * cues.len() + 3]["ids"][1], "dry");
 }

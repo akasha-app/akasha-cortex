@@ -42,6 +42,7 @@ version = "0.0.0"
 dependencies = [
  "akasha-cortex-fragment",
  "akasha-cortex-graph",
+ "akasha-cortex-language",
  "akasha-cortex-mutate",
  "akasha-cortex-recall",
  "akasha-cortex-store",

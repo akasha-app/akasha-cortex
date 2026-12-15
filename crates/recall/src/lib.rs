@@ -30,20 +30,28 @@ pub enum Via<'a> {
     Term { from: &'a str, term: String },
 }
 
-fn terms(text: &str) -> BTreeSet<String> {
-    let mut result = BTreeSet::new();
+pub mod search;
+pub fn tokens(text: &str) -> Vec<String> {
+    let mut words = vec![];
     for word in text
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
+        .filter(|s| !s.is_empty())
     {
         let word = word.to_lowercase();
         if !word.is_ascii() {
-            let chars: Vec<_> = word.chars().collect();
-            result.extend(chars.windows(2).map(|pair| pair.iter().collect::<String>()));
+            words.extend(
+                word.chars()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .map(|p| p.iter().collect::<String>()),
+            );
         }
-        result.insert(word);
+        words.push(word);
     }
-    result
+    words
+}
+fn terms(text: &str) -> BTreeSet<String> {
+    tokens(text).into_iter().collect()
 }
 
 // Variant order is the initial policy. IDs break ties deterministically.

@@ -8,7 +8,11 @@ publish = false
 name = "cortex"
 path = "src/main.rs"
 
+[features]
+local-search = ["dep:language"]
+
 [dependencies]
+language = { package = "akasha-cortex-language", path = "crates/language", optional = true }
 fragment = { package = "akasha-cortex-fragment", path = "crates/fragment" }
 graph.workspace = true
 store = { package = "akasha-cortex-store", path = "crates/store" }

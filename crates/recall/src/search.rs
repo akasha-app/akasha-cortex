@@ -1,0 +1,156 @@
+//! Snapshot-local retrieval. Providers return ranked document indices.
+use super::{Data, Graph, Hit, Results, Via};
+use std::collections::{BTreeSet, HashMap};
+pub struct Corpus<'a> {
+    graph: &'a Graph,
+    ids: Vec<&'a str>,
+    pub texts: Vec<&'a str>,
+}
+pub struct Index {
+    postings: HashMap<String, Vec<(usize, usize)>>,
+    lengths: Vec<usize>,
+    avg: f64,
+}
+fn order(scores: &[f64]) -> Vec<usize> {
+    let mut ids: Vec<_> = (0..scores.len())
+        .filter(|&i| scores[i].is_finite() && scores[i] > 0.)
+        .collect();
+    ids.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+    ids
+}
+impl Index {
+    pub fn new(texts: &[&str], analyze: impl Fn(&str) -> Vec<String>) -> Self {
+        let mut postings = HashMap::<String, Vec<(usize, usize)>>::new();
+        let mut lengths = vec![];
+        for (i, text) in texts.iter().enumerate() {
+            let terms = analyze(text);
+            lengths.push(terms.len());
+            for t in terms {
+                let p = postings.entry(t).or_default();
+                if let Some((id, n)) = p.last_mut()
+                    && *id == i
+                {
+                    *n += 1
+                } else {
+                    p.push((i, 1))
+                }
+            }
+        }
+        let avg = lengths.iter().sum::<usize>().max(1) as f64 / lengths.len().max(1) as f64;
+        Self {
+            postings,
+            lengths,
+            avg,
+        }
+    }
+    pub fn rank(&self, terms: Vec<String>) -> Vec<usize> {
+        let n = self.lengths.len();
+        let mut scores = vec![0.; n];
+        for term in terms.into_iter().collect::<BTreeSet<_>>() {
+            if let Some(rows) = self.postings.get(&term) {
+                let idf = ((n as f64 + 1.) / (rows.len() as f64 + 0.5)).ln();
+                for &(i, f) in rows {
+                    let f = f as f64;
+                    scores[i] += idf * f * 2.2
+                        / (f + 1.2 * (0.25 + 0.75 * self.lengths[i] as f64 / self.avg));
+                }
+            }
+        }
+        order(&scores)
+    }
+}
+pub fn dense(vectors: &[Vec<f32>], query: &[f32]) -> Vec<usize> {
+    order(
+        &vectors
+            .iter()
+            .map(|v| 1. + f64::from(v.iter().zip(query).map(|(a, b)| a * b).sum::<f32>()))
+            .collect::<Vec<_>>(),
+    )
+}
+pub fn fuse(left: &[usize], right: &[usize], size: usize) -> Vec<usize> {
+    let mut scores = vec![0.; size];
+    for list in [left, right] {
+        for (i, &id) in list.iter().take(1000).enumerate() {
+            scores[id] += 1. / (61. + i as f64);
+        }
+    }
+    order(&scores)
+}
+impl<'a> Corpus<'a> {
+    pub fn new(graph: &'a Graph) -> Self {
+        let (ids, texts) = graph
+            .entries
+            .iter()
+            .filter_map(|(id, e)| match &e.data {
+                Data::Memory { text } => Some((id.as_str(), text.as_str())),
+                _ => None,
+            })
+            .unzip();
+        Self { graph, ids, texts }
+    }
+    pub fn results(
+        &self,
+        direct: Vec<usize>,
+        expand: bool,
+        exclude: &[String],
+        limit: usize,
+    ) -> Results<'a> {
+        let mut candidates = vec![];
+        let mut paths = HashMap::new();
+        if expand {
+            let mut best = vec![0.; self.ids.len()];
+            for (rank, &i) in direct.iter().take(20).enumerate() {
+                let from = self.ids[i];
+                for (link, e) in self.graph.incident(from) {
+                    if let Data::Link {
+                        from: src,
+                        to,
+                        weight,
+                        kind,
+                    } = &e.data
+                        && src == from
+                        && to != from
+                        && kind != "next"
+                        && *weight > 0.
+                        && let Ok(j) = self.ids.binary_search(&to.as_str())
+                    {
+                        let s = weight / (rank + 1) as f64;
+                        if s > best[j] {
+                            best[j] = s;
+                            paths.insert(j, Via::Link { from, link });
+                        }
+                    }
+                }
+            }
+            for (rank, i) in order(&best).into_iter().enumerate() {
+                candidates.push((i, best[i] / (rank + 1) as f64));
+            }
+        }
+        let mut score = vec![0.; self.ids.len()];
+        let mut tie = vec![usize::MAX; self.ids.len()];
+        for (rank, i) in direct.into_iter().enumerate() {
+            score[i] = 1. / (rank + 1) as f64;
+            tie[i] = rank;
+        }
+        for (i, s) in candidates {
+            score[i] += s;
+        }
+        let mut ranked = order(&score);
+        ranked.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(tie[a].cmp(&tie[b])));
+        ranked.retain(|&i| !exclude.iter().any(|x| x == self.ids[i]));
+        let limited = ranked.len() > limit;
+        let items = ranked
+            .into_iter()
+            .take(limit)
+            .map(|i| {
+                let id = self.ids[i];
+                Hit {
+                    id,
+                    entry: &self.graph.entries[id],
+                    via: paths.remove(&i),
+                }
+            })
+            .collect();
+        Results { items, limited }
+    }
+}

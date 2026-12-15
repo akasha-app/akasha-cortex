@@ -1,6 +1,7 @@
 mod inspect;
 mod pipeline;
 mod root;
+mod search;
 
 use graph::Graph;
 use serde::Deserialize;
@@ -15,6 +16,10 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recall {
+    profile: Option<String>,
+    #[serde(default)]
+    ids_only: bool,
+    baseline: Option<Vec<String>>,
     cue: Option<String>,
     from: Option<String>,
     version: Option<i64>,
@@ -45,11 +50,7 @@ fn storage_error(error: store::Error) -> &'static str {
     }
 }
 
-enum Request {
-    Recall(Recall),
-    Inspect(inspect::Query),
-}
-fn request(cmd: &str) -> Result<Request> {
+fn query(cmd: &str) -> Result<Value> {
     const MAX: u64 = 1 << 20;
     let mut bytes = Vec::new();
     io::stdin()
@@ -64,31 +65,41 @@ fn request(cmd: &str) -> Result<Request> {
     if !bytes.trim_ascii_start().starts_with(b"{") {
         return Err("invalid_request");
     }
-    match cmd {
-        "recall" => serde_json::from_slice(&bytes).map(Request::Recall),
-        "inspect" => serde_json::from_slice(&bytes).map(Request::Inspect),
-        _ => return Err("invalid_command"),
+    if cmd == "inspect" {
+        let q = serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?;
+        return inspect::inspect(&Store::open(&root::database()?).map_err(storage_error)?, q);
     }
-    .map_err(|_| "invalid_request")
-}
-fn query(cmd: &str) -> Result<Value> {
-    let request = request(cmd)?;
-    let store = Store::open(&root::database()?).map_err(storage_error)?;
-    match request {
-        Request::Inspect(q) => inspect::inspect(&store, q),
-        Request::Recall(q) => {
-            let graph = store.load().map_err(storage_error)?;
-            check_version(&graph, q.version)?;
-            let seed = match (q.cue.as_deref(), q.from.as_deref()) {
-                (Some(cue), None) => recall::Seed::Cue(cue),
-                (None, Some(id)) => recall::Seed::From(id),
-                _ => return Err("invalid_request"),
-            };
-            let mut result = json!(recall::recall(&graph, seed, &q.exclude, limit(q.limit)?)?);
-            result["version"] = json!(graph.version);
-            Ok(result)
+    let mut queries = vec![];
+    let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();
+    loop {
+        let rest = bytes[stream.byte_offset()..].trim_ascii_start();
+        if rest.is_empty() {
+            break;
         }
+        if !rest.starts_with(b"{") {
+            return Err("invalid_request");
+        }
+        queries.push(
+            stream
+                .next()
+                .ok_or("invalid_request")?
+                .map_err(|_| "invalid_request")?,
+        );
     }
+    let graph = Store::open(&root::database()?)
+        .map_err(storage_error)?
+        .load()
+        .map_err(storage_error)?;
+    let mut search = search::Search::default();
+    let mut iter = queries.into_iter().peekable();
+    while let Some(q) = iter.next() {
+        let v = search.run(&graph, q)?;
+        if iter.peek().is_none() {
+            return Ok(v);
+        }
+        writeln!(io::stdout().lock(), "{v}").map_err(|_| "output_error")?;
+    }
+    Err("invalid_request")
 }
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
