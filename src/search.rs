@@ -29,9 +29,7 @@ impl Search {
         if self.dense.is_none() {
             let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
                 .map_err(|_| "model_error")?;
-            let vectors = encoder
-                .passages(&docs.texts)
-                .map_err(|_| "embedding_error")?;
+            let vectors = encoder.index(&docs.texts).map_err(|_| "embedding_error")?;
             self.dense = Some((encoder, recall::search::Vectors::new(vectors)));
         }
         let (encoder, vectors) = self.dense.as_mut().unwrap();

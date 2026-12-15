@@ -12,6 +12,7 @@ use store::Store;
 struct Query {
     from: Option<String>,
     no_random: bool,
+    dense: bool,
     seed: Option<u64>,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
@@ -22,6 +23,10 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     let mut q = Query::default();
     let mut file = None;
     while let Some(flag) = args.next() {
+        if flag == "--dense" && !q.dense {
+            q.dense = true;
+            continue;
+        }
         if flag == "--no-random" && !q.no_random {
             q.no_random = true;
             continue;
@@ -99,7 +104,21 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             (draw("start") % docs.texts.len() as u64) as usize
         }
     };
-    let mut neighbors = docs.neighborhood(seed);
+    let mut neighbors = if q.dense {
+        #[cfg(not(feature = "local-search"))]
+        return Err("local_search_disabled");
+        #[cfg(feature = "local-search")]
+        {
+            let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
+                .map_err(|_| "model_error")?;
+            let vectors = recall::search::Vectors::new(
+                encoder.index(&docs.texts).map_err(|_| "embedding_error")?,
+            );
+            docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed)))
+        }
+    } else {
+        docs.neighborhood(seed)
+    };
     let mut random = None;
     if n > 1 && !q.no_random {
         let seen: BTreeSet<_> = neighbors.iter().take(n).map(|(id, _)| *id).collect();

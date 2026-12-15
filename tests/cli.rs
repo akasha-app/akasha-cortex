@@ -394,6 +394,9 @@ fn compare_local_profiles() {
         ]}),
         true,
     );
+    let neighbors = explore(p, &["--from", "shipping", "--dense", "--no-random"], true);
+    assert_eq!(neighbors["items"][0]["id"], "shipping");
+    assert!(neighbors["items"].as_array().unwrap().len() > 1);
     let profiles = [
         "classic",
         "lexical",

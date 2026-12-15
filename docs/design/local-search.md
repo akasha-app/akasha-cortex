@@ -46,6 +46,7 @@ An optional `cortex.json` in the selected directory overrides these defaults:
 
 ```json
 {
+  "center_languages": true,
   "query_prefix": "query: ",
   "passage_prefix": "passage: ",
   "max_tokens": 512,
@@ -57,8 +58,16 @@ For [multilingual MiniLM](../../evaluation/bilingual/embeddings.md), use
 `{"query_prefix":"","passage_prefix":"","max_tokens":128}`.
 Switching models leaves the graph and existing links intact. The next
 semantic operation computes missing vectors on demand. Returning to the
-previous model can reuse its cache. The bilingual benchmark's experimental
-language centering is separate from the CLI.
+previous model can reuse its cache. By default, semantic recall, hybrid link creation and dense exploration
+use the query prefix on both sides. Each snapshot estimates separate
+means for Japanese-script texts and other texts with ASCII letters.
+Kana or a common CJK ideograph takes precedence. This is a script
+heuristic for Japanese and English. It can misclassify Chinese, names
+and mixed texts. With at least two texts per group, subtract the matching
+mean and normalize again. Keep raw vectors for unclassified texts,
+degenerate residuals or insufficient groups. Scoped exploration fits
+only the visible corpus. Only raw vectors are cached. Set
+`center_languages` to false for uncentered query/passage encoding.
 
 For the original FP32 benchmark, set `CORTEX_E5` to the
 [pinned ONNX directory](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx)

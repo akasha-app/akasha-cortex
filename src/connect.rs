@@ -59,7 +59,7 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
             language::Encoder::open(path.parent().unwrap()).map_err(|_| "model_error")?;
         Some(recall::search::Vectors::new(
             encoder
-                .passages(&corpus.texts)
+                .index(&corpus.texts)
                 .map_err(|_| "embedding_error")?,
         ))
     } else {

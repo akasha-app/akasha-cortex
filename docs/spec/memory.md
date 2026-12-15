@@ -76,13 +76,13 @@ link can be reweighted or removed like any other association. The
 Use `cortex mutate --connect METHOD` to select a policy explicitly.
 This also opts new unkeyed additions into initialization.
 
-| Method  | Effect on all pending origins in this store                                                             |
-| ------- | ------------------------------------------------------------------------------------------------------- |
-| lexical | Rank by BM25.                                                                                           |
-| hybrid  | Fuse lexical ranks with local passage-to-passage E5 ranks. Requires the local-search build and encoder. |
-| random  | Sample destinations for an experimental control.                                                        |
-| none    | Mark complete without adding routes.                                                                    |
-| defer   | Keep pending for another invocation.                                                                    |
+| Method  | Effect on all pending origins in this store                                                |
+| ------- | ------------------------------------------------------------------------------------------ |
+| lexical | Rank by BM25.                                                                              |
+| hybrid  | Fuse lexical ranks with local semantic ranks. Requires the local-search build and encoder. |
+| random  | Sample destinations for an experimental control.                                           |
+| none    | Mark complete without adding routes.                                                       |
+| defer   | Keep pending for another invocation.                                                       |
 
 For a repeatable random control, use `cortex mutate --connect random --seed 1`.
 The unsigned 64-bit seed applies only to random initialization. The same
@@ -236,6 +236,7 @@ An empty result only describes this step. No read changes graph weights.
 ```sh
 cortex explore
 cortex explore --from b --limit 10
+cortex explore --dense --no-random
 cortex explore --sources-from scope.json --version 8
 ```
 
@@ -254,13 +255,13 @@ empty lists. An absent or out-of-scope explicit seed returns `missing_memory`.
 One snapshot supplies `version`, `items`, `links` and `limited`. The seed
 comes first. Alternate distinct adjacent memories in ID order with
 unconnected BM25 matches for the seed text, then exhaust the remaining
-list up to the budget. This local read uses no embedding model. It
+list up to the budget. The default uses no model. With `--dense`, use [local semantic ranking](../design/local-search.md) instead of BM25 on the scoped snapshot. Exploration
 includes incoming, outgoing, disabled, parallel and document-order edges
 between the seed and returned memories. An item need not have a stored link.
 
 When space permits, one unlinked memory sampled outside the displayed
 neighborhood carries `"discovery":"random"`. It can displace a secondary
-lexical hit. Use `--no-random` to omit it. Seed sampling is independent.
+search hit. Use `--no-random` to omit it. Seed sampling is independent.
 
 A source list filters memories and edges by their own source before
 ranking. Unattributed records are excluded. A scoped view can miss links

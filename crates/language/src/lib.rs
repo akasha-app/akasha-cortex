@@ -72,6 +72,7 @@ fn model_path(dir: &Path, selected: Option<PathBuf>, legacy: Option<PathBuf>) ->
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default, deny_unknown_fields)]
 struct Settings {
+    center_languages: bool,
     query_prefix: String,
     passage_prefix: String,
     max_tokens: usize,
@@ -80,6 +81,7 @@ struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            center_languages: true,
             query_prefix: "query: ".into(),
             passage_prefix: "passage: ".into(),
             max_tokens: 512,
@@ -113,7 +115,11 @@ fn width(shape: &[i64]) -> Result<usize> {
     }
 }
 
+mod centering;
+use centering::Centering;
+
 pub struct Encoder {
+    calibration: Centering,
     settings: Settings,
     width: usize,
     session: Session,
@@ -185,6 +191,7 @@ impl Encoder {
         let db = Connection::open(file)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
         Ok(Self {
+            calibration: Centering::default(),
             settings,
             width,
             session,
@@ -259,11 +266,31 @@ impl Encoder {
         Ok(result)
     }
     pub fn query(&mut self, text: &str) -> Result<Vec<f32>> {
-        Ok(self
+        let raw = self
             .encode_uncached(&[&format!("{}{text}", self.settings.query_prefix)])?
-            .remove(0))
+            .remove(0);
+        Ok(self.calibration.apply(text, raw))
+    }
+    /// Fit on this snapshot only. The cache contains uncentered vectors.
+    pub fn index(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        let mut vectors = self.cached(texts, self.settings.center_languages)?;
+        self.calibration = if self.settings.center_languages {
+            Centering::fit(texts, &mut vectors)
+        } else {
+            Centering::default()
+        };
+        Ok(vectors)
     }
     pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        self.calibration = Centering::default();
+        self.cached(texts, false)
+    }
+    fn cached(&mut self, texts: &[&str], symmetric: bool) -> Result<Vec<Vec<f32>>> {
+        let prefix = if symmetric {
+            self.settings.query_prefix.clone()
+        } else {
+            self.settings.passage_prefix.clone()
+        };
         let mut out = Vec::with_capacity(texts.len());
         for batch in texts.chunks(192) {
             let mut missing = vec![];
@@ -271,6 +298,7 @@ impl Encoder {
                 let key = self
                     .model
                     .clone()
+                    .chain_update([u8::from(symmetric)])
                     .chain_update(text.as_bytes())
                     .finalize()
                     .to_vec();
@@ -295,10 +323,7 @@ impl Encoder {
             if missing.is_empty() {
                 continue;
             }
-            let prefixed: Vec<_> = missing
-                .iter()
-                .map(|m| format!("{}{}", self.settings.passage_prefix, m.2))
-                .collect();
+            let prefixed: Vec<_> = missing.iter().map(|m| format!("{prefix}{}", m.2)).collect();
             let vectors =
                 self.encode_uncached(&prefixed.iter().map(String::as_str).collect::<Vec<_>>())?;
             let tx = self.db.transaction()?;
@@ -316,6 +341,33 @@ impl Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn centers_queries_and_documents_in_the_same_space() {
+        let texts = ["one", "two", "日本語 A", "仮名"];
+        let mut v = vec![vec![2., 1.], vec![0., 1.], vec![2., 9.], vec![0., 9.]];
+        let c = Centering::fit(&texts, &mut v);
+        assert_eq!(
+            v,
+            vec![vec![1., 0.], vec![-1., 0.], vec![1., 0.], vec![-1., 0.]]
+        );
+        assert_eq!(c.apply("日本語", vec![2., 9.]), v[2]);
+        assert_eq!(c.apply("123", vec![0., 1.]), vec![0., 1.]);
+    }
+    #[test]
+    fn small_or_collapsed_groups_stay_finite() {
+        for texts in [
+            vec![],
+            vec!["a", "b"],
+            vec!["あ", "b"],
+            vec!["あ", "い", "a", "b"],
+        ] {
+            let mut v = vec![vec![1., 0.]; texts.len()];
+            let raw = v.clone();
+            let c = Centering::fit(&texts, &mut v);
+            assert_eq!(v, raw);
+            assert_eq!(c.apply("あ", vec![1., 0.]), vec![1., 0.]);
+        }
+    }
     #[test]
     fn model_selection_prefers_explicit_then_legacy_then_local_int8() {
         let root = Path::new("store");
