@@ -17,7 +17,7 @@ fn draw(n: usize, label: &str) -> u64 {
     u64::from_str_radix(&digest[..16], 16).unwrap()
 }
 
-fn snapshot() -> Graph {
+pub fn snapshot() -> Graph {
     let response = super::cli(&["inspect"], r#"{"limit":1000}"#).remove(0);
     assert!(response["next"].is_null());
     let entries = response["items"]

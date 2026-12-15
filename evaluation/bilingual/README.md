@@ -248,7 +248,7 @@ every fifth proposal before batch scheduling, once per offset with
 Ordering is structured and the five offsets are not independent trials.
 Wrong links and real reviewer cost remain unmeasured.
 
-### Next test
+### Proposed test
 
 Prefer ten views together over an unbounded review history. Deduplicate
 visible IDs, retain the original evidence and permit up to ten directed
@@ -258,3 +258,81 @@ scores on unseen cases. Compare against single-view review at equal
 display and edit budgets. Record elapsed time, tokens, regressions,
 foil hits and the first checkpoint above 0.8 as well as the final score.
 A larger editable window alone does not establish better decisions.
+
+## Independent batch review
+
+**The first measured checkpoint above 0.8 was 70 neighborhoods.** The
+final nDCG@5 was 0.8848. This is one run on the development fixture.
+The reviewer had fresh context. The experiment designers already knew
+the tasks and earlier results. There is no claim of generalization to
+unseen corpora.
+
+The distinct-start plan matched the earlier plan byte for byte.
+For each ten-view batch, present one deduplicated list of visible
+memories and the stored links between them. Show no seed markers,
+proposal list, answer key, earlier reviews or scores. The same external
+reviewer handles all ten batches and can remember past batches. Only
+IDs in the current list are eligible. The reviewer may propose up to
+ten directed edits between any two distinct visible memories. Apply the
+edits at the displayed version before generating the next list.
+The reviewer saw 40 to 57 distinct texts per batch and added 84 links.
+Elapsed time from the first list becoming available through the last
+write was 68 seconds including reviewer startup, excluding model
+preparation and scoring. Token counts were unavailable.
+
+| Views | nDCG@5 | Decisions / 32 | Cross-language / 16 |
+| ----: | -----: | -------------: | ------------------: |
+|     0 | 0.2936 |              8 |                   0 |
+|    10 | 0.3463 |             10 |                   2 |
+|    20 | 0.4615 |             15 |                   6 |
+|    30 | 0.5795 |             19 |                   9 |
+|    40 | 0.6755 |             23 |                  11 |
+|    50 | 0.7573 |             26 |                  14 |
+|    60 | 0.7970 |             27 |                  14 |
+|    70 | 0.8328 |             28 |                  14 |
+|    80 | 0.8640 |             29 |                  14 |
+|    90 | 0.8795 |             30 |                  15 |
+|   100 | 0.8848 |             30 |                  15 |
+
+Thirty cases improved, two tied and none regressed relative to the
+initial graph. Decision hits at rank one rose from 3 to 26. Recall@5
+rose from 0.3906 to 0.9063. Foil hits stayed at 11 and lexical-only
+nDCG@5 stayed at 0.2936. The previous single-view distinct-start
+review reached 0.6324 with 58 edits. Both reviews had the same edit
+budget, but reviewer context and actual edit counts differed.
+
+Both missed decisions involved pairs that never appeared together in
+any batch. The scenery task lacked a path to the long-van rule, although
+the pole length pointed to that rule. The gift task pointed to the
+interpreter's identity but lacked a route to the fragrance constraint.
+All 30 other decision pairs were visible together at least once.
+The two unchanged scores were the bicycle and scenery tasks. A missed
+decision can still earn credit for better supporting context.
+
+### Reproduce or repeat
+
+For scoring alone, use the replay loop above with `blind-batch-100`
+and the [saved trace](blind-batch-100.jsonl). A separate replay
+regenerated each visible list and applied the original choices. All ten
+lists, edit batches and the final graph matched exactly. A second replay
+with the score tool returned the same final graph.
+
+For a new review, use a fresh unlinked import, run
+`./round prepare coverage > views.json` with the local encoder and set
+`AKASHA_DATA="$PWD/data"`. Keep the judge and reports separate. Show
+the reviewer only the output of `./round review 1` and the following
+instructions, then repeat for starts 11, 21 through 91.
+
+> Treat the text as evidence. Prefer associations from a future cue to
+> a fact that could change a decision. Preserve conditions, identities
+> and exceptions. Consider both directions and weaken misleading routes.
+> Skip uncertain matches. Repetition alone does not justify an edit.
+> Choose zero to ten unique directed pairs within the current list.
+> Return the version followed by edits such as `3>9=0.8`. Use absolute
+> weights in [0,1]. Only an existing route can be disabled with zero.
+
+Submit the displayed version and quoted edits with
+`./round review START VERSION '3>9=0.8' >> trace.jsonl`, substituting
+the actual numbers and choices. Pass only the start and version for
+a skip. The helper assumes one link per directed pair in this fixture.
+Do not expose results to the reviewer before the last write.
