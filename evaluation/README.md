@@ -138,12 +138,12 @@ cat evaluation/trace.jsonl evaluation/continuation.jsonl | \
   (cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) > "$root/extended.jsonl"
 ```
 
-| Views | Mean nDCG@5 | Recall@5 | MRR@5 | Decision in five | Foil in five |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.6086 | 0.6719 | 0.8073 | 22 | 26 |
-| 150 | 0.6772 | 0.7031 | 0.8906 | 24 | 26 |
-| 170 | 0.6877 | 0.7188 | 0.9219 | 24 | 26 |
-| 200 | 0.6877 | 0.7188 | 0.9219 | 24 | 26 |
+| Views | Mean nDCG@5 | Recall@5 |  MRR@5 | Decision in five | Foil in five |
+| ----: | ----------: | -------: | -----: | ---------------: | -----------: |
+|   100 |      0.6086 |   0.6719 | 0.8073 |               22 |           26 |
+|   150 |      0.6772 |   0.7031 | 0.8906 |               24 |           26 |
+|   170 |      0.6877 |   0.7188 | 0.9219 |               24 |           26 |
+|   200 |      0.6877 |   0.7188 | 0.9219 |               24 |           26 |
 
 Nine case scores improved between 100 and 200, with 23 ties and no
 declines at the endpoint. Gains slowed from 0.1991 to 0.0791 over equal
@@ -158,3 +158,96 @@ each anchor to the two labeled targets with weights 1 and 0.9, then scores
 again. It consumes the answer key. Never give that store to a reviewer.
 The resulting nDCG of 0.9724 demonstrates ranking headroom. It is neither
 a performance estimate for dreams nor a theoretical upper bound.
+
+## Compare starting graphs
+
+Use a new blind directory and judge for every condition. Replace
+`./round init` in the preparation step with `./round init none`,
+`./round init random`, `./round init lexical` or `./round init hybrid`.
+The random control fixes seed 1. Hybrid initialization requires building
+the binary with `--features local-search` and configuring the
+[local encoder](../docs/design/local-search.md). For a model-free replay
+of the hybrid arm, initialize with `none` and apply the frozen synthetic
+routes before scoring. This reproduces the observed initial graph exactly.
+
+```sh
+(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./cortex mutate) \
+  < evaluation/hybrid-initial.jsonl
+```
+
+Run the blind protocol through seed 200 for each condition. Keep the
+six-item view, one edit opportunity per view and ten views per batch.
+The seeds select identical starting IDs across arms. Candidate memories
+can differ as initial links occupy view slots. Use each arm's own recorded
+edits. Replaying another arm's choices would miss this effect. Only
+initialization uses vectors. All scored graph lookups use `lexical_graph`.
+
+Each supplied trace starts from its matching initial store. Run
+`./score replay` in the fresh judge as above. Expect 42 lines per arm,
+two per checkpoint including zero. Use the combined trace above for lexical.
+The 0.6 crossing is the first observed checkpoint reaching that score.
+It was chosen after seeing the first lexical run. The four traces have
+one reviewer session each and cannot establish a population effect.
+
+### Initialization time
+
+To separate import cost from review time, emit the fixture once with
+`AKASHA_DATA="$PWD/data" ./round batch < year.md` in a prepared directory
+with a copy of the document. Time the release binary on this batch with
+`./cortex mutate --connect METHOD`, adding `--seed 1` only for random.
+Use a fresh private data root each time. For the cached variant, copy
+only the completed synthetic embedding cache into a fresh private cortex
+directory before timing. Check the full graph against its reference.
+The following medians cover five runs per method, including process
+startup and database creation. The corpus contains 128 short paragraphs.
+File cache state and machine load were uncontrolled.
+
+| Initialization                 | Median ms | Initial pairs |
+| ------------------------------ | --------: | ------------: |
+| None                           |       5.4 |             0 |
+| Random                         |      11.8 |           256 |
+| Lexical                        |       6.5 |           255 |
+| Hybrid, empty vector cache     |     770.2 |           256 |
+| Hybrid, populated vector cache |     671.5 |           256 |
+
+The cache avoids passage inference. It still incurs encoder startup,
+index construction and pair scoring. The difference between these
+medians is not a direct measurement of inference time. Avoid extrapolating
+the ratio to large stores or long documents.
+
+### Reading the learning curves
+
+Use [none.jsonl](none.jsonl), [random.jsonl](random.jsonl) and
+[hybrid.jsonl](hybrid.jsonl) for their respective replay inputs.
+The lexical condition retains its original two files. Each recorded
+graph and every ranking was checked by replay. Compare the first
+crossing of 0.6 alongside the mean of the 21 checkpoint scores. The
+latter reflects what a caller would see if it stopped at a uniformly
+chosen checkpoint. It includes the initial advantage or penalty.
+
+| Starting links | 0 views |     50 |    100 |    150 |    200 | Mean over checkpoints | First ≥ 0.6 |
+| -------------- | ------: | -----: | -----: | -----: | -----: | --------------------: | ----------: |
+| None           |  0.4095 | 0.5274 | 0.5807 | 0.6659 | 0.6664 |                0.5743 |         120 |
+| Random         |  0.3367 | 0.4415 | 0.4752 | 0.4934 | 0.4939 |                0.4552 |           — |
+| Lexical        |  0.4095 | 0.5130 | 0.6086 | 0.6772 | 0.6877 |                0.5850 |          90 |
+| Hybrid         |  0.3687 | 0.4816 | 0.5563 | 0.6321 | 0.6356 |                0.5373 |         150 |
+
+The entries are mean nDCG@5 over 32 cases. At 200 views the decision
+memory ranked first in 17, 10, 18 and 16 cases respectively. Hybrid
+gained 0.2669 from a lower start. It set 87 routes to zero in 163 edits.
+These results favor keeping lexical initialization as the default for
+this workload. They do not establish that storing lexical routes matters
+more than session variation. No semantic query encoder participated in
+the scored lookups.
+
+An empty starting graph still gets lexical suggestions at review time.
+It has no stored routes to weaken. Its reviewer created 76 links. In
+contrast, 134 of 173 random-arm edits set a link to zero. A budget of
+one edit per view makes cleaning up a poor guess compete directly with
+adding a useful route. Broader edit budgets could change this result.
+
+The agents worked in different sessions and experienced different
+terminal delays. Use view counts for the review budget. Setup timings
+measure a separate part of the cost. They cannot support a precise
+end-to-end break-even time. The English-only corpus and lexical cues
+also limit conclusions about multilingual paraphrase search.

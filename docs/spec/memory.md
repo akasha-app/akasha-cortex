@@ -84,6 +84,11 @@ This also opts new unkeyed additions into initialization.
 | none    | Mark complete without adding routes.                                                                    |
 | defer   | Keep pending for another invocation.                                                                    |
 
+For a repeatable random control, use `cortex mutate --connect random --seed 1`.
+The unsigned 64-bit seed applies only to random initialization. The same
+ordered corpus and binary produce the same shuffle. This option is
+independent of the seed used by `explore`.
+
 A separate final JSON line reports `method`, `version`, `created`, `pending`
 and, when work was drained, `processed`. It appears for explicit policies
 or when the default creates links. Use its version for subsequent edits.
