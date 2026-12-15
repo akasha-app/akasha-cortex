@@ -72,7 +72,7 @@ fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Resul
             return Err("invalid_request");
         }
         // Keyed documents are self-contained. No read of the live graph is needed.
-        let additions = mutate::prepare(&Graph::default(), batch)?;
+        let additions = mutate::prepare(Graph::default(), batch)?;
         let digest = fragment::fingerprint(
             &serde_json::to_vec(&additions.entries).map_err(|_| "invalid_request")?,
         );
@@ -85,11 +85,11 @@ fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Resul
         Ok(json!({"version":version,"applied":applied,"key":key}))
     } else {
         let graph = store.load().map_err(storage_error)?;
-        let proposed = mutate::prepare(&graph, batch)?;
+        let proposed = mutate::prepare(graph, batch)?;
         store
             .commit_with_initialization(&proposed, initialize)
             .map_err(storage_error)?;
-        Ok(json!({"version":graph.version+1}))
+        Ok(json!({"version":proposed.version+1}))
     }
 }
 

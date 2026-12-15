@@ -142,6 +142,12 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
             .as_ref()
             .is_some_and(|f| f.iter().any(|k| k == "outgoing")),
     };
+    fn page(version: i64, items: Vec<Value>, next: Value) -> Value {
+        let mut result = json!({"version":version});
+        result["items"] = Value::Array(items);
+        result["next"] = next;
+        result
+    }
     let mut items = Vec::new();
     let mut last = Value::Null;
     let mut next = Value::Null;
@@ -161,9 +167,8 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                     next = last.take();
                     return Ok(false);
                 }
-                let page = json!({"version":version,"items":items,"next":last});
+                let page = page(version, std::mem::take(&mut items), last.take());
                 writeln!(std::io::stdout().lock(), "{page}").map_err(|_| store::Error::Storage)?;
-                items.clear();
             }
             last = item["id"].clone();
             items.push(project(item, &q.fields));
@@ -177,5 +182,5 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
         }
         return Ok(result);
     }
-    Ok(json!({"version":version,"items":items,"next":next}))
+    Ok(page(version, items, next))
 }

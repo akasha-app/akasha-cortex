@@ -53,7 +53,8 @@ impl Store {
             let mut stmt = tx.prepare(CURRENT)?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
-                let entry: graph::Entry = serde_json::from_str(&row.get::<_, String>(1)?)?;
+                let entry: graph::Entry =
+                    serde_json::from_str(row.get_ref(1)?.as_str().map_err(|_| Error::Storage)?)?;
                 if let graph::Data::Link {
                     kind, from, weight, ..
                 } = entry.data
@@ -88,9 +89,12 @@ impl Store {
         ])?;
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
-            let body: Option<String> = row.get(2)?;
+            let body = row
+                .get_ref(2)?
+                .as_str_or_null()
+                .map_err(|_| Error::Storage)?;
             let mut item = match body {
-                Some(body) => serde_json::from_str(&body)?,
+                Some(body) => serde_json::from_str(body)?,
                 None => serde_json::json!({"rev":row.get::<_,i64>(1)?,"type":"retired"}),
             };
             if s.degree {
@@ -194,7 +198,7 @@ impl Store {
         while let Some(row) = rows.next()? {
             graph.entries.insert(
                 row.get(0)?,
-                serde_json::from_str(&row.get::<_, String>(1)?)?,
+                serde_json::from_str(row.get_ref(1)?.as_str().map_err(|_| Error::Storage)?)?,
             );
         }
         Ok(graph)
@@ -213,11 +217,11 @@ impl Store {
         let mut rows = statement.query(params![id, after, limit])?;
         let mut history = Vec::new();
         while let Some(row) = rows.next()? {
-            let body: Option<String> = row.get(1)?;
-            history.push((
-                row.get(0)?,
-                body.as_deref().map(serde_json::from_str).transpose()?,
-            ));
+            let body = row
+                .get_ref(1)?
+                .as_str_or_null()
+                .map_err(|_| Error::Storage)?;
+            history.push((row.get(0)?, body.map(serde_json::from_str).transpose()?));
         }
         Ok(history)
     }

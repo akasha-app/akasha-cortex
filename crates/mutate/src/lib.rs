@@ -48,29 +48,33 @@ fn checked_weight(weight: f64) -> Result<f64, &'static str> {
     Ok(weight)
 }
 
-fn retire_links(g: &mut Graph, id: &str, rev: i64) -> Result<(), &'static str> {
-    let mut obsolete = Vec::new();
-    for (key, link) in g.incident(id) {
+fn retire_links(
+    g: &mut Graph,
+    id: &str,
+    rev: i64,
+    retired: &mut BTreeSet<String>,
+) -> Result<(), &'static str> {
+    for (key, link) in g.entries.extract_if(
+        ..,
+        |_, e| matches!(&e.data, Data::Link {from,to,..} if from == id || to == id),
+    ) {
         if link.rev == rev {
             return Err("conflicting_changes");
         }
-        obsolete.push(key.to_owned());
-    }
-    for key in obsolete {
-        g.entries.remove(&key);
+        retired.insert(key);
     }
     Ok(())
 }
 
-pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
+pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
     if batch.changes.is_empty() {
         return Err("empty_batch");
     }
-    if batch.base.is_some_and(|v| v != base.version) {
+    if batch.base.is_some_and(|v| v != g.version) {
         return Err("stale_version");
     }
-    let mut g = base.clone();
-    let rev = base.version.checked_add(1).ok_or("version_exhausted")?;
+    let mut retired = BTreeSet::new();
+    let rev = g.version.checked_add(1).ok_or("version_exhausted")?;
     let mut touched = BTreeSet::new();
     for change in batch.changes {
         let id = match &change {
@@ -78,44 +82,42 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
             | Change::Replace { id, .. }
             | Change::Link { id, .. }
             | Change::Weight { id, .. }
-            | Change::Remove { id } => id.clone(),
+            | Change::Remove { id } => id,
         };
         if id.trim().is_empty() || !touched.insert(id.clone()) {
             return Err("invalid_id");
         }
         if matches!(change, Change::Add { .. } | Change::Link { .. }) {
-            if base.entries.contains_key(&id) {
+            if g.entries.contains_key(id) || retired.contains(id) {
                 return Err("duplicate_id");
             }
         } else if batch.base.is_none() {
             return Err("base_required");
         }
         let adding = matches!(change, Change::Add { .. });
-        let (data, source) = match change {
-            Change::Add { text, source, .. } | Change::Replace { text, source, .. } => {
+        let (id, data, source) = match change {
+            Change::Add { id, text, source } | Change::Replace { id, text, source } => {
                 if text.trim().is_empty() {
                     return Err("empty_text");
                 }
-                if base.entries.contains_key(&id) {
+                if !adding {
                     if !matches!(
                         g.entries.get(&id).map(|e| &e.data),
                         Some(Data::Memory { .. })
                     ) {
                         return Err("missing_memory");
                     }
-                    retire_links(&mut g, &id, rev)?;
-                } else if !adding {
-                    return Err("missing_memory");
+                    retire_links(&mut g, &id, rev, &mut retired)?;
                 }
-                (Data::Memory { text }, source)
+                (id, Data::Memory { text }, source)
             }
             Change::Link {
+                id,
                 from,
                 to,
                 kind,
                 weight,
                 source,
-                ..
             } => {
                 for key in [&from, &to] {
                     if !matches!(
@@ -126,6 +128,7 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
                     }
                 }
                 (
+                    id,
                     Data::Link {
                         from,
                         to,
@@ -135,7 +138,7 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
                     source,
                 )
             }
-            Change::Weight { weight, .. } => {
+            Change::Weight { id, weight } => {
                 let entry = g.entries.get_mut(&id).ok_or("missing_link")?;
                 let Data::Link {
                     weight: current, ..
@@ -147,9 +150,9 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
                 entry.rev = rev;
                 continue;
             }
-            Change::Remove { .. } => {
+            Change::Remove { id } => {
                 g.entries.remove(&id).ok_or("missing_entry")?;
-                retire_links(&mut g, &id, rev)?;
+                retire_links(&mut g, &id, rev, &mut retired)?;
                 continue;
             }
         };
@@ -170,7 +173,7 @@ pub fn prepare(base: &Graph, batch: Batch) -> Result<Graph, &'static str> {
 mod tests {
     use super::*;
     fn change(g: &Graph, s: &str) -> Result<Graph, &'static str> {
-        prepare(g, serde_json::from_str(s).unwrap())
+        prepare(g.clone(), serde_json::from_str(s).unwrap())
     }
     const CREATE: &str = r#"{"changes":[
  {"op":"add","id":"a","text":"Frost"},
@@ -203,6 +206,13 @@ mod tests {
             r#"{"base":1,"changes":[{"op":"replace","id":"a","text":"Spring"}]}"#,
         )
         .unwrap();
+        assert_eq!(
+            change(
+                &g,
+                r#"{"base":1,"changes":[{"op":"replace","id":"a","text":"Spring"},{"op":"add","id":"ab","text":"New"}]}"#
+            ),
+            Err("duplicate_id")
+        );
         assert_eq!(next.entries.len(), 2);
         assert_eq!(next.entries["a"].rev, 2);
         assert_eq!(next.entries["b"].rev, 1);
@@ -211,15 +221,21 @@ mod tests {
     fn change_weight_without_editing_the_memory() {
         let mut g = change(&Graph::default(), CREATE).unwrap();
         g.version = 1;
-        let next = change(
-            &g,
-            r#"{"base":1,"changes":[{"op":"weight","id":"ba","weight":0.8}]}"#,
+        let snapshot = g.clone();
+        let address = snapshot.entries.keys().next().unwrap().as_ptr();
+        let next = prepare(
+            snapshot,
+            serde_json::from_str(
+                r#"{"base":1,"changes":[{"op":"weight","id":"ba","weight":0.8}]}"#,
+            )
+            .unwrap(),
         )
         .unwrap();
         assert!(matches!(
             next.entries["ba"].data,
             Data::Link { weight: 0.8, .. }
         ));
+        assert_eq!(next.entries.keys().next().unwrap().as_ptr(), address);
         assert_eq!(next.entries["b"], g.entries["b"]);
         assert_eq!(
             change(
