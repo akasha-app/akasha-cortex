@@ -12,6 +12,7 @@ use store::Store;
 struct Query {
     from: Option<String>,
     no_random: bool,
+    seed: Option<u64>,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
     version: Option<i64>,
@@ -33,6 +34,9 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
                 .ok_or("invalid_request")
         };
         match flag.to_str() {
+            Some("--seed") if q.seed.is_none() => {
+                q.seed = Some(string()?.parse().map_err(|_| "invalid_request")?)
+            }
             Some("--from") if q.from.is_none() => q.from = Some(string()?.to_owned()),
             Some("--source") if file.is_none() => {
                 q.sources
@@ -78,14 +82,21 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     }
     let mut out = json!({"version":graph.version,"items":[],"links":[],"limited":false});
     let docs = recall::search::Corpus::new(&graph);
+    let state = RandomState::new();
+    let draw = |label: &str| match q.seed {
+        None => state.hash_one(label),
+        Some(seed) => {
+            let hash = fragment::fingerprint(format!("{seed}:{label}").as_bytes());
+            u64::from_str_radix(&hash[..16], 16).unwrap()
+        }
+    };
     let seed = match q.from {
         Some(id) => docs.position(&id).ok_or("missing_memory")?,
         None => {
             if docs.texts.is_empty() {
                 return Ok(out);
             }
-            // A new randomized hash key per invocation gives isolated memories a turn.
-            RandomState::new().hash_one(graph.version) as usize % docs.texts.len()
+            (draw("start") % docs.texts.len() as u64) as usize
         }
     };
     let mut neighbors = docs.neighborhood(seed);
@@ -97,13 +108,12 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             .filter(|(_, links)| !links.is_empty())
             .map(|(id, _)| *id)
             .collect();
-        let state = RandomState::new();
         random = docs
             .ids()
             .iter()
             .copied()
             .filter(|id| !seen.contains(id) && !linked.contains(id))
-            .min_by_key(|id| state.hash_one(id));
+            .min_by_key(|id| draw(&format!("neighbor:{id}")));
         if let Some(id) = random {
             if neighbors.len() < n {
                 neighbors.push((id, vec![]))

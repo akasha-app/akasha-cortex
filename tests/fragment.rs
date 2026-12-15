@@ -290,3 +290,21 @@ fn split_and_merge_survive_replaying_the_document() {
     assert_eq!(import(p, "job.md", text)["applied"], false);
     assert_eq!(inspect(p, json!({})), consolidated);
 }
+#[test]
+fn seeded_exploration_repeats_the_start_and_discovery() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    import(p, "sky.md", "sun\n\nmoon\n\nsand\n\nriver\n\nwind");
+    let sample = |seed: &str| run(p, &["explore", "--seed", seed], b"");
+    let first = sample("42");
+    assert!(first.status.success());
+    assert_eq!(first.stdout, sample("42").stdout);
+    assert!(
+        lines(&first)[0]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["discovery"] == "random")
+    );
+    assert!(!sample("bad").status.success());
+}
