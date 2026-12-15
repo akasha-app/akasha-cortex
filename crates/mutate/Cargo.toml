@@ -1,0 +1,11 @@
+[package]
+name = "akasha-cortex-mutate"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+graph.workspace = true
+serde.workspace = true
+[dev-dependencies]
+serde_json.workspace = true

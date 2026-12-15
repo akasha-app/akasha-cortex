@@ -10,6 +10,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "akasha-cortex-mutate"
+version = "0.0.0"
+dependencies = [
+ "akasha-cortex-graph",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "akasha-cortex-store"
 version = "0.0.0"
 dependencies = [
