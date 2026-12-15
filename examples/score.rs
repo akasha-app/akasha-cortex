@@ -1,0 +1,193 @@
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+mod support;
+use support::cli;
+
+#[derive(Deserialize)]
+struct Case {
+    group: String,
+    anchor: usize,
+    decision: usize,
+    context: usize,
+    foil: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ideal_and_empty_lists() {
+        let case = Case {
+            group: "sample".into(),
+            anchor: 0,
+            decision: 1,
+            context: 2,
+            foil: 3,
+        };
+        assert_eq!(measure(&case, &[1, 2]), [1., 1., 1., 1., 0.]);
+        assert_eq!(measure(&case, &[]), [0.; 5]);
+        let [ndcg, recall, mrr, hit, foil] = measure(&case, &[3, 1]);
+        assert!(ndcg > 0.4 && ndcg < 0.63);
+        assert_eq!([recall, mrr, hit, foil], [0.5, 0.5, 1., 1.]);
+        assert_eq!(measure(&case, &[4, 5, 6, 7, 8, 1]), [0.; 5]);
+    }
+}
+fn measure(c: &Case, hits: &[usize]) -> [f64; 5] {
+    let rank = |id| {
+        hits.iter()
+            .take(5)
+            .position(|&x| x == id)
+            .map(|i| (i + 1) as f64)
+    };
+    let gain = |id| rank(id).map_or(0., |r| 1. / (r + 1.).log2());
+    let d = rank(c.decision);
+    let b = rank(c.context);
+    let present = |r: Option<f64>| if r.is_some() { 1. } else { 0. };
+    [
+        (7. * gain(c.decision) + 3. * gain(c.context)) / (7. + 3. / 3f64.log2()),
+        (present(d) + present(b)) / 2.,
+        d.into_iter().chain(b).map(|r| 1. / r).fold(0., f64::max),
+        present(d),
+        present(rank(c.foil)),
+    ]
+}
+
+fn main() {
+    let root = std::env::current_dir().unwrap().join("data");
+    assert_eq!(
+        std::env::var_os("AKASHA_DATA").as_deref(),
+        Some(root.as_os_str())
+    );
+    assert!(root.join("cortex/graph.sqlite3").is_file());
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        score(None);
+        return;
+    }
+    assert_eq!(args, ["replay"]);
+    let input = std::io::read_to_string(std::io::stdin()).unwrap();
+    let batches: Vec<serde_json::Value> = input
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    validate(&batches);
+    assert_eq!(
+        cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"],
+        2
+    );
+    score(Some(0));
+    for (i, batch) in batches.iter().enumerate() {
+        if !batch["changes"].as_array().unwrap().is_empty() {
+            cli(&["mutate"], &batch.to_string());
+        }
+        score(Some(10 * (i + 1)));
+    }
+}
+
+fn validate(batches: &[serde_json::Value]) {
+    assert!(!batches.is_empty());
+    let mut expected = 2;
+    for batch in batches {
+        assert_eq!(batch["base"], expected);
+        let changes = batch["changes"].as_array().unwrap();
+        assert!(changes.len() <= 10);
+        assert!(
+            changes
+                .iter()
+                .all(|x| x["op"] == "weight" || x["op"] == "link")
+        );
+        if !changes.is_empty() {
+            expected += 1;
+        }
+    }
+}
+
+#[test]
+fn skips_are_not_generations() {
+    validate(&[
+        json!({"base":2,"changes":[]}),
+        json!({"base":2,"changes":[{"op":"weight"}]}),
+        json!({"base":3,"changes":[]}),
+    ]);
+}
+#[test]
+#[should_panic]
+fn cannot_replay_a_fragment_edit() {
+    validate(&[json!({"base":2,"changes":[{"op":"remove"}]})]);
+}
+
+fn score(views: Option<usize>) {
+    let texts: Vec<_> = include_str!("../evaluation/year.md")
+        .trim()
+        .split("\n\n")
+        .collect();
+    let cases: Vec<Case> = serde_json::from_str(include_str!("../evaluation/cases.json")).unwrap();
+    let snapshot = cli(&["inspect"], r#"{"type":"memory","limit":1000}"#).remove(0);
+    let version = &snapshot["version"];
+    let items = snapshot["items"].as_array().unwrap();
+    assert_eq!(items.len(), texts.len());
+    for (i, text) in texts.iter().enumerate() {
+        assert!(
+            items
+                .iter()
+                .any(|v| v["id"] == format!("m{i}") && v["text"] == *text),
+            "unexpected corpus"
+        );
+    }
+    for profile in ["lexical", "lexical_graph"] {
+        let requests = cases
+            .iter()
+            .map(|c| {
+                json!({
+                    "profile":profile, "version":version, "limit":5, "ids_only":true,
+                    "cue":texts[c.anchor], "exclude":[format!("m{}",c.anchor)]
+                })
+                .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let results = cli(&["recall"], &requests);
+        assert_eq!(results.len(), cases.len());
+        let mut unique = BTreeSet::new();
+        let mut totals = [0.; 5];
+        let mut groups = BTreeMap::<&str, (usize, f64)>::new();
+        let mut detail = vec![];
+        for (c, row) in cases.iter().zip(results) {
+            assert_eq!(row["version"], *version);
+            let ids: Vec<usize> = row["ids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| {
+                    id.as_str()
+                        .unwrap()
+                        .strip_prefix('m')
+                        .unwrap()
+                        .parse()
+                        .unwrap()
+                })
+                .collect();
+            assert!(!ids.contains(&c.anchor));
+            unique.extend(ids.iter().copied());
+            let scores = measure(c, &ids);
+            let group = groups.entry(&c.group).or_default();
+            group.0 += 1;
+            group.1 += scores[0];
+            for (total, score) in totals.iter_mut().zip(scores) {
+                *total += score;
+            }
+            detail.push(json!({"anchor":c.anchor,"ids":ids,"ndcg":scores[0]}));
+        }
+        let n = cases.len() as f64;
+        let groups: BTreeMap<_, _> = groups
+            .into_iter()
+            .map(|(g, (k, sum))| (g, sum / k as f64))
+            .collect();
+        let [ndcg, recall, mrr, decisions, foils] = totals;
+        println!(
+            "{}",
+            json!({"views":views,"profile":profile,"version":version,"cases":cases.len(),"ndcg5":ndcg/n,"recall5":recall/n,"mrr5":mrr/n,"decisions":decisions,"foils":foils,"coverage":unique.len() as f64/texts.len() as f64,"group_ndcg5":groups,"detail":detail})
+        );
+    }
+}

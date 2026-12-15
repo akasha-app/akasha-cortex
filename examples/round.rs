@@ -1,8 +1,7 @@
 use serde_json::{Value, json};
-use std::{
-    io::{self, Write},
-    process::{Command, Stdio},
-};
+mod support;
+use std::io;
+use support::cli;
 
 #[test]
 fn update_only_visible_routes() {
@@ -22,26 +21,6 @@ fn unrelated_edit_fails() {
         "1>3=1",
         1,
     );
-}
-fn cli(args: &[&str], input: &str) -> Vec<Value> {
-    let mut child = Command::new("./cortex")
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    let text = String::from_utf8(out.stdout).unwrap();
-    assert!(out.status.success(), "{text}");
-    text.lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect()
 }
 
 fn edit(view: &Value, s: &str, round: usize) -> Value {
