@@ -140,3 +140,51 @@ The example uses a temporary directory and bypasses embedding cache reads
 and writes. Each invocation emits one JSON line per transformation.
 All ranks matched across three runs on the same machine. Repeated numerical
 agreement says nothing about sampling uncertainty across datasets.
+
+## Eight-bit model comparison
+
+Repeat the timing protocol above with fresh FP32 controls. Run mini INT8,
+mini FP32, qq INT8, qq FP32 and qp INT8 in that order three times. Keep
+each tokenizer unchanged. In separate model directories, use the following
+files as `model.onnx` and point the corresponding environment variable at
+each directory. These are comparisons of distributed exports. Conversion
+and graph optimizations may also affect the results.
+
+- `CORTEX_E5` uses [Xenova's INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
+  with SHA-256 `4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c`.
+- `CORTEX_MINILM` uses [the ARM64 INT8 export](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/blob/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/onnx/model_qint8_arm64.onnx)
+  with SHA-256 `783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672`.
+
+| Mode      | Model and tokenizer (MiB) | Load (ms) | Encode 128 (ms) | Single (ms) | Peak RSS (MiB) |
+| --------- | ------------------------: | --------: | --------------: | ----------: | -------------: |
+| mini INT8 |                     121.6 |     358.7 |           151.6 |        1.86 |            537 |
+| mini FP32 |                     457.2 |     602.2 |           152.1 |        2.16 |           1299 |
+| qq INT8   |                     128.9 |     366.5 |           168.5 |        1.94 |            543 |
+| qq FP32   |                     464.8 |     639.7 |           183.6 |        2.47 |           1307 |
+| qp INT8   |                     128.9 |     424.8 |           169.0 |        2.05 |            543 |
+
+[INT8 ranks](int8-ranks.jsonl) matched across the three processes for
+each mode. The scoring conventions above apply.
+
+| Mode | Centering | Translation | Paraphrase | Indirect | Same language | Indirect first | Indirect MRR |
+| ---- | --------- | ----------: | ---------: | -------: | ------------: | -------------: | -----------: |
+| mini | cosine    |          16 |         15 |        9 |             6 |              2 |        0.315 |
+| mini | global    |          16 |         15 |        9 |             7 |              2 |        0.363 |
+| mini | language  |          16 |         15 |        9 |             6 |              3 |        0.378 |
+| mini | holdout   |          16 |         14 |        9 |             7 |              2 |        0.346 |
+| qq   | cosine    |           6 |          2 |        1 |             9 |              1 |        0.088 |
+| qq   | global    |          10 |          3 |        1 |             9 |              0 |        0.052 |
+| qq   | language  |          16 |         15 |       12 |             9 |              4 |        0.471 |
+| qq   | holdout   |          16 |         15 |       12 |            10 |              3 |        0.434 |
+| qp   | cosine    |          10 |          7 |        2 |             8 |              0 |        0.097 |
+| qp   | global    |          14 |         10 |        5 |            10 |              1 |        0.197 |
+| qp   | language  |          16 |         15 |       11 |            10 |              6 |        0.521 |
+| qp   | holdout   |          16 |         15 |       11 |            10 |              4 |        0.455 |
+
+E5 qq INT8 with language centering is a candidate for short-lived CLI
+processes. It saved about 273 ms on setup, but only 15 ms on encoding
+128 texts. With held-out calibration both precisions found 12 indirect
+targets in five results, while first-place hits dropped from five to three.
+For plain cosine, MiniLM INT8 found nine indirect targets versus one for
+E5 qq INT8. No experiment here measures downstream dream edits or mixed
+language detection.
