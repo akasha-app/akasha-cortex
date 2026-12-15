@@ -70,7 +70,7 @@ At end of input, a Markdown import processes pending memories together.
 By default, lexical ranking creates up to two outgoing suggestions per
 origin, with weights 1/2 and 1/3 in rank order. Skip self and existing
 association pairs. `next` records order independently. A `suggested:lexical`
-link can be reweighted or removed like any other association. The
+link can be reweighted or removed like any other association.
 Cue lookup follows suggestions. Explicit ID traversal skips them.
 
 Use `cortex mutate --connect METHOD` to select a policy explicitly.
@@ -330,7 +330,7 @@ The default kind is `related`. Cue lookup skips `next` links.
 ID traversal still includes them.
 A weight expresses retrieval preference only.
 
-[External dreams](../design/dreams.md) describe the longer-term feedback
+[External dreams](../../skills/cortex-dream/SKILL.md) describe the longer-term feedback
 loop. The prototype has no persistent recall traces, counterfactual replay,
 automatic learning, time-based eligibility or scheduled jobs. It does not
 interpret claims or infer permissions.
@@ -351,5 +351,9 @@ be visible.
   `effective_bits` use a uniform choice of active origin. Undefined
   statistics are null. Effective information requires two active origins.
 
-See [definitions and counterexamples](../design/evaluation.md#observe-the-graph-without-questions).
+For each branching origin normalize weights to probabilities. Disparity is
+the sum of squared probabilities. Concentration scales this from zero for
+uniform weights to one for a single dominant choice. Effective information
+subtracts average per-origin entropy from destination entropy. A graph
+where every origin chooses the same hub has zero effective information.
 These numbers cannot identify a useful destination.

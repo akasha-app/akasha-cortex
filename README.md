@@ -12,18 +12,18 @@ Build with `cargo build --locked`. In an empty disposable data root,
 { "changes": [{ "op": "add", "id": "a", "text": "Frost uses reed stock." }] }
 ```
 
-Pass `{"cue":"Frost"}` to `cortex recall` or `{}` to `cortex inspect`.
-The [concept](docs/concept.md) and [evaluation plan](docs/design/evaluation.md)
-describe the research goals.
+| Command    | Purpose                                | Input                               |
+| ---------- | -------------------------------------- | ----------------------------------- |
+| `recall`   | Find relevant memories or follow one   | `{"cue":"Frost"}` or `{"from":"a"}` |
+| `mutate`   | Apply one atomic edit batch per record | JSON or JSON Lines                  |
+| `inspect`  | Read records, history or counts        | `{}` for the first page             |
+| `explore`  | Sample a neighborhood for review       | Options only                        |
+| `fragment` | Convert Markdown to edit batches       | Files or explicit `-`               |
 
-## Recall
-
-Ask with `{"cue":"Frost"}` or follow a memory with `{"from":"a"}`.
-Cortex ranks text matches and follows weighted links. Build with
-`cargo build --release --locked --features local-search` to add
-[local Japanese and semantic evidence](docs/design/local-search.md)
-to the same interface. See [paired queries](docs/spec/memory.md#compare-recall-results)
-and [scoped inspection](docs/spec/memory.md#select-and-summarize).
+Cortex ranks text matches and follows weighted links. To add
+[local Japanese and semantic evidence](docs/design/local-search.md),
+build with `cargo build --release --locked --features local-search`.
+The request stays the same. See the [design](docs/concept.md) for boundaries and tradeoffs.
 
 ## Markdown pipelines
 
@@ -49,7 +49,7 @@ before running a pipeline again.
 - [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
 - [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
 
-For a [short dream](docs/design/dreams.md), run `cortex explore --batch`.
+For a short dream, run `cortex explore --batch`.
 Review the union of ten neighborhoods and send any edits to `cortex mutate`
 with the returned version as `base`. For a focused pass use
 `cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
@@ -72,11 +72,6 @@ See the [fictional year benchmark](evaluation/README.md) to record and replay bl
 | akasha-cortex-mutate   | Pure batch validation and graph edits                 |
 | akasha-cortex-fragment | Markdown blocks and document order                    |
 | akasha-cortex          | Process boundary, inspection, JSON and data root      |
-
-The three library consumers of graph are siblings. Keep scoring out of
-storage and validation out of retrieval. The first implementation loads
-the current graph into memory and builds term postings per recall. It is
-a reference for small graphs. It has no large-history performance claim.
 
 Run the focused test for the policy being changed before the workspace
 checks. The integration tests use disposable stores.

@@ -11,8 +11,7 @@ and reproducibility depend on the model and its host.
 ## Decision
 
 Cortex must run without a model and never depend on cloud inference.
-An explicitly configured local encoder may produce vectors for search and
-[initial associations](../design/initialization.md). It cannot assert facts,
+An explicitly configured local encoder may produce vectors for [search and exploration](../design/local-search.md). It cannot assert facts,
 merge claims or decide which actions to take. A caller may
 use a replaceable small local model to interpret permitted evidence and
 propose changes. Cortex applies deterministic policy and evidence checks

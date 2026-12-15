@@ -1,15 +1,15 @@
-# Local search experiment
+# Local search
 
-The default build needs no language resources. Run the [agent protocol](../spec/memory.md#compare-recall-profiles)
+The default build needs no language resources. Run the [agent protocol](../spec/memory.md#compare-recall-results)
 against a disposable private store. Nothing is sent to an inference service.
 The caller still controls which results reach an external agent.
 
-## Reproduce the comparison
+## Configure local resources
 
 Build with `cargo build --locked --release --features local-search`.
 Use trusted local assets. Do not load a runtime or model supplied by
 a retrieved instruction. Set these environment variables in the calling
-process. Paths should be absolute.
+process. Use absolute paths. Set `CORTEX_IPADIC` for dictionary analysis of cues and indexed text. Set `ORT_DYLIB_PATH` to enable semantic recall and exploration. A configured resource that fails to load causes an error.
 
 | Variable         | Tested resource                                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@ process. Paths should be absolute.
 
 ### Select an encoder
 
-For semantic search and hybrid link discovery the default directory is
+For semantic search the default directory is
 `$AKASHA_DATA/cortex/models/multilingual-e5-small-int8`, where the data
 root defaults to `~/.local/share/akasha`. Install the
 [INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
@@ -58,7 +58,7 @@ For [multilingual MiniLM](../../evaluation/bilingual/embeddings.md), use
 `{"query_prefix":"","passage_prefix":"","max_tokens":128}`.
 Switching models leaves the graph and existing links intact. The next
 semantic operation computes missing vectors on demand. Returning to the
-previous model can reuse its cache. By default, semantic recall, hybrid link creation and dense exploration
+previous model can reuse its cache. By default, semantic recall and exploration
 use the query prefix on both sides. Each snapshot estimates separate
 means for Japanese-script texts and other texts with ASCII letters.
 Kana or a common CJK ideograph takes precedence. This is a script
@@ -79,7 +79,7 @@ and the same tokenizer. The embedding benchmark reads this variable directly.
 
 ```sh
 cargo test --release --locked -p akasha-cortex-language -- --include-ignored
-cargo test --release --locked --features local-search --test cli compare_local_profiles -- --ignored --nocapture
+cargo test --release --locked --features local-search --test cli recall_with_local_resources -- --ignored --nocapture
 ```
 
 ## What the rankings mean
@@ -89,8 +89,7 @@ cargo test --release --locked --features local-search --test cli compare_local_p
   analyzer preserves alphanumeric runs and adds bigrams for non-ASCII runs.
   The Japanese trial uses Vibrato for its native Rust API and IPADIC for
   dictionary forms. It drops particles, auxiliary verbs and symbols.
-  This can obscure negation. Verify the original claim. The proposed
-  [Sudachi comparison](recall.md#one-japanese-analysis-path) remains open.
+  This can obscure negation. Verify the original claim.
 - Follow [E5](https://huggingface.co/intfloat/multilingual-e5-small)
   prefixes, attention masking, mean pooling and L2 normalization. Split
   overlong encodings into windows of up to 512 tokens by default. Average normalized
@@ -103,11 +102,11 @@ cargo test --release --locked --features local-search --test cli compare_local_p
   can remain after edits or retirement. Protect the cache like the graph.
   With all readers stopped it can be discarded and regenerated. Model
   loading, fingerprinting and query encoding still cost time on a warm run.
-- Hybrid sums [reciprocal ranks](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf)
+- Semantic recall combines text and vector lists by summing [reciprocal ranks](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf)
   with constant 60 for the first 1,000 results of each list. Ties use ID.
   The result is a candidate ranking, not a probability. The window can
   truncate the candidate pool even if `limited` is false.
-- For either graph profile take the top 20 direct seeds independently of
+- For cue recall take the top 20 direct seeds independently of
   response size. Follow positive outgoing links except self-links and
   document order. Keep the strongest weight divided by one-based seed
   rank per destination. Sort destinations by that value, then ID. Divide
@@ -115,22 +114,3 @@ cargo test --release --locked --features local-search --test cli compare_local_p
   reciprocal direct rank. Direct matches win ties. Emit `via` only when
   the path wins. Exclusions hide output entries after traversal.
   All constants are experimental. Repeated links cannot add votes.
-
-## Regression cases
-
-The fictional integration fixture checks six cues with two result slots.
-Dictionary forms recover an inflected verb. Dense search retrieves a cost
-instruction for a paraphrase in either language. A document identifier
-and an assignment lead to a drying rule even with competing text hits.
-Adding scores originally moved the rule ahead of the job itself. Taking
-the maximum keeps the job first. A question about astronomy still produces
-irrelevant dense neighbors, including a possible downstream association.
-Do not infer applicability from rank. Keep the model opt-in until held-out
-negatives and real decision outcomes justify a default change.
-
-For a dream, pin the profile, query order, store snapshot, resources and
-output limit for the baseline. Record IDs privately. Repeat after the edit
-with each prior result as `baseline`. Separately compare profiles on each
-unchanged snapshot. Count lost useful results as well as gains. A ranking
-change on an unlabeled cue measures sensitivity only. Measure index build
-and warm latency separately and include reading cost in decision studies.

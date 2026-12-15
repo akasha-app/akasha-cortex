@@ -1,7 +1,7 @@
 # Choosing one reference for Cortex
 
 **Comparison baseline.** Keep Ghost's model-free retrieval path intact
-for comparison with the [independent Cortex proposal](recall.md).
+for comparison with the [Cortex implementation](../concept.md).
 This document selects the closest existing control. It does not prescribe
 the Cortex implementation. No upstream code, database format, prompts or
 fixtures are adopted. No cross-engine comparison has run.
@@ -28,25 +28,25 @@ or combine unrelated benchmark numbers.
 
 ### Same questions for all seven
 
-| Approach | What experience changes | How an unrequested association appears | What happens when a fact changes |
-| --- | --- | --- | --- |
-| ACT-R | References can raise accessibility. Procedures can be compiled separately. | Context spreads through slot values in an encoded model. A modeler must supply the representation and request. | Matching chunks can merge. Competing values need a modeled correction rule. |
-| Soar | Episodes accumulate, semantic activation can adapt and chunking can learn productions. | Working memory can bias semantic retrieval along links. The agent supplies cues and the problem-solving trace. | An identifier can be overwritten or a new one created. The agent must reconcile old rules and current state. |
-| LIDA | Selection can strengthen representations and learning can add new ones. | Percepts cue events that processes assemble into a situation. | Reassembly accommodates new cues. The cited theory supplies no ready policy for a backdated correction. |
-| Alaya | Access changes strength and co-retrieval can create or reinforce links. | Lexical episode hits or vectors seed one outgoing hop in the inspected query path. | Supersession can retire a semantic node. Historical source episodes remain a separate search surface. |
-| MemCore | An agent edits nodes, links and weights. | Vector candidates lead to graph neighbors. The external organizer can add missing connections. | Editing a named node can preserve links and weight. Reconstructing an earlier decision needs additional history. |
-| Ghost | Direct hits accumulate usage signals. Returning a pair strengthens existing edges. | Optional maintenance links entries by shared entities or topics even without vectors. Context expands from ranked seeds. | Replacing a key creates a revision and carries links forward. This is useful for stable topics and risky when meaning changes. |
-| Graphiti | Ingested events change entities and temporal facts. | Extracted relationships support graph search. | Relationships distinguish effective time from when invalidation was recorded. This is the strongest temporal fit. |
+| Approach | What experience changes                                                                | How an unrequested association appears                                                                                   | What happens when a fact changes                                                                                               |
+| -------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| ACT-R    | References can raise accessibility. Procedures can be compiled separately.             | Context spreads through slot values in an encoded model. A modeler must supply the representation and request.           | Matching chunks can merge. Competing values need a modeled correction rule.                                                    |
+| Soar     | Episodes accumulate, semantic activation can adapt and chunking can learn productions. | Working memory can bias semantic retrieval along links. The agent supplies cues and the problem-solving trace.           | An identifier can be overwritten or a new one created. The agent must reconcile old rules and current state.                   |
+| LIDA     | Selection can strengthen representations and learning can add new ones.                | Percepts cue events that processes assemble into a situation.                                                            | Reassembly accommodates new cues. The cited theory supplies no ready policy for a backdated correction.                        |
+| Alaya    | Access changes strength and co-retrieval can create or reinforce links.                | Lexical episode hits or vectors seed one outgoing hop in the inspected query path.                                       | Supersession can retire a semantic node. Historical source episodes remain a separate search surface.                          |
+| MemCore  | An agent edits nodes, links and weights.                                               | Vector candidates lead to graph neighbors. The external organizer can add missing connections.                           | Editing a named node can preserve links and weight. Reconstructing an earlier decision needs additional history.               |
+| Ghost    | Direct hits accumulate usage signals. Returning a pair strengthens existing edges.     | Optional maintenance links entries by shared entities or topics even without vectors. Context expands from ranked seeds. | Replacing a key creates a revision and carries links forward. This is useful for stable topics and risky when meaning changes. |
+| Graphiti | Ingested events change entities and temporal facts.                                    | Extracted relationships support graph search.                                                                            | Relationships distinguish effective time from when invalidation was recorded. This is the strongest temporal fit.              |
 
-| Approach | Local operation without an LLM | Fit for an external dream and one person's long history | Evidence and main cost of adoption |
-| --- | --- | --- | --- |
-| ACT-R | Yes, given a cognitive model | The caller must encode text and map task context to buffers. | Detailed equations and human retrieval experiments. The bridge from arbitrary text to chunks is a major design of its own. |
-| Soar | Yes, given a Soar agent | Native episode recording depends on a working-memory cycle and procedural rules. | Operational manual. Supplying a second problem solver or replacing it with custom plumbing changes the comparison. |
-| LIDA | No LLM inherent in the theory | The agent's attention and selection cycle is integral to learning. | The paper separates proposed and demonstrated mechanisms. Extracting a standalone engine leaves the learning trigger unspecified. |
-| Alaya | Yes, lexical retrieval and externally supplied knowledge | Supports external extraction. The link direction and separate episode store complicate recall after correction. | Executable design in Rust. Closest alternative for automatic association formation. |
-| MemCore | No generative LLM needed. Query mode uses an encoder. | Strong external organization workflow. Its daemon, vector-first query and file layout would all change. | Operational CLI and agent procedure. Strongest fit if manual graph organization is the priority. |
-| Ghost | Yes, both encoder and reranker can be disabled | Standalone context selection, explicit link edits, curation and invoked maintenance. Pairwise relinking is costly as history grows. | Inspectable version and retrieval paths. No evidence here that its reported benchmarks transfer to this configuration or language. |
-| Graphiti | Standard episode ingestion uses model clients. A direct structured path moves extraction to the caller. | A graph backend and entity resolution add operational work. Adaptive utility from later choices would need another mechanism. | Concrete temporal representation. Prefer it if reconstructing historical facts becomes the main objective. |
+| Approach | Local operation without an LLM                                                                          | Fit for an external dream and one person's long history                                                                             | Evidence and main cost of adoption                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| ACT-R    | Yes, given a cognitive model                                                                            | The caller must encode text and map task context to buffers.                                                                        | Detailed equations and human retrieval experiments. The bridge from arbitrary text to chunks is a major design of its own.         |
+| Soar     | Yes, given a Soar agent                                                                                 | Native episode recording depends on a working-memory cycle and procedural rules.                                                    | Operational manual. Supplying a second problem solver or replacing it with custom plumbing changes the comparison.                 |
+| LIDA     | No LLM inherent in the theory                                                                           | The agent's attention and selection cycle is integral to learning.                                                                  | The paper separates proposed and demonstrated mechanisms. Extracting a standalone engine leaves the learning trigger unspecified.  |
+| Alaya    | Yes, lexical retrieval and externally supplied knowledge                                                | Supports external extraction. The link direction and separate episode store complicate recall after correction.                     | Executable design in Rust. Closest alternative for automatic association formation.                                                |
+| MemCore  | No generative LLM needed. Query mode uses an encoder.                                                   | Strong external organization workflow. Its daemon, vector-first query and file layout would all change.                             | Operational CLI and agent procedure. Strongest fit if manual graph organization is the priority.                                   |
+| Ghost    | Yes, both encoder and reranker can be disabled                                                          | Standalone context selection, explicit link edits, curation and invoked maintenance. Pairwise relinking is costly as history grows. | Inspectable version and retrieval paths. No evidence here that its reported benchmarks transfer to this configuration or language. |
+| Graphiti | Standard episode ingestion uses model clients. A direct structured path moves extraction to the caller. | A graph backend and entity resolution add operational work. Adaptive utility from later choices would need another mechanism.       | Concrete temporal representation. Prefer it if reconstructing historical facts becomes the main objective.                         |
 
 ## One decision that distinguishes the finalists
 
@@ -114,8 +114,7 @@ each synthetic day. No learned model is required for this profile.
    links and counters before and after each step. Use isolated state copies
    for replay so a measurement cannot train the live store.
 4. Do not add a custom credit formula, personalized walk, chunk compiler,
-   separate cue store or new forgetting law to the reference. The earlier
-   [learning sketches](learning.md) remain alternatives outside this path.
+   separate cue store or new forgetting law to the reference.
 
 **Product boundary.** Exercise unmodified behavior only on synthetic data.
 Cortex must enforce authorization, erasure, current corrections and safe

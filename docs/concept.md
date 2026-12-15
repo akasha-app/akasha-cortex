@@ -46,55 +46,55 @@ Skip recall when the current request is self-contained. Read the source
 of record for the live pickup time. Memory helps identify why that time
 matters. It cannot detect the change by itself or authorize a message.
 
-## Principles
+## Boundaries
 
-- Measure success by the decisions that change for the better. A memory
-  system can retrieve more relevant passages and still produce worse advice.
-- Keep evidence, interpretation and usefulness distinguishable. Learn by
-  revising fragments, relationships and retrieval cues without retraining a
-  language model. Keep the cheapest method that meets the decision target.
-- Treat scope, time and disclosure as constraints. A strong association
-  cannot confer authority. A useful memory can still be wrong.
-- Keep routine Cortex operations deterministic and model-free. Make a
-  [dream](design/dreams.md) cheap enough to repeat. The next pass can
-  work from current memory alone.
+Senses collects observations. Archive keeps human-readable records.
+Cortex stores machine-oriented fragments and directed links under the
+[shared data root](spec/memory.md#one-local-store). The caller decides
+what to admit, checks current evidence, and owns any action. Cortex
+does not watch sessions, run an agent or send data to a model service.
 
-## First design to evaluate
+## What changes with experience
 
-[Import again and reuse existing memories](design/initialization.md).
-Let a new memory start with a few editable associations from local search.
-A short dream can change them or encounter an unrelated memory.
-An association can be a guess. Only evidence supports a claim.
-The [seven-way comparison](design/selection.md) selects Ghost as an
-unchanged comparison system. Cortex can depart from it where the
-[decision tests](design/evaluation.md) justify the added cost.
+A read never trains the graph. Repeated retrieval is weak evidence of
+usefulness. A caller can use a result, contribute to a decision and
+still reach the wrong outcome. A correction is stronger evidence than
+another retrieval. An external [dream](../skills/cortex-dream/SKILL.md)
+can use that evidence to change fragments, connections or weights in
+short passes. It can also leave the graph alone.
 
-## What it does not do
+An explicit link can surface a constraint that shares no words with the
+cue. The [ranking policy](spec/memory.md#start-with-cortex-recall)
+takes one step. This bounds cycles and avoids counting parallel paths
+as independent support. Longer chains require another request.
+A weight ranks a route. It says nothing about the truth, independence,
+importance or validity of its destination. Keep conditions in the text
+and verify the source. Similar vectors alone cannot establish identity.
 
-Senses collects observations. Archive keeps human-readable structured
-Markdown records, living documents and dated notes. An external service may
-own the underlying fact. Cortex owns machine-oriented memory and its
-learning history. It accepts selected observations and can point back to a
-source. It never polls accounts, edits the source of record, grants permission,
-executes a remembered instruction or takes the delegated action.
+## Storage and limits
 
-An external agent conducts the **dream**, an asynchronous review of memory
-and its use. It can reorganize existing memories or learn from new
-observations supplied by Senses. Cortex validates memory updates. Changes to agent guidance
-or hooks require separate authority. No dedicated coordinator is required.
+SQLite provides atomic batches, revision checks and local inspection.
+A server would add deployment work for one trust domain. A key-value
+store would need separate indexes for history and source filters.
+A graph database becomes worth measuring if multi-hop traversals dominate.
+The process loads the current graph for recall, exploration and general
+edits. Reuse one recall stream to amortize indexing. Measure peak memory
+and startup before committing to a larger corpus.
 
-## Reading guide
+Retirement removes a record from current results. History and cached
+vectors can remain. There is no automatic decay, expiry, rollback,
+secure erasure or permission inheritance. Keep stores within one trust
+domain. A source filter only narrows a result.
 
-- [Original ownership decision](adr/20261215-implement-the-adaptive-memory-core-independently.md)
-- [Proposal to narrow what Cortex builds](adr/20261215-own-only-the-recall-policy-that-changes-decisions.md)
-- [Decision on inference](adr/20261215-keep-language-models-optional.md)
-- [Proposed caller contract](spec/memory.md)
-- [Repeat imports, initial associations and exploration](design/initialization.md)
-- [Japanese retrieval and association discovery](design/recall.md)
-- [Focused inspection, semantic retrieval and ranking experiments](design/discovery.md)
-- [Memory updates and learning alternatives](design/learning.md)
-- [Memory units in ACT-R, Soar and LIDA](references/cognitive-architectures.md)
-- [Short dreams and optional integration review](design/dreams.md)
-- [Storage, deletion and recovery](design/storage.md)
-- [Experiments and adoption gates](design/evaluation.md)
-- [Prior work and the existing Akasha design](references/prior-work.md)
+## How to judge a change
+
+Replay the [bilingual fixture](../evaluation/bilingual/README.md) with a
+fixed version, resource configuration, order and result budget. Compare
+decision hits, displaced useful results, foils, elapsed time and memory.
+The [starting graph experiment](../evaluation/README.md#compare-starting-graphs)
+isolates the cost of initial links. A change in weight concentration alone
+cannot tell whether the returned advice improved a decision. Test that
+separately on unseen tasks, including corrections and unrelated controls.
+
+See [prior work](references/prior-work.md), the [engine comparison](design/selection.md)
+and the [implementation decision](adr/20261215-implement-the-adaptive-memory-core-independently.md).

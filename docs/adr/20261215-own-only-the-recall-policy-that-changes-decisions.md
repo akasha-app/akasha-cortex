@@ -45,7 +45,7 @@ the new show's instructions without treating the old link as current.
 ## Consequences
 
 Owning policy costs migrations, recovery tests and long-term maintenance.
-The [comparison](../design/evaluation.md#does-association-justify-ownership)
+The comparison with an existing engine
 must show where that cost pays off. Useful associations alone do not
 justify a custom engine. If the adapter wins, revisit the original decision
 before adopting it. No third-party implementation is selected here.

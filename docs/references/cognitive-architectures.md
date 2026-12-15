@@ -53,7 +53,7 @@ The official manual separates three operations.
   and has bounds on both depth and recipients per source.
 - [Procedural knowledge learning](https://soar.eecs.umich.edu/soar_manual/04_ProceduralKnowledgeLearning/)
   explains how a result produced in a substate can give rise to a rule
-  that reproduces it under relevant conditions. The term *chunk* here
+  that reproduces it under relevant conditions. The term _chunk_ here
   refers to a learned production. Learning can generalize even from one
   problem-solving trace. It is configurable and disabled by default in
   the cited manual.
@@ -98,11 +98,11 @@ white stock for exhibition copies of the winter show. On day 12 a correction
 arrives stating that ivory took effect on day 10. A copy was ordered on
 day 11. A second copy of the same correction arrives on day 13.
 
-| Lens | Useful representation | Failure if copied without adaptation |
-| --- | --- | --- |
-| ACT-R | Separate default and exception descriptions. Include the show and copy type in the exception. | An additional reference could raise accessibility even though the copied correction adds no support. |
-| Soar | Preserve the day-11 situation, the current stock description and the conditions behind the lookup shortcut separately. | Overwriting the only description loses what the agent knew. A shortcut returning white becomes stale. |
-| LIDA | Bring the show, copy type and recent notice together for the current decision. | Persisting the whole temporary view could turn a show-specific choice into a general preference. |
+| Lens  | Useful representation                                                                                                  | Failure if copied without adaptation                                                                  |
+| ----- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| ACT-R | Separate default and exception descriptions. Include the show and copy type in the exception.                          | An additional reference could raise accessibility even though the copied correction adds no support.  |
+| Soar  | Preserve the day-11 situation, the current stock description and the conditions behind the lookup shortcut separately. | Overwriting the only description loses what the agent knew. A shortcut returning white becomes stale. |
+| LIDA  | Bring the show, copy type and recent notice together for the current decision.                                         | Persisting the whole temporary view could turn a show-specific choice into a general preference.      |
 
 These are modeling choices, not predictions that the architectures will
 parse a notice or resolve a correction unaided.
@@ -134,6 +134,3 @@ holding and when the system recorded that change. These choices can coexist.
 - **Reconstruct the view.** A task can bring the exception and a related
   drying note together. That does not give them a common identity, validity
   period or permission label for future use.
-
-This suggests the [candidate update boundaries](../design/learning.md#what-changes-together).
-The proposal leaves the physical layout open.
