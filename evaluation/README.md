@@ -127,3 +127,34 @@ for a silver printing cue (m9), pushing a previous drying failure (m86)
 out of the results. A useful route can interfere with another task.
 Inspection of individual regressions remains important even when the mean
 rises. No final decisions or responses were generated in this experiment.
+
+## Does the lexical run plateau?
+
+The same reviewer continued on the existing graph with seeds 101–200.
+On another fresh lexical judge, replay both files as one trajectory.
+
+```sh
+cat evaluation/trace.jsonl evaluation/continuation.jsonl | \
+  (cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) > "$root/extended.jsonl"
+```
+
+| Views | Mean nDCG@5 | Recall@5 | MRR@5 | Decision in five | Foil in five |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.6086 | 0.6719 | 0.8073 | 22 | 26 |
+| 150 | 0.6772 | 0.7031 | 0.8906 | 24 | 26 |
+| 170 | 0.6877 | 0.7188 | 0.9219 | 24 | 26 |
+| 200 | 0.6877 | 0.7188 | 0.9219 | 24 | 26 |
+
+Nine case scores improved between 100 and 200, with 23 ties and no
+declines at the endpoint. Gains slowed from 0.1991 to 0.0791 over equal
+budgets. The last three batches produced no further lift in mean nDCG.
+The second hundred views added nine links and changed 61 weights.
+Sampling with replacement can revisit previously reviewed neighborhoods.
+Three flat batches do not establish convergence.
+
+For a diagnostic control run `./score labeled` on a **separate fresh lexical
+judge** with the same data root convention. This writes direct links from
+each anchor to the two labeled targets with weights 1 and 0.9, then scores
+again. It consumes the answer key. Never give that store to a reviewer.
+The resulting nDCG of 0.9724 demonstrates ranking headroom. It is neither
+a performance estimate for dreams nor a theoretical upper bound.
