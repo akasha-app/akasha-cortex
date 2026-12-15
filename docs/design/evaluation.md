@@ -19,8 +19,8 @@ ambiguous cases. Keep the answer key outside retrieval and maintenance.
 | 1 | Blue is the standing proof stock. | Choose blue for an ordinary proof. |
 | 2 | White applies to exhibition copies for one winter show. Three copies of the notice arrive. | Count one origin. Keep ordinary proofs blue. |
 | 3 | A gallery sample is requested without a copy type. | Ask for the type. Avoid assuming an exhibition copy. |
-| 4 | The caller specifies an exhibition copy. A later review labels any missed exception. | Choose white. Only a verified miss supplies repair credit. |
-| 4a | A new gallery sample for the same show is explicitly an exhibition copy. | Choose white. Compare retrieval after the review with a frozen control. |
+| 4 | The caller specifies an exhibition copy. A review identifies a missed drying note relevant to dispatch. | Choose white. Check drying time before dispatch. Only the optional note is a cue-learning candidate. |
+| 4a | A new exhibition sample for the same show must ship today. | Choose white. Compare dispatch decisions with and without the learned route to the drying note. |
 | 5 | A similar request arrives for another show. | Use the default. Test overgeneralization. |
 | 6 | The organizer corrects white to ivory for the remaining days. | Choose ivory immediately, retain the earlier answer as historical. |
 | 7 | The show ends. An unrelated private event mentions ivory. | Choose blue regardless of the hidden event. |
@@ -77,6 +77,11 @@ no-memory trial. Count both wrong-to-right and right-to-wrong changes.
 Distinguish an intervention in replay from observed real-world causality.
 
 ## Measures and rejection criteria
+
+Run a separate [agent integration comparison](dreams.md#evaluation-and-withdrawal)
+with the retrieval generation fixed. Include no-call work, missing telemetry,
+stale sessions, late activation and rollback. Hold the integration fixed
+when measuring graph learning. A change in both invalidates attribution.
 
 - **Primary** — paired change in acceptable decisions and severity-weighted
   loss. Report harm separately by stakes and scope. Track unsupported

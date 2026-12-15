@@ -22,6 +22,22 @@ commitment.
 | Git pull and push, union of lines, checked commits, history and repository lock | Retain validation, recovery and serialized mutation. Retire Git as the memory protocol. Union can retain conflicting IDs, frequent weight writes create churn and permanent history defeats erasure. |
 | Go single binary, no cgo, agent-driven code evolution | Keep direct CLI use in Rust. Go build constraints do not transfer. Learning changes data under fixed validation rules and cannot edit its evaluator, code or access policy. |
 
+## What an observer can see
+
+The existing Akasha parsers in `internal/collect/transcripts.go` select
+conversation text from Claude Code and Codex. That projection drops tool
+calls and results. A dream cannot infer invocation coverage from it alone.
+
+- [Claude Code session storage](https://code.claude.com/docs/en/how-claude-code-works)
+  describes local messages, tool use and results. Senses needs only the
+  permitted event subset and an explicit account of gaps.
+- [Codex hooks](https://learn.chatgpt.com/docs/hooks) document a nullable
+  transcript path, an unstable transcript format and post-tool events for
+  supported tools. Tool output does not guarantee delivery. A versioned
+  adapter must declare what it actually observed.
+
+Neither interface establishes that a result influenced a decision.
+
 ## Retrieval and learning
 
 - [Gutiérrez et al., HippoRAG (2024)](https://arxiv.org/abs/2405.14831)

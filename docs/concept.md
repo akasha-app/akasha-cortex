@@ -44,11 +44,18 @@ learning history. It accepts selected observations and can point back to a
 source. It never polls accounts, edits the source of record, grants permission,
 executes a remembered instruction or takes the delegated action.
 
+Cortex owns the **dream**, an asynchronous review of memory and its use.
+Senses supplies observations, including work where no recall occurred.
+Cortex proposes changes to agent guidance or hooks. A separately authorized
+actor decides whether to apply them. Cortex evaluates their effect in
+later dreams from new observations. No dedicated coordinator is required.
+
 ## Reading guide
 
 - [Decision on inference](adr/20261215-keep-language-models-optional.md)
 - [Proposed caller contract](spec/memory.md)
 - [How retrieval could learn](design/learning.md)
+- [Dreams, missed calls and integration changes](design/dreams.md)
 - [Storage, deletion and recovery](design/storage.md)
 - [Experiments and adoption gates](design/evaluation.md)
 - [Prior work and the existing Akasha design](references/prior-work.md)

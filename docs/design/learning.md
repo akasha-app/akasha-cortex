@@ -4,6 +4,10 @@ Working hypotheses. Start with the [simpler controls](evaluation.md).
 A change to what Cortex believes and a change to what it retrieves require
 different evidence.
 
+The [dream](dreams.md) reconstructs opportunities from observations, with
+or without caller feedback. A missing invocation goes to the agent
+integration review and supplies no evidence for changing retrieval weights.
+
 ## Represent a claim at the grain that can change
 
 Keep an observation ID for the originating event, a fragment ID for a
@@ -44,6 +48,12 @@ and effective interval. Preserve unaffected slices. Equal-authority conflicts
 stay visible together with a question that would disambiguate them.
 A newer ingestion timestamp alone never wins.
 
+Split claims when one can change, expire, be disputed or be disclosed
+independently. Keep a condition attached if detaching it would change the
+meaning. A reason for a preference is a separate claim. Losing the reason
+triggers review, and only withdraws the preference if it depended entirely
+on that reason. Preserve an opaque episode when splitting requires guessing.
+
 ## Retrieve under a shared budget
 
 Represent each relation as a separately identified directed edge with type,
@@ -53,6 +63,14 @@ association. Reverse traversal needs its own semantics and weight.
 Support, contradiction, replacement and derivation control interpretation.
 Only allowlisted navigable types spread positive activation. Fetch conflicts
 as mandatory context, never as reinforcing votes.
+
+For a registered decision key, retrieve its defaults and exceptions by
+direct index before ranking. Evaluate each condition as true, false or
+unknown. If an unknown could change the answer, request the discriminator
+and keep the alternatives conditional. A missing permission always denies
+access. A learned cue can suggest a key but cannot supply a missing value.
+If the required lookup cannot complete, return an incomplete result.
+Use ranking for discovery and optional context such as a related drying note.
 
 1. Select an authorized partition and snapshot before searching. Resolve
    validity and mandatory constraints. Count bytes, elapsed time, rounds,
@@ -103,8 +121,8 @@ For a verified miss, reconstruct eligibility at decision time. If the item
 did not exist, record a coverage gap. If blocked, leave the boundary intact.
 If present but unseeded, test a scoped cue alias. If reached but cut off,
 test a ranking change. If shown but ignored, investigate the caller.
-In the studio, a confirmed miss can link “gallery sample” to the show
-exception only inside the relevant task. It cannot make all samples white.
+In the studio, a confirmed miss can link “gallery sample” to a drying
+note inside the relevant task. It cannot make all samples white.
 
 Test sparse cue-to-fragment links before learning general graph weights.
 Create a candidate from a validated miss or attributed contribution.
@@ -150,7 +168,7 @@ changes and exceptions that expire while an issue remains open.
 
 ## Consolidate outside the request
 
-An invoked batch reads a watermark and stages a new generation. Replay a
+The dream reads a watermark and stages a new memory generation. Replay a
 bounded mix of recent misses, harmful choices, rare old successes and
 ordinary rounds. Detect duplicate origins, merge equivalent fragments,
 split independently changing clauses and propose scoped abstractions from

@@ -31,9 +31,9 @@ required. An interactive agent and a batch job can use the same operations.
    **Explain** a result or an authorized omission from retained history,
    subject to current access. A historical answer identifies both when it
    applied and what was known then.
-4. **Report** a use, outcome, contribution, miss or correction against the
-   round and specific revisions. Feedback may arrive late. Corrections have
-   an immediate effect on eligibility even if maintenance has never run.
+4. **Report** is optional. A caller may identify a use, outcome, contribution,
+   miss or correction. Ordinary calls require no follow-up. An authorized
+   correction takes effect immediately, even without a preceding recall.
 5. **Consolidate** separately, on explicit invocation by a local runner.
    Report changes, outstanding conflicts and rollback handles. Interrupted
    work may be retried. Recall never waits for a model or a full rebuild.
@@ -42,7 +42,21 @@ In the fictional studio, a caller supplies “gallery sample” and a show ID.
 If the copy type is missing, the answer includes both conditional choices
 and the missing discriminator. Refining with “exhibition” selects white.
 Reporting that the job printed successfully says nothing about which
-memory helped. The caller can separately credit the exception.
+memory helped. A caller's attribution remains a claim to check.
+
+## Dreams and external changes
+
+Cortex can review permitted activity supplied by Senses even when no
+caller reported feedback or invoked recall. It distinguishes missing
+observations from covered work without a call. A proposal to change an
+agent's instructions or hooks has no effect on that agent by itself.
+
+An authorized actor may accept, decline, apply or revert a proposal.
+Cortex needs evidence of the effective version and scope before attributing
+subsequent observations to it. Later dreams report benefit, harm or
+insufficient evidence and may recommend retention, revision or withdrawal.
+Cortex never applies or reverts external settings. The actor can decline
+every proposal without impairing ordinary recall.
 
 ## Trust and control
 
