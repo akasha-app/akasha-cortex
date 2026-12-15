@@ -1,0 +1,8 @@
+[package]
+name = "akasha-cortex-graph"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
