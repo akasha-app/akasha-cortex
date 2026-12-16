@@ -24,11 +24,12 @@ They do not authenticate the publisher. No crates are published.
 
 ## macOS signing
 
-The macOS release job requires the existing signing identity in the
-GitHub `release` environment. Set `MACOS_SIGNING_P12` to the base64-encoded
+The macOS release job runs in the GitHub `release` environment. Grant
+this repository access to the two organization secrets for signing.
+Set `MACOS_SIGNING_P12` to the base64-encoded
 PKCS#12 and `MACOS_SIGNING_PASSWORD` to its password. Only the signing
-step receives these values. It imports into a disposable keychain,
-signs the staged executable, and verifies the extracted binary against
+step receives these values. It adds a disposable keychain to the runner’s
+search list, signs the staged executable, and verifies the extracted binary against
 the certificate and identifier. A missing identity fails the release.
 
 For a local rehearsal, set `MACOS_SIGNING_IDENTITY` to the existing

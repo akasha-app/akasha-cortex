@@ -14,18 +14,22 @@ trap cleanup EXIT
 
 if [[ -n ${MACOS_SIGNING_IDENTITY:-} && -z ${GITHUB_ACTIONS:-} ]]; then
   identity=$MACOS_SIGNING_IDENTITY
-  args=(--sign "$identity")
 else
   identity=$(bash scripts/import-identity-macos.sh "$keychain")
   unset MACOS_SIGNING_P12 MACOS_SIGNING_PASSWORD
-  args=(--keychain "$keychain" --sign "$identity")
+  # codesign needs the identity on the user search list even with --keychain.
+  keychains=("$keychain")
+  while IFS='"' read -r _ path _; do
+    [[ -z $path || $path == "$keychain" ]] || keychains+=("$path")
+  done < <(security list-keychains -d user)
+  security list-keychains -d user -s "${keychains[@]}"
 fi
 [[ $identity =~ ^[A-Fa-f0-9]{40}$ ]] || { echo "Expected a signing identity hash" >&2; exit 1; }
 
 name=$(basename "$archive" .tar.gz)
 tar -xzf "$archive" -C "$work"
 binary=$work/$name/akasha-cortex
-codesign --force --timestamp=none --identifier app.akasha.cortex "${args[@]}" "$binary"
+codesign --force --timestamp=none --identifier app.akasha.cortex --sign "$identity" "$binary"
 COPYFILE_DISABLE=1 tar -czf "$work/signed.tar.gz" -C "$work" "$name"
 mkdir "$work/check"
 tar -xzf "$work/signed.tar.gz" -C "$work/check"
