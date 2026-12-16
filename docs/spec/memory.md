@@ -100,7 +100,7 @@ different policy cannot enroll it retroactively.
 For example, send one line to `akasha-cortex mutate --connect lexical`
 and close stdin.
 
-```json
+```jsonl
 {"key":"senses:1","changes":[{"op":"add","id":"obs","source":"opaque:1","text":"frost sample"}]}
 ```
 
