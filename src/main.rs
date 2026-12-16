@@ -104,7 +104,7 @@ fn main() -> ExitCode {
         Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
         Some(_) if args.next().is_some() => Err("invalid_command"),
         Some("--version") => {
-            println!("cortex {}", env!("CARGO_PKG_VERSION"));
+            println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some),

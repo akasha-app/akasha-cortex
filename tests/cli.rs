@@ -23,7 +23,7 @@ fn compare_rank_changes_without_disclosing_text() {
 }
 
 fn run(root: &Path, cmd: &str, input: Value, ok: bool) -> Value {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .arg(cmd)
         .env("AKASHA_DATA", root)
         .stdin(Stdio::piped())
@@ -193,8 +193,8 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
             .map(|s| serde_json::from_str(s.split_once("```").unwrap().0).unwrap())
             .collect()
     }
-    let daily = requests(include_str!("../skills/cortex/SKILL.md"));
-    let dream = requests(include_str!("../skills/cortex-dream/SKILL.md"));
+    let daily = requests(include_str!("../skills/akasha-cortex/SKILL.md"));
+    let dream = requests(include_str!("../skills/akasha-cortex-dream/SKILL.md"));
     let [cue, follow, record] = daily.as_slice() else {
         panic!("update routine skill examples")
     };
@@ -310,7 +310,7 @@ fn reject_redirected_store() {
     assert_eq!(other.path().read_dir().unwrap().count(), 0);
 }
 fn lines(p: &Path, cmd: &str, qs: Vec<Value>) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .arg(cmd)
         .env("AKASHA_DATA", p)
         .stdin(Stdio::piped())
@@ -415,7 +415,7 @@ fn recall_with_local_resources() {
     assert_eq!(rs[2]["ids"][0], "shipping");
 }
 fn explore(p: &Path, args: &[&str], ok: bool) -> Value {
-    let o = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let o = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .env("AKASHA_DATA", p)
         .arg("explore")
         .args(args)
@@ -779,7 +779,7 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
 
 #[test]
 fn version_does_not_require_a_store() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let output = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .env("AKASHA_DATA", "relative")
         .arg("--version")
         .output()
@@ -787,6 +787,6 @@ fn version_does_not_require_a_store() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        concat!("cortex ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+        concat!("akasha-cortex ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
     );
 }

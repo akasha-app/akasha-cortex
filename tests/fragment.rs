@@ -6,7 +6,7 @@ use std::{
 };
 
 fn run(root: &Path, args: &[&str], data: &[u8]) -> Output {
-    let mut p = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let mut p = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .current_dir(root)
         .env("AKASHA_DATA", root)
         .args(args)
@@ -30,7 +30,7 @@ fn a_pipe_commits_only_complete_documents_and_identifies_failed_operand() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     std::fs::write(path.join("paper.md"), "# Paper\n\nFirst\n\nSecond").unwrap();
-    let mut upstream = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let mut upstream = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .current_dir(path)
         .env("AKASHA_DATA", "invalid")
         .args(["fragment", "paper.md", "missing.md", "paper.md"])
@@ -38,7 +38,7 @@ fn a_pipe_commits_only_complete_documents_and_identifies_failed_operand() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let downstream = Command::new(env!("CARGO_BIN_EXE_cortex"))
+    let downstream = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .arg("mutate")
         .env("AKASHA_DATA", path)
         .stdin(upstream.stdout.take().unwrap())

@@ -63,7 +63,7 @@
                 ./skills
               ];
             };
-            cargoExtraArgs = "--locked -p akasha-cortex --bin cortex --features local-search";
+            cargoExtraArgs = "--locked -p akasha-cortex --bin akasha-cortex --features local-search";
             strictDeps = true;
             buildInputs = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.libiconv ];
             # The tests run in CI and with `just test`.
@@ -78,7 +78,7 @@
                   mkdir -p "$out/share/akasha-cortex"
                   cp -R skills "$out/share/akasha-cortex/"
                 '';
-                meta.mainProgram = "cortex";
+                meta.mainProgram = "akasha-cortex";
               }
             )
           );

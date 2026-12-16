@@ -59,12 +59,12 @@ does not watch sessions, run an agent or send data to a model service.
 A read never trains the graph. Repeated retrieval is weak evidence of
 usefulness. A caller can use a result, contribute to a decision and
 still reach the wrong outcome. A correction is stronger evidence than
-another retrieval. An external [dream](../skills/cortex-dream/SKILL.md)
+another retrieval. An external [dream](../skills/akasha-cortex-dream/SKILL.md)
 can use that evidence to change fragments, connections or weights in
 short passes. It can also leave the graph alone.
 
 An explicit link can surface a constraint that shares no words with the
-cue. The [ranking policy](spec/memory.md#start-with-cortex-recall)
+cue. The [ranking policy](spec/memory.md#start-with-akasha-cortex-recall)
 takes one step. This bounds cycles and avoids counting parallel paths
 as independent support. Longer chains require another request.
 A weight ranks a route. It says nothing about the truth, independence,

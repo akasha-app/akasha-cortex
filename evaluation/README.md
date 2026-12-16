@@ -53,16 +53,16 @@ blinding, not a filesystem security boundary.
 
 ```sh
 set -eu
-cargo build --release --locked --bin cortex --examples
+cargo build --release --locked --bin akasha-cortex --examples
 cargo test --locked --test benchmark
 cargo test --locked --examples
 root=$(mktemp -d)
 for side in blind judge; do
   mkdir "$root/$side"
-  cp target/release/cortex target/release/examples/round "$root/$side/"
+  cp target/release/akasha-cortex target/release/examples/round "$root/$side/"
   (cd "$root/$side" && AKASHA_DATA="$PWD/data" ./round init) < evaluation/year.md
 done
-cp evaluation/blind.md skills/cortex-dream/SKILL.md "$root/blind/"
+cp evaluation/blind.md skills/akasha-cortex-dream/SKILL.md "$root/blind/"
 cp target/release/examples/score "$root/judge/"
 (cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score) > "$root/before.jsonl"
 ```
@@ -105,7 +105,7 @@ Use the preparation steps above. On a fresh judge, substitute the included
   < evaluation/trace.jsonl > "$root/results.jsonl"
 ```
 
-A GPT-6.3-Astra reviewer used the blind protocol and the cortex-dream skill.
+A GPT-6.3-Astra reviewer used the blind protocol and the akasha-cortex-dream skill.
 The ten batches contain 70 weight edits (52 set to zero) and 21 additions.
 The trace contains only synthetic graph operations. Two independent replays
 produced identical score files and final graph snapshots. The observations
@@ -171,7 +171,7 @@ with `none` and apply the corresponding frozen batch before replay.
 Use `random-initial.jsonl` in place of `hybrid-initial.jsonl` for random.
 
 ```sh
-(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./cortex mutate) \
+(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./akasha-cortex mutate) \
   < evaluation/hybrid-initial.jsonl
 ```
 
@@ -193,7 +193,7 @@ one reviewer session each and cannot establish a population effect.
 To separate import cost from review time, emit the fixture once with
 `AKASHA_DATA="$PWD/data" ./round batch < year.md` in a prepared directory
 with a copy of the document. Time the release binary on this batch with
-`./cortex mutate --connect METHOD`. Random and hybrid timings are historical.
+`./akasha-cortex mutate --connect METHOD`. Random and hybrid timings are historical.
 Use a fresh private data root each time. For the cached variant, copy
 only the completed synthetic embedding cache into a fresh private cortex
 directory before timing. Check the full graph against its reference.

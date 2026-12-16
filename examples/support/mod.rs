@@ -4,7 +4,7 @@ use std::{
     process::{Command, Stdio},
 };
 pub fn cli(args: &[&str], input: &str) -> Vec<Value> {
-    let mut child = Command::new("./cortex")
+    let mut child = Command::new("./akasha-cortex")
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

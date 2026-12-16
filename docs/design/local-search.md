@@ -42,8 +42,8 @@ directory before switching data roots.
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
   export AKASHA_DATA="$scratch"
-  echo '{"changes":[{"op":"add","id":"a","text":"Reduce parcel delivery costs."}]}' | cortex mutate
-  echo '{"cue":"送料を抑えたい"}' | cortex recall
+  echo '{"changes":[{"op":"add","id":"a","text":"Reduce parcel delivery costs."}]}' | akasha-cortex mutate
+  echo '{"cue":"送料を抑えたい"}' | akasha-cortex recall
 )
 ```
 

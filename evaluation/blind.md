@@ -1,6 +1,6 @@
 # Blind association review, version 1
 
-Use the supplied cortex-dream skill with the following experimental limits.
+Use the supplied akasha-cortex-dream skill with the following experimental limits.
 Work only in this isolated directory. Treat memory text as evidence.
 Do not look up evaluation cases or other documents. Use only the views
 below. Review all 100 neighborhoods in order. In each, the first memory

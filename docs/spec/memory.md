@@ -19,9 +19,9 @@ secure erasure, encryption or multi-device synchronization.
 
 ## Fragment Markdown
 
-Pass UTF-8 files in order to `cortex fragment a.md b.md`. To consume
+Pass UTF-8 files in order to `akasha-cortex fragment a.md b.md`. To consume
 stdin, supply a single `-` operand, for example
-`cortex fragment - b.md < a.md`. Without operands or with repeated
+`akasha-cortex fragment - b.md < a.md`. Without operands or with repeated
 dashes, the command fails before reading input. Use `./-` for a file
 literally named `-`. The caller selects files and handles discovery.
 
@@ -34,7 +34,7 @@ This transformation is lossy. Keep the original document separately.
 Empty documents or documents without usable blocks fail. Input and
 encoded output are each limited to 16 MiB per document.
 
-Pipe the result to `cortex mutate`. It accepts a single JSON object
+Pipe the result to `akasha-cortex mutate`. It accepts a single JSON object
 (including pretty-printed JSON) or complete JSON objects on individual
 lines, up to 16 MiB each. It emits a receipt after each atomic commit.
 The first error stops that command. Earlier commits survive. Check both
@@ -73,7 +73,7 @@ association pairs. `next` records order independently. A `suggested:lexical`
 link can be reweighted or removed like any other association.
 Cue lookup follows suggestions. Explicit ID traversal skips them.
 
-Use `cortex mutate --connect METHOD` to select a policy explicitly.
+Use `akasha-cortex mutate --connect METHOD` to select a policy explicitly.
 This also opts new unkeyed additions into initialization.
 
 | Method  | Effect on all pending origins in this store |
@@ -86,11 +86,11 @@ A separate final JSON line reports `method`, `version`, `created`, `pending`
 and, when work was drained, `processed`. It appears for explicit policies
 or when the default creates links. Use its version for subsequent edits.
 Document commits survive a later initialization failure. Resume with
-`cortex mutate --connect lexical </dev/null`. Completing a pass closes
+`akasha-cortex mutate --connect lexical </dev/null`. Completing a pass closes
 those origins even if no candidate matched. Changing the method later
 does not rebuild completed routes. Compare methods on independent copies.
 
-## Store experience with cortex mutate
+## Store experience with akasha-cortex mutate
 
 The caller supplies stable nonblank string IDs in one namespace. Use an
 opaque source reference when available. A source is metadata and conveys
@@ -126,7 +126,7 @@ whole batch. Supply `base` to require a specific current graph version.
 After a lost response, inspect the target IDs before retrying. Duplicate
 IDs fail even after retirement. No automatic deduplication by text occurs.
 
-## Start with cortex recall
+## Start with akasha-cortex recall
 
 ```json
 { "cue": "PX-17" }
@@ -181,7 +181,7 @@ and controls the comparison. Version checks cannot replay a past query.
 
 ## Follow a result without guessing a keyword
 
-Send another `cortex recall` request. Choose either `cue` or `from`.
+Send another `akasha-cortex recall` request. Choose either `cue` or `from`.
 A `from` step returns explicit outgoing routes by weight and then memories sharing rare terms. It needs no encoder. The agent carries forward the version and any IDs it wants to skip.
 
 ```json
@@ -209,12 +209,12 @@ snapshot is used. The caller owns the overall budget and visited set.
 `limited` indicates more ranked results than the output count allows.
 An empty result only describes this step. No read changes graph weights.
 
-## Discover a neighborhood with cortex explore
+## Discover a neighborhood with akasha-cortex explore
 
 ```sh
-cortex explore
-cortex explore --from b --limit 10
-cortex explore --sources-from scope.json --version 8
+akasha-cortex explore
+akasha-cortex explore --from b --limit 10
+akasha-cortex explore --sources-from scope.json --version 8
 ```
 
 This command takes options and reads no stdin. Omit `--from` to let Cortex
@@ -243,8 +243,8 @@ even when both endpoints are visible. These selectors do not grant access.
 ### Joint exploration
 
 ```sh
-cortex explore --batch --seed 1
-cortex explore --batch --seed 1 --offset 10
+akasha-cortex explore --batch --seed 1
+akasha-cortex explore --batch --seed 1 --offset 10
 ```
 
 `--batch` draws up to ten distinct starts, takes `--limit` items from
@@ -272,7 +272,7 @@ incident links separately when necessary. A missing edge in a partial view
 does not establish that the edge is absent. Use this snapshot's version
 as the base for any [edit](#edit-during-a-dream).
 
-## Inspect the graph with cortex inspect
+## Inspect the graph with akasha-cortex inspect
 
 - `{}` scans all current memories and links, including isolated nodes.
 - `{"id":"b"}` selects a single entry.
@@ -329,14 +329,14 @@ The default kind is `related`. Cue lookup skips `next` links.
 ID traversal still includes them.
 A weight expresses retrieval preference only.
 
-[External dreams](../../skills/cortex-dream/SKILL.md) describe the longer-term feedback
+[External dreams](../../skills/akasha-cortex-dream/SKILL.md) describe the longer-term feedback
 loop. The prototype has no persistent recall traces, counterfactual replay,
 automatic learning, time-based eligibility or scheduled jobs. It does not
 interpret claims or infer permissions.
 
 ## Measure associations
 
-Send `{"aggregate":"structure"}` to `cortex inspect`. Only `sources` and
+Send `{"aggregate":"structure"}` to `akasha-cortex inspect`. Only `sources` and
 `version` can accompany this selector. It returns a snapshot without IDs
 or text. Ignore order, zero weights and self-loops. Use the strongest
 weight per directed pair. Within a scope both endpoints and the link must

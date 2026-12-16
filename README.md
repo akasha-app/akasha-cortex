@@ -11,7 +11,7 @@ From a source checkout with Rust and a C compiler, run
 
 ```sh
 cargo install --locked --path . --features local-search
-cortex --version
+akasha-cortex --version
 ```
 
 Or run `nix profile install .` on Apple Silicon or Linux (x86_64 or
@@ -26,8 +26,8 @@ In a directory containing only that pair, run
 shasum -a 256 -c ./*.sha256
 tar -xzf ./*.tar.gz
 mkdir -p "$HOME/.local/bin"
-install -m 755 akasha-cortex-*/cortex "$HOME/.local/bin/cortex"
-"$HOME/.local/bin/cortex" --version
+install -m 755 akasha-cortex-*/akasha-cortex "$HOME/.local/bin/akasha-cortex"
+"$HOME/.local/bin/akasha-cortex" --version
 ```
 
 Make sure the installation directory is on the agent's PATH. Set
@@ -41,7 +41,7 @@ downloads. Agents need no credentials for local retrieval.
 ## Use
 
 In an empty disposable data root,
-`cortex mutate` accepts this input.
+`akasha-cortex mutate` accepts this input.
 
 ```json
 { "changes": [{ "op": "add", "id": "a", "text": "Frost uses reed stock." }] }
@@ -64,31 +64,31 @@ Use `-` once to read stdin at that position. Omitting all operands fails.
 
 ```bash
 set -o pipefail
-cortex fragment - < document.md | cortex mutate
-cortex fragment a.md b.md | cortex mutate
-cortex fragment - a.md b.md < document.md | cortex mutate
+akasha-cortex fragment - < document.md | akasha-cortex mutate
+akasha-cortex fragment a.md b.md | akasha-cortex mutate
+akasha-cortex fragment - a.md b.md < document.md | akasha-cortex mutate
 ```
 
 Each batch commits independently. At end of input, Cortex suggests lexical
-links for new Markdown memories. Use `cortex mutate --connect defer` to
+links for new Markdown memories. Use `akasha-cortex mutate --connect defer` to
 postpone this work. Inspect structure without returning memory text with
-`echo '{"aggregate":"structure"}' | cortex inspect`.
+`echo '{"aggregate":"structure"}' | akasha-cortex inspect`.
 See [document identity and retries](docs/spec/memory.md#fragment-markdown)
 before running a pipeline again.
 
 ## Agent skills
 
-- [cortex](skills/cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
-- [cortex-dream](skills/cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
+- [akasha-cortex](skills/akasha-cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
+- [akasha-cortex-dream](skills/akasha-cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
 
-For a short dream, run `cortex explore --batch`.
-Review the union of ten neighborhoods and send any edits to `cortex mutate`
+For a short dream, run `akasha-cortex explore --batch`.
+Review the union of ten neighborhoods and send any edits to `akasha-cortex mutate`
 with the returned version as `base`. For a focused pass use
-`cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
+`akasha-cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
 for repeated batches.
 
 Each directory is self-contained. Make the desired skill directories
-available to your agent and put the built `cortex` binary on its PATH.
+available to your agent and put the built `akasha-cortex` binary on its PATH.
 Both skills use the same CLI. Neither schedules work or grants access.
 
 See the [fictional year benchmark](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md) to record and replay blind association edits.

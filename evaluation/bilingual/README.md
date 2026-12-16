@@ -50,11 +50,11 @@ remains the default when the flag is omitted.
 
 ```sh
 set -eu
-cargo build --locked --release --bin cortex --examples
+cargo build --locked --release --bin akasha-cortex --examples
 root=$(mktemp -d)
 for arm in A B C D E F; do
   mkdir "$root/$arm"
-  cp target/release/cortex target/release/examples/{round,score} "$root/$arm/"
+  cp target/release/akasha-cortex target/release/examples/{round,score} "$root/$arm/"
   (cd "$root/$arm" && AKASHA_DATA="$PWD/data" ./round init none) \
     < evaluation/bilingual/memories.md
   (cd "$root/$arm" && AKASHA_DATA="$PWD/data" ./score --bilingual replay) \
@@ -94,7 +94,7 @@ question about an art class and the English notice changing its weekday.
 
 Reconstruct each pre-edit view on a fresh judge by installing the same
 prepared plan and running `./round START` before applying the corresponding
-trace line with `./cortex mutate`. Skip empty changes. Count every neighbor
+trace line with `./akasha-cortex mutate`. Skip empty changes. Count every neighbor
 slot, including revisits and displayed links. A decision pair is exposed
 when either endpoint is the starting item and the other appears beside it.
 

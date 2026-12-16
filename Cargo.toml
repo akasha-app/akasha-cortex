@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [[bin]]
-name = "cortex"
+name = "akasha-cortex"
 path = "src/main.rs"
 
 [features]

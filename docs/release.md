@@ -17,7 +17,7 @@ After all builds pass, the upload job attaches three tarballs and their
 SHA-256 files. A failed job can leave a published release without assets.
 Rerun the workflow to replace the assets without changing the notes.
 
-Verify each checksum and compare `cortex --version` with the tag without
+Verify each checksum and compare `akasha-cortex --version` with the tag without
 its leading `v`. Check that the archive contains both skills and no
 models, dictionaries or databases. The checksums detect corruption.
 They do not authenticate the publisher. The workflow does not sign or
