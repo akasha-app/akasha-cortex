@@ -5,7 +5,7 @@ tag=${1:?expected a vX.Y.Z tag}
 [[ $tag == v* ]] || { echo "Expected a v-prefixed tag" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -R Cargo.toml Cargo.lock crates src "$work/"
+cp -R Cargo.toml Cargo.lock crates src skills "$work/"
 perl scripts/stamp-version.pl "${tag#v}" "$work"
 
 target=$(rustc -vV | awk '/^host:/ {print $2}')
@@ -17,10 +17,9 @@ export ORT_LIB_PATH ORT_PREFER_DYNAMIC_LINK=0
 cargo build --release --locked --features local-search --bin akasha-cortex \
   --manifest-path "$work/Cargo.toml" --target-dir "$PWD/target"
 dir=$work/$name
-mkdir -p "$dir/scripts" "$dir/onnxruntime" dist
+mkdir -p "$dir/onnxruntime" dist
 cp "$ORT_LIB_PATH"/{LICENSE,ThirdPartyNotices.txt} "$dir/onnxruntime/"
 cp target/release/akasha-cortex LICENSE README.md "$dir/"
-cp scripts/install-model.sh "$dir/scripts/"
 cp -R skills docs "$dir/"
 archive=dist/$name.tar.gz
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$work" "$name"
@@ -31,7 +30,9 @@ cd "$work/check/$name"
 export AKASHA_DATA="$work/data"
 unset CORTEX_MODEL ORT_DYLIB_PATH CORTEX_IPADIC
 test "$(./akasha-cortex --version)" = "akasha-cortex ${tag#v}"
-test -s skills/akasha-cortex/SKILL.md
-test -s skills/akasha-cortex-dream/SKILL.md
+./akasha-cortex install skills "$work/skills-check"
+for name in akasha-cortex akasha-cortex-dream; do
+  cmp "skills/$name/SKILL.md" "$work/skills-check/$name/SKILL.md"
+done
 printf 'Frost uses reed stock.\n' | ./akasha-cortex fragment - | ./akasha-cortex mutate
 echo '{"cue":"Frost"}' | ./akasha-cortex recall | grep -F 'Frost uses reed stock.'

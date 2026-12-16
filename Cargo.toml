@@ -20,8 +20,6 @@ akasha-cortex-recall = { path = "crates/recall" }
 akasha-cortex-mutate = { path = "crates/mutate" }
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 tempfile.workspace = true
 
 [workspace]

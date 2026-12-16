@@ -1,6 +1,7 @@
 mod connect;
 mod explore;
 mod inspect;
+mod install;
 mod pipeline;
 mod root;
 mod search;
@@ -93,6 +94,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let cmd = args.next();
     let result = match cmd.as_deref().and_then(|s| s.to_str()) {
+        Some("install") => install::run(&args.collect::<Vec<_>>()).map(Some),
         Some("explore") => explore::read(args).map(Some),
         Some("fragment") => match pipeline::fragments(args.collect()) {
             Ok(()) => return ExitCode::SUCCESS,

@@ -63,8 +63,25 @@ fn pool(data: &[f32], mask: &[i64]) -> Result<Vec<f32>> {
     }
     Ok(v)
 }
+pub fn default_model(dir: &Path) -> PathBuf {
+    dir.join("models/multilingual-e5-small-int8")
+}
 fn model_path(dir: &Path, selected: Option<PathBuf>) -> PathBuf {
-    selected.unwrap_or_else(|| dir.join("models/multilingual-e5-small-int8"))
+    selected.unwrap_or_else(|| default_model(dir))
+}
+
+pub fn file_hash(path: &Path) -> std::io::Result<[u8; 32]> {
+    use std::io::Read;
+    let mut f = File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buf = [0; 65536];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            return Ok(hash.finalize().into());
+        }
+        hash.update(&buf[..n]);
+    }
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -130,7 +147,7 @@ impl Encoder {
         if env::var_os("CORTEX_MODEL").is_some() {
             return Ok(true);
         }
-        model_path(dir, None).try_exists()
+        default_model(dir).try_exists()
     }
     pub fn open(dir: &Path) -> Result<Self> {
         let path = model_path(dir, env::var_os("CORTEX_MODEL").map(Into::into));
@@ -145,18 +162,7 @@ impl Encoder {
         let settings = Settings::read(path)?;
         let mut model = settings.fingerprint();
         for name in ["model.onnx", "tokenizer.json"] {
-            let mut f = BufReader::new(File::open(path.join(name))?);
-            let mut hash = Sha256::new();
-            use std::io::Read;
-            let mut buf = [0; 65536];
-            loop {
-                let n = f.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                hash.update(&buf[..n]);
-            }
-            model.update(hash.finalize());
+            model.update(file_hash(&path.join(name))?);
         }
         let session = Session::builder(&env)?
             .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
