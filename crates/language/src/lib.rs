@@ -102,7 +102,7 @@ impl Settings {
     }
     fn fingerprint(&self) -> Sha256 {
         Sha256::new()
-            .chain_update(b"masked-mean-v2")
+            .chain_update(b"masked-mean-v2-ort-1.31.0")
             .chain_update(serde_json::to_vec(self).expect("scalar settings"))
     }
 }
@@ -126,6 +126,12 @@ pub struct Encoder {
     model: Sha256,
 }
 impl Encoder {
+    pub fn configured(dir: &Path) -> std::io::Result<bool> {
+        if env::var_os("CORTEX_MODEL").is_some() {
+            return Ok(true);
+        }
+        model_path(dir, None).try_exists()
+    }
     pub fn open(dir: &Path) -> Result<Self> {
         let path = model_path(dir, env::var_os("CORTEX_MODEL").map(Into::into));
         if !path.is_absolute() {
@@ -135,7 +141,7 @@ impl Encoder {
     }
     /// Local encoders with masked mean pooling.
     pub fn open_model(dir: &Path, path: &Path) -> Result<Self> {
-        let env = ort::init_from(env::var("ORT_DYLIB_PATH")?)?.build()?;
+        let env = ort::init().build()?;
         let settings = Settings::read(path)?;
         let mut model = settings.fingerprint();
         for name in ["model.onnx", "tokenizer.json"] {

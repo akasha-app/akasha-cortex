@@ -134,7 +134,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         return Ok(out);
     }
     let cap = n + 1;
-    let mut groups: Vec<_> = if crate::search::has_model() {
+    let mut groups: Vec<_> = if crate::search::has_model()? {
         #[cfg(not(feature = "local-search"))]
         return Err("local_search_disabled");
         #[cfg(feature = "local-search")]

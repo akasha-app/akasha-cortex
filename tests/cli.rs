@@ -790,3 +790,37 @@ fn version_does_not_require_a_store() {
         concat!("akasha-cortex ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
     );
 }
+
+#[cfg(feature = "local-search")]
+#[test]
+fn installed_model_is_detected_without_a_runtime_path() {
+    let d = tempfile::tempdir().unwrap();
+    let model = d.path().join("cortex/models/multilingual-e5-small-int8");
+    let query = || {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
+            .env("AKASHA_DATA", d.path())
+            .env_remove("CORTEX_MODEL")
+            .env_remove("ORT_DYLIB_PATH")
+            .env_remove("CORTEX_IPADIC")
+            .arg("recall")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"cue":"Frost"}"#)
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    assert!(query().status.success());
+    std::fs::create_dir_all(model).unwrap();
+    let result = query();
+    assert!(!result.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["error"],
+        "model_error"
+    );
+}

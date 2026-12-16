@@ -27,8 +27,14 @@ pub struct Search<'a> {
     semantic: Option<(language::Encoder, recall::search::Vectors)>,
 }
 
-pub fn has_model() -> bool {
-    cfg!(feature = "local-search") && std::env::var_os("ORT_DYLIB_PATH").is_some()
+pub fn has_model() -> Result<bool> {
+    #[cfg(feature = "local-search")]
+    {
+        language::Encoder::configured(crate::root::database()?.parent().unwrap())
+            .map_err(|_| "model_error")
+    }
+    #[cfg(not(feature = "local-search"))]
+    Ok(false)
 }
 
 #[cfg(feature = "local-search")]
@@ -71,7 +77,7 @@ impl<'a> Search<'a> {
             .get_or_insert_with(|| Index::new(texts, analyze))
             .rank(analyze(cue));
         #[cfg(feature = "local-search")]
-        if has_model() {
+        if has_model()? {
             if self.semantic.is_none() {
                 self.semantic = Some(encode(texts)?);
             }
