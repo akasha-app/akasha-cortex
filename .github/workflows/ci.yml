@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   ci:
-    strategy:
+    strategy: &platforms
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
@@ -27,7 +27,26 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - uses: nicknovitski/nix-develop@v1.2.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}-${{ hashFiles('flake.lock', 'scripts/runtime.json') }}
+          save-if: ${{ github.event_name == 'push' }}
       - run: just ci
 
   nix:
-    uses: lambdalisue/nix-github-release/.github/workflows/build.yml@v0.1.3
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ matrix.os }}-${{ hashFiles('flake.*', 'rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', 'scripts/runtime.json') }}
+          save: ${{ github.event_name == 'push' }}
+      # Build the archive users fetch. Release also checks tag propagation and version.
+      - name: Build GitHub archive
+        env:
+          REV: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: nix build --print-build-logs --no-link "github:$GITHUB_REPOSITORY/$REV"
