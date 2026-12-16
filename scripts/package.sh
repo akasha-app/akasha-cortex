@@ -11,16 +11,25 @@ perl scripts/stamp-version.pl "${tag#v}" "$work"
 target=$(rustc -vV | awk '/^host:/ {print $2}')
 name=akasha-cortex-$tag-$target
 if [[ -z ${ORT_LIB_PATH:-} ]]; then
-  ORT_LIB_PATH=$(bash scripts/runtime.sh)
+  ORT_LIB_PATH=$(bash scripts/fetch-runtime.sh)
 fi
 export ORT_LIB_PATH ORT_PREFER_DYNAMIC_LINK=0
 cargo build --release --locked --features local-search --bin akasha-cortex \
   --manifest-path "$work/Cargo.toml" --target-dir "$PWD/target"
 dir=$work/$name
 mkdir -p "$dir/onnxruntime" dist
-cp "$ORT_LIB_PATH"/{LICENSE,ThirdPartyNotices.txt} "$dir/onnxruntime/"
+cp notices/* "$ORT_LIB_PATH"/{LICENSE,ThirdPartyNotices.txt} "$dir/onnxruntime/"
 cp target/release/akasha-cortex LICENSE README.md "$dir/"
 cp -R skills docs "$dir/"
+case "$target" in
+  *-apple-darwin) deps=$(otool -L "$dir/akasha-cortex") ;;
+  *-linux-gnu) deps=$(readelf -d "$dir/akasha-cortex") ;;
+  *) exit 1 ;;
+esac
+if grep -qi 'libonnxruntime' <<<"$deps"; then
+  echo "Unexpected shared ONNX Runtime dependency" >&2
+  exit 1
+fi
 archive=dist/$name.tar.gz
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$work" "$name"
 

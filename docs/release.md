@@ -20,5 +20,21 @@ Rerun the workflow to replace the assets without changing the notes.
 Verify each checksum and compare `akasha-cortex --version` with the tag without
 its leading `v`. Check that the archive contains both skills and no
 models, dictionaries or databases. The checksums detect corruption.
-They do not authenticate the publisher. The workflow does not sign or
-notarize binaries or publish crates.
+They do not authenticate the publisher. No crates are published.
+
+## macOS signing
+
+The macOS release job requires the existing signing identity in the
+GitHub `release` environment. Set `MACOS_SIGNING_P12` to the base64-encoded
+PKCS#12 and `MACOS_SIGNING_PASSWORD` to its password. Only the signing
+step receives these values. It imports into a disposable keychain,
+signs the staged executable, and verifies the extracted binary against
+the certificate and identifier. A missing identity fails the release.
+
+For a local rehearsal, set `MACOS_SIGNING_IDENTITY` to the existing
+certificate's 40-digit SHA-1 identity hash in the login keychain.
+Run `bash scripts/sign-macos.sh dist/akasha-cortex-v0.0.0-ci-aarch64-apple-darwin.tar.gz`
+after `just package`. The script replaces that archive after verification.
+The self-signed certificate provides identity continuity. It does not
+provide Apple notarization or automatic Gatekeeper trust. Nix and
+ordinary CI builds receive no release signing keys.

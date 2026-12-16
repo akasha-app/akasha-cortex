@@ -74,6 +74,8 @@
                 ./src
                 ./crates
                 ./skills
+                ./notices
+                ./LICENSE
               ];
             };
             cargoExtraArgs = "--locked -p akasha-cortex --bin akasha-cortex --features local-search";
@@ -91,8 +93,9 @@
                 cargoArtifacts = craneLib.buildDepsOnly build;
                 postInstall = ''
                   mkdir -p "$out/share/akasha-cortex"
-                  cp -R skills "$out/share/akasha-cortex/"
+                  cp -R skills LICENSE "$out/share/akasha-cortex/"
                   mkdir -p "$out/share/akasha-cortex/onnxruntime"
+                  cp notices/* "$out/share/akasha-cortex/onnxruntime/"
                   cp "$ORT_LIB_PATH"/{LICENSE,ThirdPartyNotices.txt} "$out/share/akasha-cortex/onnxruntime/"
                 '';
                 meta.mainProgram = "akasha-cortex";

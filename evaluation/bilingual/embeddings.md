@@ -119,7 +119,7 @@ query-side calibration pass for centered retrieval.
 | bare |                     464.8 |     604.8 |           159.3 |        2.22 |           1307 |
 | mini |                     457.2 |     565.5 |           147.7 |        2.18 |           1299 |
 
-Use the pinned E5 and ONNX Runtime resources in the
+Use the pinned E5 model in the
 [local search instructions](../../docs/design/local-search.md).
 Set `CORTEX_MINILM` to a trusted directory containing the files from
 [this pinned revision](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42).

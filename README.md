@@ -7,16 +7,19 @@ domain. See the [agent protocol](docs/spec/memory.md) for limits.
 
 ## Install
 
-From a source checkout with Rust and a C compiler, run
+From a source checkout, run `nix profile install .` on Apple Silicon
+or Linux (x86_64 or ARM64). With Rust and a C compiler, you can also
+build from source. The helper uses curl, jq, shasum and xz to prepare
+the pinned static library. Skip it inside `nix develop`.
 
 ```sh
-cargo install --locked --path . --features local-search
+ORT_LIB_PATH=$(bash scripts/fetch-runtime.sh) || exit 1
+ORT_LIB_PATH="$ORT_LIB_PATH" cargo install --locked --path . --features local-search
 akasha-cortex --version
 ```
 
-Or run `nix profile install .` on Apple Silicon or Linux (x86_64 or
-ARM64). Both builds work offline after installation. A plain
-`cargo install --locked --path .` omits local search support.
+A plain `cargo install --locked --path .` omits semantic search,
+dictionary support and model installation.
 
 For a published release, download the archive for your platform and the
 matching `.sha256` file from [GitHub Releases](https://github.com/akasha-app/akasha-cortex/releases).
@@ -33,10 +36,9 @@ install -m 755 akasha-cortex-*/akasha-cortex "$HOME/.local/bin/akasha-cortex"
 Make sure the installation directory is on the agent's PATH. Set
 `AKASHA_DATA` to an absolute directory or use the default
 `~/.local/share/akasha`. Cortex uses the private `cortex/` subdirectory.
-For [optional semantic search](docs/design/local-search.md), run
-`bash scripts/install-model.sh` from the checkout or extracted archive
-and configure a local ONNX Runtime. The model and runtime are separate
-downloads. Agents need no credentials for local retrieval.
+Release binaries include the CPU inference engine. To enable
+[semantic search](docs/design/local-search.md), run
+`akasha-cortex install model` once with curl available. Retrieval runs offline.
 
 ## Use
 
@@ -47,13 +49,14 @@ In an empty disposable data root,
 { "changes": [{ "op": "add", "id": "a", "text": "Frost uses reed stock." }] }
 ```
 
-| Command    | Purpose                                | Input                               |
-| ---------- | -------------------------------------- | ----------------------------------- |
-| `recall`   | Find relevant memories or follow one   | `{"cue":"Frost"}` or `{"from":"a"}` |
-| `mutate`   | Apply one atomic edit batch per record | JSON or JSON Lines                  |
-| `inspect`  | Read records, history or counts        | `{}` for the first page             |
-| `explore`  | Sample a neighborhood for review       | Options only                        |
-| `fragment` | Convert Markdown to edit batches       | Files or explicit `-`               |
+| Command    | Purpose                                       | Input                               |
+| ---------- | --------------------------------------------- | ----------------------------------- |
+| `install`  | Install built-in skills or the optional model | `skills DIR` or `model`             |
+| `recall`   | Find relevant memories or follow one          | `{"cue":"Frost"}` or `{"from":"a"}` |
+| `mutate`   | Apply one atomic edit batch per record        | JSON or JSON Lines                  |
+| `inspect`  | Read records, history or counts               | `{}` for the first page             |
+| `explore`  | Sample a neighborhood for review              | Options only                        |
+| `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
 
 Cortex ranks text matches and follows weighted links. Local resources use the same request. See the [design](docs/concept.md) for boundaries and tradeoffs.
 
@@ -87,9 +90,15 @@ with the returned version as `base`. For a focused pass use
 `akasha-cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
 for repeated batches.
 
-Each directory is self-contained. Make the desired skill directories
-available to your agent and put the built `akasha-cortex` binary on its PATH.
-Both skills use the same CLI. Neither schedules work or grants access.
+Install both embedded skills into the agent's skill directory, for example
+
+```sh
+akasha-cortex install skills "$HOME/.agents/skills"
+```
+
+The command works with the binary alone. It skips identical files and
+stops at a conflicting SKILL.md. Review changes before replacing a
+customized skill. Neither skill schedules work or grants access.
 
 See the [fictional year benchmark](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md) to record and replay blind association edits.
 
