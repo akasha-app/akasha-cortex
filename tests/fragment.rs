@@ -309,3 +309,95 @@ fn experimental_initializers_are_rejected_before_reading_input() {
         assert_eq!(lines(&output)[0]["error"], "invalid_request");
     }
 }
+
+const OBSERVATION: &[u8] = br#"{"key":"senses:1","changes":[{"op":"add","id":"obs","source":"opaque:1","text":"frost sample"}]}"#;
+
+fn observation_store() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = br#"{"changes":[{"op":"add","id":"seed","text":"frost sample"}]}"#;
+    assert!(run(dir.path(), &["mutate"], seed).status.success());
+    dir
+}
+
+fn outgoing(p: &Path) -> Value {
+    let links = inspect(p, json!({"type":"link"}));
+    let items = links["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["from"], "obs");
+    assert_eq!(items[0]["to"], "seed");
+    assert_eq!(items[0]["kind"], "suggested:lexical");
+    items[0]["id"].clone()
+}
+
+#[test]
+fn keyed_add_connects_once_even_after_route_removal() {
+    let dir = observation_store();
+    let p = dir.path();
+    let args = &["mutate", "--connect", "lexical"];
+    let first = run(p, args, OBSERVATION);
+    assert!(first.status.success());
+    let result = lines(&first);
+    assert_eq!(
+        result[0],
+        json!({"key":"senses:1","version":2,"applied":true})
+    );
+    let edge = outgoing(p);
+    assert_eq!(result[1]["version"], 3);
+    let remove = json!({"base":3,"changes":[{"op":"remove","id":edge}]});
+    assert!(
+        run(p, &["mutate"], remove.to_string().as_bytes())
+            .status
+            .success()
+    );
+    let before = inspect(p, json!({}));
+    let replay = run(p, args, OBSERVATION);
+    assert!(replay.status.success());
+    assert_eq!(lines(&replay)[0]["applied"], false);
+    assert_eq!(lines(&replay)[1]["created"], 0);
+    let changed = std::str::from_utf8(OBSERVATION)
+        .unwrap()
+        .replace("sample", "report");
+    let conflict = run(p, args, changed.as_bytes());
+    assert!(!conflict.status.success());
+    assert_eq!(lines(&conflict)[0]["error"], "source_changed");
+    assert_eq!(inspect(p, json!({})), before);
+}
+
+#[test]
+fn keyed_add_recovers_after_receipt_before_eof() {
+    let dir = observation_store();
+    let p = dir.path();
+    let args = &["mutate", "--connect", "lexical"];
+    let interrupted = run(p, args, &[OBSERVATION, b"\ninvalid\n"].concat());
+    assert!(!interrupted.status.success());
+    assert_eq!(lines(&interrupted)[0]["applied"], true);
+    assert_eq!(inspect(p, json!({"type":"link"}))["items"], json!([]));
+    let retry = run(p, args, OBSERVATION);
+    assert!(retry.status.success());
+    assert_eq!(lines(&retry)[0]["applied"], false);
+    outgoing(p);
+    let replay = run(p, args, OBSERVATION);
+    assert_eq!(lines(&replay)[1]["created"], 0);
+    outgoing(p);
+}
+
+#[test]
+fn keyed_add_requires_opt_in_on_first_insert() {
+    for opt_in in [false, true] {
+        let dir = observation_store();
+        let p = dir.path();
+        let defer = &["mutate", "--connect", "defer"];
+        let first = run(p, if opt_in { defer } else { &["mutate"] }, OBSERVATION);
+        assert!(first.status.success());
+        assert_eq!(lines(&first).len(), 1 + usize::from(opt_in));
+        let replay = run(p, defer, OBSERVATION);
+        assert_eq!(lines(&replay)[1]["pending"], u64::from(opt_in));
+        let drain = run(p, &["mutate", "--connect", "lexical"], b"");
+        assert!(drain.status.success());
+        if opt_in {
+            outgoing(p);
+        } else {
+            assert_eq!(inspect(p, json!({"type":"link"}))["items"], json!([]));
+        }
+    }
+}

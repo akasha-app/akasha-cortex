@@ -146,6 +146,17 @@ impl Store {
 
     /// Insert a self-contained graph once. The boolean reports new work.
     pub fn append(&mut self, key: &str, digest: &str, batch: &Graph) -> Result<(i64, bool), Error> {
+        self.append_with_initialization(key, digest, batch, false)
+    }
+
+    /// Queue origins with the receipt so a retry only drains unfinished work.
+    pub fn append_with_initialization(
+        &mut self,
+        key: &str,
+        digest: &str,
+        batch: &Graph,
+        initialize: bool,
+    ) -> Result<(i64, bool), Error> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -173,6 +184,9 @@ impl Store {
                 let mut entry = entry.clone();
                 entry.rev = next;
                 insert.execute(params![id, next, serde_json::to_string(&entry)?])?;
+                if initialize && matches!(entry.data, Data::Memory { .. }) {
+                    tx.execute("INSERT INTO pending VALUES(?)", [id])?;
+                }
             }
         }
         tx.execute(

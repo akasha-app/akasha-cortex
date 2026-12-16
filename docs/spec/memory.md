@@ -72,7 +72,8 @@ from a stream changes nothing about that file.
 Replaying a known superseded batch fails with `source_changed`. For an
 intentional return to that content, supply the current graph version as
 `base`. An unseen older file cannot be distinguished from a new edit.
-Other keyed batches are immutable and take no base.
+Other keyed batches are immutable and take no base. Reusing their key with
+different content fails with `source_changed`.
 
 File keys hash the canonical path. Moving a file changes its identity.
 Stdin keys hash the input bytes, so identical streams share an identity
@@ -91,7 +92,17 @@ link can be reweighted or removed like any other association.
 Cue lookup follows suggestions. Explicit ID traversal skips them.
 
 Use `akasha-cortex mutate --connect METHOD` to select a policy explicitly.
-This also opts new unkeyed additions into initialization.
+This also opts new memories from unkeyed and immutable keyed batches into
+initialization. Without the flag, those additions never enter the queue.
+Only the first insertion can enqueue a memory. Replaying a key with a
+different policy cannot enroll it retroactively.
+
+For example, send one line to `akasha-cortex mutate --connect lexical`
+and close stdin.
+
+```json
+{"key":"senses:1","changes":[{"op":"add","id":"obs","source":"opaque:1","text":"frost sample"}]}
+```
 
 | Method  | Effect on all pending origins in this store |
 | ------- | ------------------------------------------- |
@@ -102,7 +113,15 @@ This also opts new unkeyed additions into initialization.
 A separate final JSON line reports `method`, `version`, `created`, `pending`
 and, when work was drained, `processed`. It appears for explicit policies
 or when the default creates links. Use its version for subsequent edits.
-Document commits survive a later initialization failure. Resume with
+Counts cover the whole store. Inspect links by origin to verify a particular
+memory's outgoing suggestions.
+
+The keyed receipt confirms the batch commit, including any pending origins.
+It can arrive before initialization starts. Check the final report and exit
+status for the requested policy. If output is lost or the process stops,
+resend the identical batch with the same flag. An existing receipt gives
+`applied:false` even when the final pass still has work to do. With a known
+commit, resume interrupted or deferred work directly with
 `akasha-cortex mutate --connect lexical </dev/null`. Completing a pass closes
 those origins even if no candidate matched. Changing the method later
 does not rebuild completed routes. Compare methods on independent copies.

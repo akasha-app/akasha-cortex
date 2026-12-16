@@ -86,7 +86,7 @@ fn apply(
         let (version, applied) = if key.starts_with("md:") {
             store.reconcile(&key, &digest, &additions, expected)
         } else {
-            store.append(&key, &digest, &additions)
+            store.append_with_initialization(&key, &digest, &additions, initialize)
         }
         .map_err(storage_error)?;
         Ok(json!({"version":version,"applied":applied,"key":key}))
