@@ -35,7 +35,7 @@
         let
           sources = builtins.fromJSON (builtins.readFile ./scripts/runtime.json);
           fetch = key: pkgs.fetchurl sources.${key};
-          archive = fetch pkgs.stdenv.hostPlatform.config;
+          archive = fetch pkgs.stdenv.hostPlatform.rust.rustcTarget;
         in
         pkgs.runCommand "onnxruntime-static-1.31.0" { nativeBuildInputs = [ pkgs.xz ]; } ''
           mkdir -p "$out"
