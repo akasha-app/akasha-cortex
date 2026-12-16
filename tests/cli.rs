@@ -776,3 +776,17 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
         assert_eq!(explore(p, &args, false)["error"], "invalid_request");
     }
 }
+
+#[test]
+fn version_does_not_require_a_store() {
+    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .env("AKASHA_DATA", "relative")
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("cortex ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
