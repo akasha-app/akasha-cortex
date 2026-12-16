@@ -9,7 +9,7 @@ name = "akasha-cortex"
 path = "src/main.rs"
 
 [features]
-local-search = ["dep:akasha-cortex-language"]
+local-search = ["dep:akasha-cortex-language", "dep:ureq"]
 
 [dependencies]
 akasha-cortex-language = { path = "crates/language", optional = true }
@@ -21,6 +21,7 @@ akasha-cortex-mutate = { path = "crates/mutate" }
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"], optional = true }
 
 [workspace]
 members = ["crates/*"]

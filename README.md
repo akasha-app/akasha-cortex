@@ -38,7 +38,7 @@ Make sure the installation directory is on the agent's PATH. Set
 `~/.local/share/akasha`. Cortex uses the private `cortex/` subdirectory.
 Release binaries include the CPU inference engine. To enable
 [semantic search](docs/design/local-search.md), run
-`akasha-cortex install model` once with curl available. Retrieval runs offline.
+`akasha-cortex install model` once. Retrieval runs offline.
 
 ## Use
 

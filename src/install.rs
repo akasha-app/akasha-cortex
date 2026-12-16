@@ -45,7 +45,6 @@ pub fn run(args: &[OsString]) -> Result<Value> {
 
 #[cfg(feature = "local-search")]
 fn model() -> Result<Value> {
-    use std::process::Command;
     let dest = akasha_cortex_language::default_model(crate::root::database()?.parent().unwrap());
     let parent = dest.parent().unwrap();
     if parent.is_symlink() || dest.is_symlink() {
@@ -74,16 +73,16 @@ fn model() -> Result<Value> {
             .as_ref()
             .map_or(dest.as_path(), |dir| dir.path())
             .join(name);
-        if stage.is_some()
-            && !Command::new("curl")
-                .args(["-q", "-fsSL", "--proto", "=https", "-o"])
-                .arg(&path)
-                .arg(format!("{BASE}/{remote}"))
-                .status()
-                .map_err(|_| "download_error")?
-                .success()
-        {
-            return Err("download_error");
+        if stage.is_some() {
+            let mut response = ureq::get(format!("{BASE}/{remote}"))
+                .config()
+                .https_only(true)
+                .build()
+                .call()
+                .map_err(|_| "download_error")?;
+            let mut file = fs::File::create(&path).map_err(|_| "install_error")?;
+            std::io::copy(&mut response.body_mut().as_reader(), &mut file)
+                .map_err(|_| "download_error")?;
         }
         if path.is_symlink() || !path.is_file() {
             return Err("invalid_model");

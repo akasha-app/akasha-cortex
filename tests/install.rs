@@ -66,3 +66,20 @@ fn model_install_rejects_corruption_without_downloading_or_overwriting() {
     );
     assert_eq!(fs::read_to_string(file).unwrap(), "bad");
 }
+
+#[cfg(feature = "local-search")]
+#[test]
+#[ignore = "downloads the pinned model over HTTPS"]
+fn model_installs_without_external_commands() {
+    let temp = tempfile::tempdir().unwrap();
+    let out = cli()
+        .arg("model")
+        .env("AKASHA_DATA", temp.path())
+        .env("PATH", temp.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let dir = temp.path().join("cortex/models/multilingual-e5-small-int8");
+    assert!(dir.join("model.onnx").is_file());
+    assert!(dir.join("tokenizer.json").is_file());
+}

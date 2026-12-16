@@ -18,9 +18,10 @@ must point to trusted local assets. Invalid configurations fail.
 
 ### Install the default model
 
-Run `akasha-cortex install model` with curl available. This explicit
-operation downloads two pinned files over HTTPS, verifies both hashes,
-and installs them together. Rerun to verify existing files offline.
+Run `akasha-cortex install model` with a release, Nix or `local-search`
+build. The binary downloads the pinned E5 INT8 model and tokenizer from
+Hugging Face over HTTPS, checks both SHA-256 digests and installs them
+together. No external downloader is required. Rerun to verify existing files offline.
 A conflicting installation is left untouched. Unset `CORTEX_MODEL` to
 use the default. Dictionary analysis is independent.
 
@@ -45,7 +46,7 @@ The result should include `a`. This checks wiring only.
 
 For semantic search the default directory is
 `$AKASHA_DATA/cortex/models/multilingual-e5-small-int8`, where the data
-root defaults to `~/.local/share/akasha`. Install the
+root defaults to `~/.local/share/akasha`. For manual installation, save the
 [INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
 as `model.onnx` alongside its
 [tokenizer.json](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json).
@@ -53,7 +54,7 @@ Retrieval never downloads assets. The tested file SHA-256 values are
 `4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c`
 for the model and
 `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39`
-for the tokenizer. Verify the artifacts separately. Cache fingerprinting
+for the tokenizer. Verify manually downloaded files before use. Cache fingerprinting
 does not authenticate a download. The dictionary, model and tokenizer are separate downloads. Review each license and retain the dictionary's
 COPYING and NOTICE before any redistribution.
 
