@@ -1,6 +1,6 @@
 # Memory for agents
 
-Local prototype. `recall` and `inspect` accept up to 1 MiB of JSON on stdin.
+`recall` and `inspect` accept up to 1 MiB of JSON on stdin.
 By default one object produces one JSON response on stdout. The document pipeline below
 also accepts streams. Exit zero means success.
 Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
@@ -16,6 +16,23 @@ a trusted local directory and a single trust domain. On Unix the cortex
 directory must be private. All callers with store access can read the
 entire history and change the graph. There is no per-agent authorization,
 secure erasure, encryption or multi-device synchronization.
+
+## Install resources
+
+`akasha-cortex install` reads arguments only. It returns a JSON object
+with an `installed` field on success. Neither operation edits the graph.
+
+- `skills DIR` writes `akasha-cortex/SKILL.md` and
+  `akasha-cortex-dream/SKILL.md` under DIR from the binary. It skips
+  identical files. A differing file or symlink at a skill directory or
+  file produces `skill_conflict`. Earlier writes can remain. See the
+  [Claude Code and Codex examples](../../README.md#install-agent-skills).
+- `model` installs [multilingual E5 INT8](../design/local-search.md#install-the-default-model)
+  in `cortex/models/multilingual-e5-small-int8` under the data root.
+  The first install requires HTTPS access. A failed download returns
+  `download_error`. A missing or mismatched file in an existing model
+  directory returns `invalid_model`. Reruns verify the two files locally.
+  Builds without `local-search` return `local_search_disabled`.
 
 ## Fragment Markdown
 
@@ -156,11 +173,11 @@ IDs fail even after retirement. No automatic deduplication by text occurs.
 ```
 
 A cue searches the current memories and follows one weighted outgoing
-step from the best 20 matches. The default build uses BM25 over words
+step from the best 20 matches. Without optional resources, Cortex uses BM25 over words
 and non-ASCII bigrams. With [local resources](../design/local-search.md),
 the same request can use a Japanese dictionary and semantic evidence.
 A link that improves a rank appears in `via`. Check applicability at the
-source before acting. The examples use the default build.
+source before acting. The examples assume no optional resources.
 
 ## Compare recall results
 

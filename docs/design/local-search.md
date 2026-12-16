@@ -100,9 +100,20 @@ and the same tokenizer. The embedding benchmark reads this variable directly.
 
 ### Verify local resources
 
+From a source checkout, enter `nix develop` and set `CORTEX_IPADIC`
+and `CORTEX_MODEL` to the dictionary file and encoder directory.
+
 ```sh
 cargo test --release --locked -p akasha-cortex-language -- --include-ignored
 cargo test --release --locked --features local-search --test cli recall_with_local_resources -- --ignored --nocapture
+```
+
+To test first-time installation separately, run the following in
+`nix develop`. It downloads the pinned files into a temporary store
+with no external commands on the CLI's `PATH`.
+
+```sh
+cargo test --locked --features local-search --test install model_installs_without_external_commands -- --ignored
 ```
 
 ## What the rankings mean

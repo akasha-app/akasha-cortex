@@ -1,11 +1,133 @@
 # Akasha Cortex
 
-An experimental local memory graph for agents. The Rust CLI accepts JSON
-through stdin. It needs no server, model or credentials. Use fictional
-data only. The prototype retains history and assumes one trusted caller
-domain. See the [agent protocol](docs/spec/memory.md) for limits.
+Akasha Cortex is a local memory graph for Claude Code and Codex. Agents
+can record a fact, recall it from a cue and follow weighted links to
+related memories. An external agent can review and edit the graph in
+short passes called dreams. Cortex runs as a Rust CLI with no server.
 
-## Install
+This is an experimental build. Use fictional data. Anyone with access
+to the store can read its history and change the graph. Retiring a memory
+does not erase it. See the [agent protocol](docs/spec/memory.md).
+
+## Install the CLI
+
+Release targets are macOS on Apple Silicon and Linux on x86_64 or ARM64.
+To [build from source](#development), use Nix or Cargo.
+
+For a published release, download the archive for your platform and the
+matching `.sha256` file from [GitHub Releases](https://github.com/akasha-app/akasha-cortex/releases).
+In a directory containing only that pair, run
+
+```sh
+shasum -a 256 -c ./*.sha256
+tar -xzf ./*.tar.gz
+mkdir -p "$HOME/.local/bin"
+install -m 755 akasha-cortex-*/akasha-cortex "$HOME/.local/bin/akasha-cortex"
+"$HOME/.local/bin/akasha-cortex" --version
+```
+
+Put `$HOME/.local/bin` on the agent's `PATH`. The macOS release uses
+a self-signed certificate. See [signing and trust](docs/release.md#macos-signing).
+
+## Install agent skills
+
+Each command installs both embedded skills for the current user.
+Run both if you use both agents.
+
+### Claude Code
+
+```sh
+akasha-cortex install skills "$HOME/.claude/skills"
+```
+
+For a single project, run `akasha-cortex install skills .claude/skills`
+at its root. See [Claude Code skill locations](https://code.claude.com/docs/en/skills).
+
+### Codex
+
+```sh
+akasha-cortex install skills "$HOME/.agents/skills"
+```
+
+For a single repository, run `akasha-cortex install skills .agents/skills`
+at its root. See [Codex skill locations](https://learn.chatgpt.com/docs/build-skills).
+
+The [akasha-cortex](skills/akasha-cortex/SKILL.md) skill covers everyday recall,
+recording and Markdown ingestion. [akasha-cortex-dream](skills/akasha-cortex-dream/SKILL.md)
+guides an explicitly requested review. Neither schedules work or grants access.
+Installation skips identical files and stops at a conflict without overwriting edits.
+
+## Try a recall
+
+By default, Cortex stores data in `~/.local/share/akasha/cortex/`.
+Set `AKASHA_DATA` to an absolute directory to change the shared Akasha
+root. The example uses a separate temporary store.
+
+```sh
+(
+  set -e
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  export AKASHA_DATA="$scratch"
+  echo '{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}' | akasha-cortex mutate
+  echo '{"cue":"Frost"}' | akasha-cortex recall
+)
+```
+
+The result includes memory `a`. Text search and graph traversal work offline
+without a model. Release and Nix builds include the CPU inference engine.
+For optional semantic search, run this once in the intended data root.
+
+```sh
+akasha-cortex install model
+```
+
+The CLI downloads and verifies multilingual E5 INT8 and its tokenizer.
+Recall then combines text and vector matches with links using the same
+request. See [local search](docs/design/local-search.md) for model overrides
+and optional Japanese tokenization.
+
+## Commands
+
+| Command    | Purpose                                       | Input                               |
+| ---------- | --------------------------------------------- | ----------------------------------- |
+| `install`  | Install built-in skills or the optional model | `skills DIR` or `model`             |
+| `recall`   | Find relevant memories or follow one          | `{"cue":"Frost"}` or `{"from":"a"}` |
+| `mutate`   | Apply one atomic edit batch per record        | JSON or JSON Lines                  |
+| `inspect`  | Read records, history or counts               | `{}` for the first page             |
+| `explore`  | Sample a neighborhood for review              | Options only                        |
+| `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
+
+## Markdown pipelines
+
+`fragment` writes one batch per Markdown document without opening a store.
+Use `-` once to read stdin at that position. Omitting all operands fails.
+
+```bash
+set -o pipefail
+akasha-cortex fragment - < document.md | akasha-cortex mutate
+akasha-cortex fragment a.md b.md | akasha-cortex mutate
+akasha-cortex fragment - a.md b.md < document.md | akasha-cortex mutate
+```
+
+Each batch commits independently. At end of input, Cortex writes suggested lexical
+links for new Markdown memories. Use `akasha-cortex mutate --connect defer` to
+postpone this work. Inspect structure without returning memory text with
+`echo '{"aggregate":"structure"}' | akasha-cortex inspect`.
+See [document identity and retries](docs/spec/memory.md#fragment-markdown)
+before running a pipeline again.
+
+## Review associations
+
+For a short dream, run `akasha-cortex explore --batch`.
+Review the union of ten neighborhoods and send any edits to `akasha-cortex mutate`
+with the returned version as `base`. For a focused pass use
+`akasha-cortex explore --from ID --limit 10` with a current memory ID. See [joint exploration](docs/spec/memory.md#joint-exploration)
+for repeated batches.
+
+See the [fictional year benchmark](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md) to record and replay blind association edits.
+
+## Development
 
 From a source checkout, run `nix profile install .` on Apple Silicon
 or Linux (x86_64 or ARM64). With Rust and a C compiler, you can also
@@ -20,89 +142,6 @@ akasha-cortex --version
 
 A plain `cargo install --locked --path .` omits semantic search,
 dictionary support and model installation.
-
-For a published release, download the archive for your platform and the
-matching `.sha256` file from [GitHub Releases](https://github.com/akasha-app/akasha-cortex/releases).
-In a directory containing only that pair, run
-
-```sh
-shasum -a 256 -c ./*.sha256
-tar -xzf ./*.tar.gz
-mkdir -p "$HOME/.local/bin"
-install -m 755 akasha-cortex-*/akasha-cortex "$HOME/.local/bin/akasha-cortex"
-"$HOME/.local/bin/akasha-cortex" --version
-```
-
-Make sure the installation directory is on the agent's PATH. Set
-`AKASHA_DATA` to an absolute directory or use the default
-`~/.local/share/akasha`. Cortex uses the private `cortex/` subdirectory.
-Release binaries include the CPU inference engine. To enable
-[semantic search](docs/design/local-search.md), run
-`akasha-cortex install model` once. Retrieval runs offline.
-
-## Use
-
-In an empty disposable data root,
-`akasha-cortex mutate` accepts this input.
-
-```json
-{ "changes": [{ "op": "add", "id": "a", "text": "Frost uses reed stock." }] }
-```
-
-| Command    | Purpose                                       | Input                               |
-| ---------- | --------------------------------------------- | ----------------------------------- |
-| `install`  | Install built-in skills or the optional model | `skills DIR` or `model`             |
-| `recall`   | Find relevant memories or follow one          | `{"cue":"Frost"}` or `{"from":"a"}` |
-| `mutate`   | Apply one atomic edit batch per record        | JSON or JSON Lines                  |
-| `inspect`  | Read records, history or counts               | `{}` for the first page             |
-| `explore`  | Sample a neighborhood for review              | Options only                        |
-| `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
-
-Cortex ranks text matches and follows weighted links. Local resources use the same request. See the [design](docs/concept.md) for boundaries and tradeoffs.
-
-## Markdown pipelines
-
-`fragment` writes one batch per Markdown document without opening a store.
-Use `-` once to read stdin at that position. Omitting all operands fails.
-
-```bash
-set -o pipefail
-akasha-cortex fragment - < document.md | akasha-cortex mutate
-akasha-cortex fragment a.md b.md | akasha-cortex mutate
-akasha-cortex fragment - a.md b.md < document.md | akasha-cortex mutate
-```
-
-Each batch commits independently. At end of input, Cortex suggests lexical
-links for new Markdown memories. Use `akasha-cortex mutate --connect defer` to
-postpone this work. Inspect structure without returning memory text with
-`echo '{"aggregate":"structure"}' | akasha-cortex inspect`.
-See [document identity and retries](docs/spec/memory.md#fragment-markdown)
-before running a pipeline again.
-
-## Agent skills
-
-- [akasha-cortex](skills/akasha-cortex/SKILL.md) helps an agent recall context and record a specific experience during a task.
-- [akasha-cortex-dream](skills/akasha-cortex-dream/SKILL.md) guides a separate, explicitly requested review of memory structure and its effect on recall.
-
-For a short dream, run `akasha-cortex explore --batch`.
-Review the union of ten neighborhoods and send any edits to `akasha-cortex mutate`
-with the returned version as `base`. For a focused pass use
-`akasha-cortex explore --from job --limit 10`. See [joint exploration](docs/spec/memory.md#joint-exploration)
-for repeated batches.
-
-Install both embedded skills into the agent's skill directory, for example
-
-```sh
-akasha-cortex install skills "$HOME/.agents/skills"
-```
-
-The command works with the binary alone. It skips identical files and
-stops at a conflicting SKILL.md. Review changes before replacing a
-customized skill. Neither skill schedules work or grants access.
-
-See the [fictional year benchmark](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md) to record and replay blind association edits.
-
-## Development
 
 | Package                | Role                                                  |
 | ---------------------- | ----------------------------------------------------- |
