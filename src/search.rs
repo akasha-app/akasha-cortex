@@ -1,6 +1,10 @@
 use crate::{Result, check_version, limit};
-use graph::Graph;
-use recall::search::{Corpus, Index};
+use akasha_cortex_graph::Graph;
+#[cfg(feature = "local-search")]
+use akasha_cortex_language::{Encoder, Japanese};
+#[cfg(feature = "local-search")]
+use akasha_cortex_recall::search::Vectors;
+use akasha_cortex_recall::search::{Corpus, Index};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -22,27 +26,26 @@ pub struct Search<'a> {
     docs: Corpus<'a>,
     lexical: Option<Index>,
     #[cfg(feature = "local-search")]
-    japanese: Option<language::Japanese>,
+    japanese: Option<Japanese>,
     #[cfg(feature = "local-search")]
-    semantic: Option<(language::Encoder, recall::search::Vectors)>,
+    semantic: Option<(Encoder, Vectors)>,
 }
 
 pub fn has_model() -> Result<bool> {
     #[cfg(feature = "local-search")]
     {
-        language::Encoder::configured(crate::root::database()?.parent().unwrap())
-            .map_err(|_| "model_error")
+        Encoder::configured(crate::root::database()?.parent().unwrap()).map_err(|_| "model_error")
     }
     #[cfg(not(feature = "local-search"))]
     Ok(false)
 }
 
 #[cfg(feature = "local-search")]
-pub fn encode(texts: &[&str]) -> Result<(language::Encoder, recall::search::Vectors)> {
-    let mut encoder = language::Encoder::open(crate::root::database()?.parent().unwrap())
-        .map_err(|_| "model_error")?;
+pub fn encode(texts: &[&str]) -> Result<(Encoder, Vectors)> {
+    let mut encoder =
+        Encoder::open(crate::root::database()?.parent().unwrap()).map_err(|_| "model_error")?;
     let vectors = encoder.index(texts).map_err(|_| "embedding_error")?;
-    Ok((encoder, recall::search::Vectors::new(vectors)))
+    Ok((encoder, Vectors::new(vectors)))
 }
 
 impl<'a> Search<'a> {
@@ -62,14 +65,14 @@ impl<'a> Search<'a> {
         }
         #[cfg(feature = "local-search")]
         if self.lexical.is_none() && std::env::var_os("CORTEX_IPADIC").is_some() {
-            self.japanese = Some(language::Japanese::open().map_err(|_| "dictionary_error")?);
+            self.japanese = Some(Japanese::open().map_err(|_| "dictionary_error")?);
         }
         let analyze = |text: &str| {
             #[cfg(feature = "local-search")]
             if let Some(ja) = &self.japanese {
                 return ja.terms(text);
             }
-            recall::tokens(text)
+            akasha_cortex_recall::tokens(text)
         };
         let texts = &self.docs.texts;
         let lexical = self
@@ -83,7 +86,11 @@ impl<'a> Search<'a> {
             }
             let (enc, idx) = self.semantic.as_mut().unwrap();
             let q = enc.query(cue).map_err(|_| "embedding_error")?;
-            return Ok(recall::search::fuse(&lexical, &idx.rank(&q), texts.len()));
+            return Ok(akasha_cortex_recall::search::fuse(
+                &lexical,
+                &idx.rank(&q),
+                texts.len(),
+            ));
         }
         Ok(lexical)
     }
@@ -92,7 +99,7 @@ impl<'a> Search<'a> {
         check_version(graph, q.version)?;
         let n = limit(q.limit)?;
         let hits = match (q.cue.as_deref(), q.from.as_deref()) {
-            (None, Some(id)) => recall::follow(graph, id, &q.exclude, n)?,
+            (None, Some(id)) => akasha_cortex_recall::follow(graph, id, &q.exclude, n)?,
             (Some(cue), None) => {
                 let ranked = self.rank(cue)?;
                 self.docs.results(ranked, &q.exclude, n)

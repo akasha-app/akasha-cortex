@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-graph.workspace = true
+akasha-cortex-graph.workspace = true
 serde_json.workspace = true
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 

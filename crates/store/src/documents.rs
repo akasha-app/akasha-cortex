@@ -1,6 +1,6 @@
 //! The producer's block IDs identify positions, not durable memory IDs.
 use super::{CURRENT, Error, Store, version};
-use graph::{Data, Entry, Graph};
+use akasha_cortex_graph::{Data, Entry, Graph};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

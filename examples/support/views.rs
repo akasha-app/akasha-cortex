@@ -1,5 +1,5 @@
-use graph::Graph;
-use recall::search::{Corpus, Index};
+use akasha_cortex_graph::Graph;
+use akasha_cortex_recall::search::{Corpus, Index};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -13,7 +13,7 @@ pub struct Plan {
 }
 
 fn draw(n: usize, label: &str) -> u64 {
-    let digest = fragment::fingerprint(format!("{n}:{label}").as_bytes());
+    let digest = akasha_cortex_fragment::fingerprint(format!("{n}:{label}").as_bytes());
     u64::from_str_radix(&digest[..16], 16).unwrap()
 }
 
@@ -38,7 +38,7 @@ pub fn snapshot() -> Graph {
 }
 
 fn fingerprint(docs: &Corpus) -> String {
-    fragment::fingerprint(&serde_json::to_vec(&(docs.ids(), &docs.texts)).unwrap())
+    akasha_cortex_fragment::fingerprint(&serde_json::to_vec(&(docs.ids(), &docs.texts)).unwrap())
 }
 
 fn starts(size: usize, distinct: bool) -> Vec<usize> {
@@ -58,17 +58,21 @@ pub fn prepare(method: &str) {
     let size = docs.texts.len();
     assert_eq!(size, 128);
     let lexical = matches!(method, "lexical" | "current" | "hybrid" | "mixed")
-        .then(|| Index::new(&docs.texts, recall::tokens));
-    let dense: Option<recall::search::Vectors> =
+        .then(|| Index::new(&docs.texts, akasha_cortex_recall::tokens));
+    let dense: Option<akasha_cortex_recall::search::Vectors> =
         if matches!(method, "dense" | "centered" | "hybrid" | "mixed") {
             #[cfg(feature = "local-search")]
             {
-                let mut enc = language::Encoder::open(std::path::Path::new("data/cortex")).unwrap();
-                Some(recall::search::Vectors::new(if method == "centered" {
-                    enc.index(&docs.texts).unwrap()
-                } else {
-                    enc.passages(&docs.texts).unwrap()
-                }))
+                let mut enc =
+                    akasha_cortex_language::Encoder::open(std::path::Path::new("data/cortex"))
+                        .unwrap();
+                Some(akasha_cortex_recall::search::Vectors::new(
+                    if method == "centered" {
+                        enc.index(&docs.texts).unwrap()
+                    } else {
+                        enc.passages(&docs.texts).unwrap()
+                    },
+                ))
             }
             #[cfg(not(feature = "local-search"))]
             panic!("build with local-search")
@@ -83,10 +87,10 @@ pub fn prepare(method: &str) {
             let n = i + 1;
             let words = lexical
                 .as_ref()
-                .map(|x| x.rank(recall::tokens(docs.texts[seed])));
+                .map(|x| x.rank(akasha_cortex_recall::tokens(docs.texts[seed])));
             let vectors = dense.as_ref().map(|x| x.rank(x.get(seed)));
             match (words, vectors) {
-                (Some(a), Some(b)) => recall::search::fuse(&a, &b, size),
+                (Some(a), Some(b)) => akasha_cortex_recall::search::fuse(&a, &b, size),
                 (Some(a), None) | (None, Some(a)) => a,
                 (None, None) => {
                     assert_eq!(method, "random");

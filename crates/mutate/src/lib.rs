@@ -1,5 +1,5 @@
 //! Pure batch validation. Persistence and conflict detection live in the store.
-use graph::{Data, Entry, Graph};
+use akasha_cortex_graph::{Data, Entry, Graph};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 

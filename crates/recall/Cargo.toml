@@ -5,5 +5,5 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-graph.workspace = true
+akasha-cortex-graph.workspace = true
 serde.workspace = true

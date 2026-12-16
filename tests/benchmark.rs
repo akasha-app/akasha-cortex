@@ -40,7 +40,7 @@ fn bilingual_directions_are_balanced_within_every_group() {
 }
 
 fn check(doc: &str, cases: &[Value]) {
-    let blocks = fragment::fragment("year", doc).unwrap();
+    let blocks = akasha_cortex_fragment::fragment("year", doc).unwrap();
     let records: Vec<_> = blocks["changes"]
         .as_array()
         .unwrap()

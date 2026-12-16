@@ -1,7 +1,7 @@
 //! Snapshot-local retrieval. Providers return ranked document indices.
 use super::{Data, Graph, Hit, Results, Via};
 use std::collections::{BTreeSet, HashMap};
-type Adjacency<'a> = HashMap<&'a str, Vec<(&'a str, &'a graph::Entry)>>;
+type Adjacency<'a> = HashMap<&'a str, Vec<(&'a str, &'a akasha_cortex_graph::Entry)>>;
 pub struct Corpus<'a> {
     pub graph: &'a Graph,
     adjacent: std::cell::OnceCell<Adjacency<'a>>,
@@ -125,7 +125,10 @@ impl<'a> Corpus<'a> {
     }
 
     // Preserve ID order for parallel links. Import-only callers never build this index.
-    fn incident(&self, id: &str) -> impl Iterator<Item = (&'a str, &'a graph::Entry)> + '_ {
+    fn incident(
+        &self,
+        id: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a akasha_cortex_graph::Entry)> + '_ {
         let index = self.adjacent.get_or_init(|| {
             let mut index = Adjacency::new();
             for (key, e) in &self.graph.entries {
@@ -270,7 +273,7 @@ mod tests {
                 .map(|id| {
                     (
                         id.to_string(),
-                        graph::Entry {
+                        akasha_cortex_graph::Entry {
                             rev: 1,
                             source: None,
                             sources: vec![],
@@ -280,7 +283,7 @@ mod tests {
                 })
                 .chain([(
                     "edge".into(),
-                    graph::Entry {
+                    akasha_cortex_graph::Entry {
                         rev: 1,
                         source: None,
                         sources: vec![],

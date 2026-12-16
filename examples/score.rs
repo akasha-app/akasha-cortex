@@ -181,7 +181,7 @@ fn score(views: Option<usize>, bilingual: bool) {
         );
     }
     let ordered: Vec<_> = items.iter().map(|v| v["text"].as_str().unwrap()).collect();
-    let control = recall::search::Index::new(&ordered, recall::tokens);
+    let control = akasha_cortex_recall::search::Index::new(&ordered, akasha_cortex_recall::tokens);
     for profile in ["lexical", "lexical_graph"] {
         let requests = cases
             .iter()
@@ -200,7 +200,7 @@ fn score(views: Option<usize>, bilingual: bool) {
                 .map(|c| {
                     let anchor = format!("m{}", c.anchor);
                     let ids: Vec<_> = control
-                        .rank(recall::tokens(texts[c.anchor]))
+                        .rank(akasha_cortex_recall::tokens(texts[c.anchor]))
                         .into_iter()
                         .map(|i| &items[i]["id"])
                         .filter(|id| **id != anchor)

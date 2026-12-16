@@ -6,14 +6,14 @@ mod root;
 mod search;
 mod structure;
 
-use graph::Graph;
+use akasha_cortex_graph::Graph;
+use akasha_cortex_store::Store;
 use search::Recall;
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-use store::Store;
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn limit(value: Option<usize>) -> Result<usize> {
@@ -29,12 +29,12 @@ fn check_version(g: &Graph, expected: Option<i64>) -> Result<()> {
         Ok(())
     }
 }
-fn storage_error(error: store::Error) -> &'static str {
+fn storage_error(error: akasha_cortex_store::Error) -> &'static str {
     match error {
-        store::Error::Storage => "storage_error",
-        store::Error::Stale => "stale_version",
-        store::Error::ReusedId => "retired_id",
-        store::Error::SourceChanged => "source_changed",
+        akasha_cortex_store::Error::Storage => "storage_error",
+        akasha_cortex_store::Error::Stale => "stale_version",
+        akasha_cortex_store::Error::ReusedId => "retired_id",
+        akasha_cortex_store::Error::SourceChanged => "source_changed",
     }
 }
 

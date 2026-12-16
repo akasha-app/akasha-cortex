@@ -1,10 +1,10 @@
 //! Initialize each pending origin once, after the document stream commits.
 use crate::{Result, storage_error};
-use graph::{Data, Entry};
-use recall::search::{Corpus, Index};
+use akasha_cortex_graph::{Data, Entry};
+use akasha_cortex_recall::search::{Corpus, Index};
+use akasha_cortex_store::Store;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
-use store::Store;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Method {
@@ -49,10 +49,13 @@ pub fn run(db: &mut Store, method: Method) -> Result<Value> {
     )
 }
 
-fn suggestions(graph: &graph::Graph, origins: &[String]) -> Result<BTreeMap<String, Entry>> {
+fn suggestions(
+    graph: &akasha_cortex_graph::Graph,
+    origins: &[String],
+) -> Result<BTreeMap<String, Entry>> {
     let corpus = Corpus::new(graph);
     let ids = corpus.ids();
-    let index = Index::new(&corpus.texts, recall::tokens);
+    let index = Index::new(&corpus.texts, akasha_cortex_recall::tokens);
     let mut occupied = HashSet::new();
     for entry in graph.entries.values() {
         if let Data::Link { from, to, kind, .. } = &entry.data
@@ -68,7 +71,7 @@ fn suggestions(graph: &graph::Graph, origins: &[String]) -> Result<BTreeMap<Stri
             continue;
         };
         for (rank, to) in index
-            .rank(recall::tokens(corpus.texts[i]))
+            .rank(akasha_cortex_recall::tokens(corpus.texts[i]))
             .into_iter()
             .filter(|&j| j != i)
             .map(|j| ids[j])
@@ -78,7 +81,7 @@ fn suggestions(graph: &graph::Graph, origins: &[String]) -> Result<BTreeMap<Stri
         {
             let id = format!(
                 "suggestion:{}",
-                fragment::fingerprint(&serde_json::to_vec(&(from, to, rev)).unwrap())
+                akasha_cortex_fragment::fingerprint(&serde_json::to_vec(&(from, to, rev)).unwrap())
             );
             let origin = &graph.entries[from];
             edges.insert(

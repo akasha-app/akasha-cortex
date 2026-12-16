@@ -1,8 +1,8 @@
 use crate::{Result, limit, storage_error};
+use akasha_cortex_store::{Selection, Store};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
-use store::{Selection, Store};
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
@@ -168,7 +168,8 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                     return Ok(false);
                 }
                 let page = page(version, std::mem::take(&mut items), last.take());
-                writeln!(std::io::stdout().lock(), "{page}").map_err(|_| store::Error::Storage)?;
+                writeln!(std::io::stdout().lock(), "{page}")
+                    .map_err(|_| akasha_cortex_store::Error::Storage)?;
             }
             last = item["id"].clone();
             items.push(project(item, &q.fields));

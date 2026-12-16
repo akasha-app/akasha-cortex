@@ -1,5 +1,5 @@
 //! Snapshot diagnostics for explicit one-hop navigation. No text leaves the command.
-use graph::{Data, Graph};
+use akasha_cortex_graph::{Data, Graph};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 

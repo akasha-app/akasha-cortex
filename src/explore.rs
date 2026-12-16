@@ -1,12 +1,12 @@
 use crate::{Result, check_version, limit, storage_error};
-use graph::Data;
+use akasha_cortex_graph::Data;
+use akasha_cortex_store::Store;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, hash_map::RandomState},
     hash::BuildHasher,
 };
 use std::{ffi::OsString, io::Read};
-use store::Store;
 
 #[derive(Default)]
 struct Query {
@@ -85,7 +85,9 @@ fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
     let mut used = BTreeSet::new();
     (0..u64::MAX)
         .map(|i| {
-            let hash = fragment::fingerprint(format!("{}:start", seed.wrapping_add(i)).as_bytes());
+            let hash = akasha_cortex_fragment::fingerprint(
+                format!("{}:start", seed.wrapping_add(i)).as_bytes(),
+            );
             (u64::from_str_radix(&hash[..16], 16).unwrap() % size as u64) as usize
         })
         .filter(|&i| used.insert(i))
@@ -104,12 +106,12 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         graph.restrict(&scope);
     }
     let mut out = json!({"version":graph.version,"items":[],"links":[],"limited":false});
-    let docs = recall::search::Corpus::new(&graph);
+    let docs = akasha_cortex_recall::search::Corpus::new(&graph);
     let state = RandomState::new();
     let draw = |label: &str| match q.seed {
         None => state.hash_one(label),
         Some(seed) => {
-            let hash = fragment::fingerprint(format!("{seed}:{label}").as_bytes());
+            let hash = akasha_cortex_fragment::fingerprint(format!("{seed}:{label}").as_bytes());
             u64::from_str_radix(&hash[..16], 16).unwrap()
         }
     };
@@ -146,11 +148,16 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
                 .collect()
         }
     } else {
-        let index = recall::search::Index::new(&docs.texts, recall::tokens);
+        let index =
+            akasha_cortex_recall::search::Index::new(&docs.texts, akasha_cortex_recall::tokens);
         seeds
             .iter()
             .map(|&seed| {
-                docs.ranked_neighborhood(seed, index.rank(recall::tokens(docs.texts[seed])), cap)
+                docs.ranked_neighborhood(
+                    seed,
+                    index.rank(akasha_cortex_recall::tokens(docs.texts[seed])),
+                    cap,
+                )
             })
             .collect()
     };

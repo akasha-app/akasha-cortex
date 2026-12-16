@@ -9,15 +9,15 @@ name = "akasha-cortex"
 path = "src/main.rs"
 
 [features]
-local-search = ["dep:language"]
+local-search = ["dep:akasha-cortex-language"]
 
 [dependencies]
-language = { package = "akasha-cortex-language", path = "crates/language", optional = true }
-fragment = { package = "akasha-cortex-fragment", path = "crates/fragment" }
-graph.workspace = true
-store = { package = "akasha-cortex-store", path = "crates/store" }
-recall = { package = "akasha-cortex-recall", path = "crates/recall" }
-mutate = { package = "akasha-cortex-mutate", path = "crates/mutate" }
+akasha-cortex-language = { path = "crates/language", optional = true }
+akasha-cortex-fragment = { path = "crates/fragment" }
+akasha-cortex-graph.workspace = true
+akasha-cortex-store = { path = "crates/store" }
+akasha-cortex-recall = { path = "crates/recall" }
+akasha-cortex-mutate = { path = "crates/mutate" }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -33,7 +33,7 @@ version = "0.0.0"
 edition = "2024"
 
 [workspace.dependencies]
-graph = { package = "akasha-cortex-graph", path = "crates/graph" }
+akasha-cortex-graph = { path = "crates/graph" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.27.0"

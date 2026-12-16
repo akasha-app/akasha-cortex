@@ -1,6 +1,6 @@
 //! Append only changed records. A null body retires an ID.
 mod documents;
-use graph::Graph;
+use akasha_cortex_graph::{Data, Entry, Graph};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::path::Path;
 
@@ -53,9 +53,9 @@ impl Store {
             let mut stmt = tx.prepare(CURRENT)?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
-                let entry: graph::Entry =
+                let entry: Entry =
                     serde_json::from_str(row.get_ref(1)?.as_str().map_err(|_| Error::Storage)?)?;
-                if let graph::Data::Link {
+                if let Data::Link {
                     kind, from, weight, ..
                 } = entry.data
                     && kind != "next"
@@ -209,7 +209,7 @@ impl Store {
         id: &str,
         after: i64,
         limit: u32,
-    ) -> Result<Vec<(i64, Option<graph::Entry>)>, Error> {
+    ) -> Result<Vec<(i64, Option<Entry>)>, Error> {
         let mut statement = self.0.prepare(
             "SELECT rev,body FROM revisions
             WHERE id=?1 AND rev>?2 ORDER BY rev LIMIT ?3",
@@ -260,13 +260,13 @@ impl Store {
                 return Err(Error::ReusedId);
             }
             match &entry.data {
-                graph::Data::Memory { .. } if !existing && initialize => {
+                Data::Memory { .. } if !existing && initialize => {
                     tx.execute("INSERT INTO pending VALUES(?)", [id])?;
                 }
-                graph::Data::Memory { .. } => {
+                Data::Memory { .. } => {
                     edited.insert(id.clone());
                 }
-                graph::Data::Link { from, .. } => {
+                Data::Link { from, .. } => {
                     edited.insert(from.clone());
                 }
             }
@@ -277,8 +277,8 @@ impl Store {
         }
         for id in active {
             edited.insert(id.clone());
-            if let Some(graph::Entry {
-                data: graph::Data::Link { from, .. },
+            if let Some(Entry {
+                data: Data::Link { from, .. },
                 ..
             }) = documents::current(&tx, &id)?
             {
@@ -313,11 +313,11 @@ mod append_tests {
         let mut batch = Graph::default();
         batch.entries.insert(
             "m".into(),
-            graph::Entry {
+            Entry {
                 sources: vec![],
                 rev: 1,
                 source: None,
-                data: graph::Data::Memory {
+                data: Data::Memory {
                     text: "Paper".into(),
                 },
             },
@@ -356,11 +356,11 @@ mod tests {
         assert_eq!(graph.version, 0);
         graph.entries.insert(
             "a".into(),
-            graph::Entry {
+            Entry {
                 sources: vec![],
                 rev: 1,
                 source: None,
-                data: graph::Data::Memory { text: "ink".into() },
+                data: Data::Memory { text: "ink".into() },
             },
         );
         a.commit(&graph).unwrap();

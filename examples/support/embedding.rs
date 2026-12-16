@@ -37,7 +37,7 @@ fn rank(docs: &[V], query: &[f32], anchor: usize, target: usize) -> usize {
         })
         .count()
 }
-fn encode(model: &mut language::Encoder, prefix: &str, texts: &[&str]) -> Vec<V> {
+fn encode(model: &mut akasha_cortex_language::Encoder, prefix: &str, texts: &[&str]) -> Vec<V> {
     let inputs: Vec<_> = texts.iter().map(|t| format!("{prefix}{t}")).collect();
     model
         .encode_uncached(&inputs.iter().map(String::as_str).collect::<Vec<_>>())
@@ -77,7 +77,7 @@ pub fn run() {
         .sum();
     let tmp = tempfile::tempdir().unwrap();
     let now = Instant::now();
-    let mut model = language::Encoder::open_model(tmp.path(), &path).unwrap();
+    let mut model = akasha_cortex_language::Encoder::open_model(tmp.path(), &path).unwrap();
     let load_ms = now.elapsed().as_secs_f64() * 1000.;
     let texts: Vec<_> = include_str!("../../evaluation/bilingual/memories.md")
         .trim()

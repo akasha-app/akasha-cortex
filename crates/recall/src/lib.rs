@@ -1,5 +1,5 @@
 //! Read-only reference retrieval over a single graph snapshot.
-use graph::{Data, Entry, Graph};
+use akasha_cortex_graph::{Data, Entry, Graph};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -153,7 +153,7 @@ pub fn follow<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graph::Entry;
+    use akasha_cortex_graph::Entry;
     fn sample() -> Graph {
         let mut g = Graph::default();
         for (id, text) in [

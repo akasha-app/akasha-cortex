@@ -62,7 +62,7 @@ fn main() {
         let options = ["mutate", "--connect", method];
         assert!(args == ["batch"] || !root.exists());
         let text = io::read_to_string(io::stdin()).unwrap();
-        let doc = fragment::fragment("year", &text).unwrap();
+        let doc = akasha_cortex_fragment::fragment("year", &text).unwrap();
         let changes: Vec<_> = doc["changes"]
             .as_array()
             .unwrap()
@@ -286,7 +286,7 @@ fn review(args: &[String]) {
         .collect();
     let mut links = BTreeMap::new();
     for (id, e) in &graph.entries {
-        if let graph::Data::Link {
+        if let akasha_cortex_graph::Data::Link {
             from, to, weight, ..
         } = &e.data
             && visible.contains(from.as_str())
@@ -305,7 +305,7 @@ fn review(args: &[String]) {
     if args.len() == 1 {
         println!("version {}", graph.version);
         for id in visible {
-            let graph::Data::Memory { text } = &graph.entries[id].data else {
+            let akasha_cortex_graph::Data::Memory { text } = &graph.entries[id].data else {
                 unreachable!()
             };
             println!("{id} {text}");

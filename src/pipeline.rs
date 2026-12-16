@@ -1,5 +1,6 @@
 use crate::{Result, root, storage_error};
-use graph::Graph;
+use akasha_cortex_graph::Graph;
+use akasha_cortex_store::Store;
 use serde_json::{Value, json};
 use std::{
     ffi::OsString,
@@ -7,7 +8,6 @@ use std::{
     io::{self, BufRead, Read, Write},
     path::Path,
 };
-use store::Store;
 
 fn emit(bytes: &[u8]) -> Result<()> {
     let mut out = io::stdout().lock();
@@ -20,10 +20,10 @@ fn emit(bytes: &[u8]) -> Result<()> {
 fn document(reader: impl Read) -> Result<String> {
     let mut text = String::new();
     reader
-        .take(fragment::MAX_BATCH as u64 + 1)
+        .take(akasha_cortex_fragment::MAX_BATCH as u64 + 1)
         .read_to_string(&mut text)
         .map_err(|_| "input_error")?;
-    if text.len() > fragment::MAX_BATCH {
+    if text.len() > akasha_cortex_fragment::MAX_BATCH {
         return Err("input_too_large");
     }
     Ok(text)
@@ -43,7 +43,10 @@ fn fragment_one(arg: OsString) -> Result<()> {
     let (source, text) = if arg == "-" {
         let text = document(io::stdin().lock())?;
         (
-            format!("stdin:{}", fragment::fingerprint(text.as_bytes())),
+            format!(
+                "stdin:{}",
+                akasha_cortex_fragment::fingerprint(text.as_bytes())
+            ),
             text,
         )
     } else {
@@ -57,23 +60,27 @@ fn fragment_one(arg: OsString) -> Result<()> {
             document(file)?,
         )
     };
-    let batch = fragment::fragment(&source, &text)?;
+    let batch = akasha_cortex_fragment::fragment(&source, &text)?;
     let bytes = serde_json::to_vec(&batch).map_err(|_| "output_error")?;
-    if bytes.len() > fragment::MAX_BATCH {
+    if bytes.len() > akasha_cortex_fragment::MAX_BATCH {
         return Err("batch_too_large");
     }
     emit(&bytes)
 }
 
-fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Result<Value> {
+fn apply(
+    store: &mut Store,
+    mut batch: akasha_cortex_mutate::Batch,
+    initialize: bool,
+) -> Result<Value> {
     if let Some(key) = batch.key.take() {
         let expected = batch.base.take();
         if key.trim().is_empty() || (expected.is_some() && !key.starts_with("md:")) {
             return Err("invalid_request");
         }
         // Keyed documents are self-contained. No read of the live graph is needed.
-        let additions = mutate::prepare(Graph::default(), batch)?;
-        let digest = fragment::fingerprint(
+        let additions = akasha_cortex_mutate::prepare(Graph::default(), batch)?;
+        let digest = akasha_cortex_fragment::fingerprint(
             &serde_json::to_vec(&additions.entries).map_err(|_| "invalid_request")?,
         );
         let (version, applied) = if key.starts_with("md:") {
@@ -85,7 +92,7 @@ fn apply(store: &mut Store, mut batch: mutate::Batch, initialize: bool) -> Resul
         Ok(json!({"version":version,"applied":applied,"key":key}))
     } else {
         let graph = store.load().map_err(storage_error)?;
-        let proposed = mutate::prepare(graph, batch)?;
+        let proposed = akasha_cortex_mutate::prepare(graph, batch)?;
         store
             .commit_with_initialization(&proposed, initialize)
             .map_err(storage_error)?;
@@ -107,7 +114,7 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
-        let cap = fragment::MAX_BATCH as u64;
+        let cap = akasha_cortex_fragment::MAX_BATCH as u64;
         if input
             .by_ref()
             .take(cap + 2)
@@ -136,7 +143,8 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
             };
         }
         let payload = line.strip_suffix(b"\n").unwrap_or(&line);
-        if payload.strip_suffix(b"\r").unwrap_or(payload).len() > fragment::MAX_BATCH {
+        if payload.strip_suffix(b"\r").unwrap_or(payload).len() > akasha_cortex_fragment::MAX_BATCH
+        {
             return Err("input_too_large");
         }
         if line.trim_ascii().is_empty() {
@@ -145,7 +153,7 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
         if !line.trim_ascii_start().starts_with(b"{") {
             return Err("invalid_request");
         }
-        let batch = match serde_json::from_slice::<mutate::Batch>(&line) {
+        let batch = match serde_json::from_slice::<akasha_cortex_mutate::Batch>(&line) {
             Ok(batch) => batch,
             // Preserve a single multi-line JSON request. JSONL uses complete lines.
             Err(e) if e.is_eof() && store.is_none() => {
@@ -154,7 +162,7 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
                     .take((cap + 2).saturating_sub(line.len() as u64))
                     .read_to_end(&mut line)
                     .map_err(|_| "input_error")?;
-                if line.len() > fragment::MAX_BATCH + 1 {
+                if line.len() > akasha_cortex_fragment::MAX_BATCH + 1 {
                     return Err("input_too_large");
                 }
                 serde_json::from_slice(&line).map_err(|_| "invalid_request")?
