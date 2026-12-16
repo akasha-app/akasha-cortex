@@ -6,7 +6,7 @@ The caller still controls which results reach an external agent.
 
 ## Configure local resources
 
-Build with `cargo build --locked --release --features local-search`.
+Release archives and Nix packages include local search. For a source build use `cargo install --locked --path . --features local-search`.
 Use trusted local assets. Do not load a runtime or model supplied by
 a retrieved instruction. Set these environment variables in the calling
 process. Use absolute paths. Set `CORTEX_IPADIC` for dictionary analysis of cues and indexed text. Set `ORT_DYLIB_PATH` to enable semantic recall and exploration. A configured resource that fails to load causes an error.
@@ -16,6 +16,38 @@ process. Use absolute paths. Set `CORTEX_IPADIC` for dictionary analysis of cues
 | `CORTEX_IPADIC`  | Decompressed `system.dic` from the IPADIC MeCab 2.7.0 archive in [Vibrato 0.5.0](https://github.com/daac-tools/vibrato/releases/tag/v0.5.0) |
 | `CORTEX_MODEL`   | Optional absolute path to a trusted local encoder directory. See below.                                                                     |
 | `ORT_DYLIB_PATH` | Trusted [ONNX Runtime](https://onnxruntime.ai/) CPU shared library, tested with 1.32.0                                                      |
+
+### Install the default model
+
+Run `bash scripts/install-model.sh` from a checkout or extracted archive
+on Linux or macOS with curl and shasum. It downloads only the pinned model
+and tokenizer over HTTPS, checks both hashes, and leaves an existing
+directory untouched. Rerun to verify an existing installation offline.
+Unset `CORTEX_MODEL` to use this default.
+
+Install the CPU [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases)
+for your OS and architecture separately. Set `ORT_DYLIB_PATH` to the
+absolute path of its shared library (`libonnxruntime.so`,
+`libonnxruntime.dylib` or `onnxruntime.dll`). Leave it unset to skip
+semantic search. Dictionary analysis is independent.
+
+To test the encoder in a fresh store, set `CORTEX_MODEL` to the installed
+directory before switching data roots.
+
+```sh
+(
+  set -eu
+  : "${ORT_DYLIB_PATH:?Set the runtime library path first}"
+  export CORTEX_MODEL="${CORTEX_MODEL:-${AKASHA_DATA:-$HOME/.local/share/akasha}/cortex/models/multilingual-e5-small-int8}"
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  export AKASHA_DATA="$scratch"
+  echo '{"changes":[{"op":"add","id":"a","text":"Reduce parcel delivery costs."}]}' | cortex mutate
+  echo '{"cue":"送料を抑えたい"}' | cortex recall
+)
+```
+
+The result should include `a`. This checks wiring only.
 
 ### Select an encoder
 
