@@ -42,6 +42,17 @@ pub fn fragment(source: &str, doc: &str) -> Result<Value, &'static str> {
         }
         Ok(())
     };
+    // Enable metadata only at the start. Later thematic breaks belong to Markdown.
+    let mut doc = doc;
+    if doc.starts_with("---")
+        && let Some((Event::Start(Tag::MetadataBlock(_)), range)) =
+            Parser::new_ext(doc, Options::ENABLE_YAML_STYLE_METADATA_BLOCKS)
+                .into_offset_iter()
+                .next()
+    {
+        add(&[], doc[range.clone()].trim_end())?;
+        doc = &doc[range.end..];
+    }
     let mut events =
         Parser::new_ext(doc, Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS).into_offset_iter();
     while let Some((event, range)) = events.next() {
@@ -94,6 +105,18 @@ pub const MAX_BATCH: usize = 16 * 1024 * 1024;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn front_matter_is_one_block_and_never_a_heading() {
+        let input = "---\nkind: recipe\nyear: 2030\n---\n\nMix gently.\n\n# Notes\n\nChill.";
+        let batch = fragment("sample", input).unwrap();
+        let edits = &batch["changes"];
+        assert_eq!(edits[0]["text"], "---\nkind: recipe\nyear: 2030\n---");
+        assert_eq!(edits[1]["text"], "Mix gently.");
+        assert_eq!(edits[2]["text"], "Notes\n\nChill.");
+        let body = "Title\n---\n\nBefore\n\n---\n\nAfter\n\n---\n";
+        let batch = fragment("body", body).unwrap();
+        assert_eq!(batch["changes"][1]["text"], "Title\n\nAfter");
+    }
     #[test]
     fn preserves_blocks_context_and_order() {
         let doc = "# Studio\n\n## Paper\n\nFirst.\n\nSecond.\n\n```md\n# Literal\n\ncode\n```\n\n## Paint\n\n- red\n- blue\n";

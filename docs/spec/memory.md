@@ -47,6 +47,10 @@ Each document produces one compact JSON line containing a `key` and
 on top-level blocks, keeps lists, tables and fenced code together and
 links each block to the next with a directed `next` link. Inspect incoming
 links to find the previous block. These links describe order only.
+A leading YAML front matter block stays in one memory with its delimiters
+and line breaks. Its fields do not become headings for the body.
+Reimporting with a different parser can replace affected blocks and retire
+their incident links. Use the same CLI version for repeat imports.
 This transformation is lossy. Keep the original document separately.
 Empty documents or documents without usable blocks fail. Input and
 encoded output are each limited to 16 MiB per document.
