@@ -85,7 +85,7 @@ An optional `cortex.json` in the selected directory overrides these defaults:
 }
 ```
 
-For [multilingual MiniLM](../../evaluation/bilingual/embeddings.md), use
+For [multilingual MiniLM](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/bilingual/embeddings.md), use
 `{"query_prefix":"","passage_prefix":"","max_tokens":128}`.
 Switching models leaves the graph and existing links intact. The next
 semantic operation computes missing vectors on demand. Returning to the

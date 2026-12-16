@@ -88,10 +88,10 @@ domain. A source filter only narrows a result.
 
 ## How to judge a change
 
-Replay the [bilingual fixture](../evaluation/bilingual/README.md) with a
+Replay the [bilingual fixture](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/bilingual/README.md) with a
 fixed version, resource configuration, order and result budget. Compare
 decision hits, displaced useful results, foils, elapsed time and memory.
-The [starting graph experiment](../evaluation/README.md#compare-starting-graphs)
+The [starting graph experiment](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md#compare-starting-graphs)
 isolates the cost of initial links. A change in weight concentration alone
 cannot tell whether the returned advice improved a decision. Test that
 separately on unseen tasks, including corrections and unrelated controls.

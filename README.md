@@ -5,7 +5,42 @@ through stdin. It needs no server, model or credentials. Use fictional
 data only. The prototype retains history and assumes one trusted caller
 domain. See the [agent protocol](docs/spec/memory.md) for limits.
 
-Build with `cargo build --locked`. In an empty disposable data root,
+## Install
+
+From a source checkout with Rust and a C compiler, run
+
+```sh
+cargo install --locked --path . --features local-search
+cortex --version
+```
+
+Or run `nix profile install .` on Apple Silicon or Linux (x86_64 or
+ARM64). Both builds work offline after installation. A plain
+`cargo install --locked --path .` omits local search support.
+
+For a published release, download the archive for your platform and the
+matching `.sha256` file from [GitHub Releases](https://github.com/akasha-app/akasha-cortex/releases).
+In a directory containing only that pair, run
+
+```sh
+shasum -a 256 -c ./*.sha256
+tar -xzf ./*.tar.gz
+mkdir -p "$HOME/.local/bin"
+install -m 755 akasha-cortex-*/cortex "$HOME/.local/bin/cortex"
+"$HOME/.local/bin/cortex" --version
+```
+
+Make sure the installation directory is on the agent's PATH. Set
+`AKASHA_DATA` to an absolute directory or use the default
+`~/.local/share/akasha`. Cortex uses the private `cortex/` subdirectory.
+For [optional semantic search](docs/design/local-search.md), run
+`bash scripts/install-model.sh` from the checkout or extracted archive
+and configure a local ONNX Runtime. The model and runtime are separate
+downloads. Agents need no credentials for local retrieval.
+
+## Use
+
+In an empty disposable data root,
 `cortex mutate` accepts this input.
 
 ```json
@@ -20,10 +55,7 @@ Build with `cargo build --locked`. In an empty disposable data root,
 | `explore`  | Sample a neighborhood for review       | Options only                        |
 | `fragment` | Convert Markdown to edit batches       | Files or explicit `-`               |
 
-Cortex ranks text matches and follows weighted links. To add
-[local Japanese and semantic evidence](docs/design/local-search.md),
-build with `cargo build --release --locked --features local-search`.
-The request stays the same. See the [design](docs/concept.md) for boundaries and tradeoffs.
+Cortex ranks text matches and follows weighted links. Local resources use the same request. See the [design](docs/concept.md) for boundaries and tradeoffs.
 
 ## Markdown pipelines
 
@@ -59,7 +91,7 @@ Each directory is self-contained. Make the desired skill directories
 available to your agent and put the built `cortex` binary on its PATH.
 Both skills use the same CLI. Neither schedules work or grants access.
 
-See the [fictional year benchmark](evaluation/README.md) to record and replay blind association edits.
+See the [fictional year benchmark](https://github.com/akasha-app/akasha-cortex/blob/main/evaluation/README.md) to record and replay blind association edits.
 
 ## Development
 
@@ -73,13 +105,10 @@ See the [fictional year benchmark](evaluation/README.md) to record and replay bl
 | akasha-cortex-fragment | Markdown blocks and document order                    |
 | akasha-cortex          | Process boundary, inspection, JSON and data root      |
 
-Run the focused test for the policy being changed before the workspace
-checks. The integration tests use disposable stores.
+Enter `nix develop` and run `just ci` for formatting, lint, tests and
+a local release rehearsal. `just package` builds and tests only the
+archive. Neither command publishes. See the [release procedure](docs/release.md).
 
-```sh
-cargo test -p akasha-cortex-recall
-cargo test -p akasha-cortex-mutate
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-```
+## License
+
+[MIT](LICENSE). Optional language assets have separate terms.
