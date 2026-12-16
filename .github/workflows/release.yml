@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -27,13 +27,32 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  macos:
+    runs-on: macos-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash scripts/package.sh "$TAG"
+      - name: Sign and verify the archived CLI
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+        run: bash scripts/sign-macos.sh dist/*-aarch64-apple-darwin.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
   nix:
     uses: lambdalisue/nix-github-release/.github/workflows/build.yml@v0.1.3
     with:
       ref: ${{ github.event.release.tag_name }}
 
   attach:
-    needs: [build, nix]
+    needs: [build, macos, nix]
     runs-on: ubuntu-latest
     permissions:
       contents: write
