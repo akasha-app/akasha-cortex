@@ -13,10 +13,12 @@ concurrency:
 
 jobs:
   ci:
-    strategy: &platforms
+    strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        # Routine CI stays on Linux, where hosted runners do not queue. macOS
+        # is checked locally with `just ci` and built and signed on release.
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -33,20 +35,11 @@ jobs:
           save-if: ${{ github.event_name == 'push' }}
       - run: just ci
 
+  # The package `nix profile install github:akasha-app/akasha-cortex` installs,
+  # built from the archive GitHub serves, through the same reusable workflow
+  # the release calls. Its default runners include macOS, so name the Linux
+  # ones explicitly.
   nix:
-    strategy: *platforms
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@v32
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ matrix.os }}-${{ hashFiles('flake.*', 'rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', 'scripts/runtime.json') }}
-          save: ${{ github.event_name == 'push' }}
-      # Build the archive users fetch. Release also checks tag propagation and version.
-      - name: Build GitHub archive
-        env:
-          REV: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: nix build --print-build-logs --no-link "github:$GITHUB_REPOSITORY/$REV"
+    uses: lambdalisue/nix-github-release/.github/workflows/build.yml@v0.1.3
+    with:
+      runners: '["ubuntu-latest", "ubuntu-24.04-arm"]'
