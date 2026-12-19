@@ -1,6 +1,5 @@
 use crate::{Result, check_version, limit, storage_error};
 use akasha_cortex_graph::Data;
-use akasha_cortex_store::Store;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, hash_map::RandomState},
@@ -99,7 +98,7 @@ fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
 pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let q = parse(args)?;
     let n = limit(q.limit.or(Some(6)))?;
-    let store = Store::open(&crate::root::database()?).map_err(storage_error)?;
+    let store = crate::root::open()?;
     let mut graph = store.load().map_err(storage_error)?;
     check_version(&graph, q.version)?;
     if let Some(scope) = q.sources {

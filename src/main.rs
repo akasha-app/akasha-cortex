@@ -6,10 +6,10 @@ mod install;
 mod pipeline;
 mod root;
 mod search;
+mod share;
 mod structure;
 
 use akasha_cortex_graph::Graph;
-use akasha_cortex_store::Store;
 use error::Failure;
 use search::Recall;
 use serde_json::Value;
@@ -38,6 +38,7 @@ fn storage_error(error: akasha_cortex_store::Error) -> &'static str {
         akasha_cortex_store::Error::Stale => "stale_version",
         akasha_cortex_store::Error::ReusedId => "retired_id",
         akasha_cortex_store::Error::SourceChanged => "source_changed",
+        akasha_cortex_store::Error::Sharing => "sharing_error",
     }
 }
 
@@ -58,7 +59,7 @@ fn query(cmd: &str) -> Result<Value> {
     }
     if cmd == "inspect" {
         let q = serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?;
-        return inspect::inspect(&Store::open(&root::database()?).map_err(storage_error)?, q);
+        return inspect::inspect(&root::open()?, q);
     }
     let mut queries = vec![];
     let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();
@@ -77,10 +78,7 @@ fn query(cmd: &str) -> Result<Value> {
                 .map_err(|_| "invalid_request")?,
         );
     }
-    let graph = Store::open(&root::database()?)
-        .map_err(storage_error)?
-        .load()
-        .map_err(storage_error)?;
+    let graph = root::open()?.load().map_err(storage_error)?;
     let mut search = search::Search::new(&graph);
     let mut iter = queries.into_iter().peekable();
     while let Some(q) = iter.next() {
@@ -98,6 +96,9 @@ fn main() -> ExitCode {
     let result: std::result::Result<Option<Value>, Failure> =
         match cmd.as_deref().and_then(|s| s.to_str()) {
             Some("install") => install::run(&args.collect::<Vec<_>>())
+                .map(Some)
+                .map_err(Failure::from),
+            Some("share") => share::run(&args.collect::<Vec<_>>())
                 .map(Some)
                 .map_err(Failure::from),
             Some("explore") => explore::read(args).map(Some).map_err(Failure::from),

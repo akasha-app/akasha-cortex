@@ -1,5 +1,13 @@
-use crate::Result;
+use crate::{Result, storage_error};
+use akasha_cortex_store::Store;
 use std::{env, fs, path::PathBuf};
+
+/// Open the store together with what other computers shared since last time.
+pub fn open() -> Result<Store> {
+    let mut store = Store::open(&database()?).map_err(storage_error)?;
+    store.exchange().map_err(storage_error)?;
+    Ok(store)
+}
 
 pub fn database() -> Result<PathBuf> {
     let root = match env::var_os("AKASHA_DATA") {

@@ -72,6 +72,10 @@ const MESSAGES: &[(&str, &str)] = &[
         "invalid_root",
         "the data root must be an absolute path without redirected files",
     ),
+    (
+        "invalid_shared_directory",
+        "the shared folder must be an absolute path",
+    ),
     ("invalid_weight", "a weight must be from 0 through 1"),
     (
         "local_search_disabled",
@@ -90,6 +94,10 @@ const MESSAGES: &[(&str, &str)] = &[
     (
         "seed_too_large",
         "the starting memory does not fit in the answer",
+    ),
+    (
+        "sharing_error",
+        "the shared folder cannot be read or written; what was stored here is kept",
     ),
     (
         "skill_conflict",
