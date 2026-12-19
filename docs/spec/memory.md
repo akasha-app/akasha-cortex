@@ -327,6 +327,7 @@ unconnected search matches for the seed text, then exhaust the remaining
 list up to the budget. Use [semantic ranking](../design/local-search.md) when a local encoder is configured, otherwise BM25. Exploration
 includes incoming, outgoing, disabled, parallel and document-order edges
 between the seed and returned memories. An item need not have a stored link.
+A [pinned](#read-the-pinned-memories) memory carries `pinned:true`.
 
 A source list filters memories and edges by their own source before
 ranking. Unattributed records are excluded. A scoped view can miss links
