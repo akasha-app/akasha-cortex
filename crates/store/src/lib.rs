@@ -31,6 +31,7 @@ pub struct Selection {
     pub after: Option<String>,
     pub since: Option<i64>,
     pub contains: Option<String>,
+    pub pinned: Option<bool>,
     pub changes: bool,
     pub degree: bool,
 }
@@ -75,6 +76,7 @@ impl Store {
  AND (?5 IS NULL OR json_extract(body,'$.from')=?5 OR json_extract(body,'$.to')=?5)
  AND (?6 IS NULL OR id>?6) AND (?7 IS NULL OR rev>?7)
  AND (?8 IS NULL OR instr(json_extract(body,'$.text'),?8)>0)
+ AND (?9 IS NULL OR (json_extract(body,'$.type')='memory' AND coalesce(json_extract(body,'$.pinned'),0)=?9))
  ORDER BY id",
         )?;
         let mut rows = stmt.query(params![
@@ -85,7 +87,8 @@ impl Store {
             s.incident,
             s.after,
             s.since,
-            s.contains
+            s.contains,
+            s.pinned
         ])?;
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
@@ -329,6 +332,7 @@ mod append_tests {
             "m".into(),
             Entry {
                 sources: vec![],
+                pinned: false,
                 rev: 1,
                 source: None,
                 data: Data::Memory {
@@ -372,6 +376,7 @@ mod tests {
             "a".into(),
             Entry {
                 sources: vec![],
+                pinned: false,
                 rev: 1,
                 source: None,
                 data: Data::Memory { text: "ink".into() },

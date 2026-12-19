@@ -277,6 +277,7 @@ mod tests {
                             rev: 1,
                             source: None,
                             sources: vec![],
+                            pinned: false,
                             data: Data::Memory { text: id.into() },
                         },
                     )
@@ -287,6 +288,7 @@ mod tests {
                         rev: 1,
                         source: None,
                         sources: vec![],
+                        pinned: false,
                         data: Data::Link {
                             from: "a".into(),
                             to: "b".into(),

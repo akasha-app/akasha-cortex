@@ -344,7 +344,7 @@ scan on `stale_version`. `recall` and `inspect` accept `limit` from 1 through
 
 ### Select and summarize
 
-Combine `ids`, `sources`, `type`, case-sensitive literal `contains` on
+Combine `ids`, `sources`, `type`, `pinned`, case-sensitive literal `contains` on
 memory text, `incident` and exclusive `since` by intersection. Empty
 arrays select nothing. Use `id` alone instead of `ids` or `incident`.
 Use `type` to select `memory`, `link` or `retired`. With `since`, set
@@ -361,6 +361,20 @@ change check omit filters on missing fields. Use history separately.
 - `{"since":1,"changes":true,"stream":true,"limit":100}` emits JSONL
   pages from a single snapshot. Check exit status and final null `next`.
 
+### Read the pinned memories
+
+A cue finds a memory only when the task resembles it. A rule that holds
+for every task cannot rely on that. Pin such a memory and read all pinned
+ones at the start of a session, before the first task is known.
+
+```json
+{ "pinned": true, "fields": ["id", "text"], "limit": 1000 }
+```
+
+Cortex marks and returns them. It never reads them by itself and sets no
+limit on their size, so keep the set small. Pinning does not change how
+`recall` ranks a memory.
+
 ## Edit during a dream
 
 A reviewing agent can use `inspect` to find an isolated memory, try a
@@ -372,13 +386,15 @@ cue, then submit a `mutate` batch against the inspected snapshot.
 
 | Operation | Fields beyond ID                           | Effect                                                                                                     |
 | --------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| add       | text, optional source                      | Create a memory.                                                                                           |
+| add       | text, optional source and pinned           | Create a memory.                                                                                           |
 | link      | from, to, optional kind, weight and source | Connect existing memories. Parallel edges are allowed.                                                     |
 | weight    | weight                                     | Set one edge's strength.                                                                                   |
-| replace   | text, optional source                      | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
+| pin       | pinned                                     | Pin a memory or, with `false`, unpin it. Its links stay.                                                   |
+| replace   | text, optional source and pinned           | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
 | remove    | none                                       | Retire a link or a memory and its incident links. History remains.                                         |
 
-The last three operations require `base`. Use it for any edit based on
+A replaced memory stays pinned unless `pinned` says otherwise. Every
+operation except `add` and `link` requires `base`. Use it for any edit based on
 a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal
 of that link. The same target can still be found by text or another link.
 The default kind is `related`. Cue lookup skips `next` links.
