@@ -18,7 +18,7 @@ impl Method {
             "lexical" => Ok(Self::Lexical),
             "none" => Ok(Self::None),
             "defer" => Ok(Self::Defer),
-            _ => Err("invalid_request"),
+            _ => Err("malformed_request"),
         }
     }
     fn label(self) -> &'static str {

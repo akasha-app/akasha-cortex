@@ -23,7 +23,7 @@ to inputs in order. Earlier documents stay committed on failure.
 In a failure, `input` is the one-based position of the document that failed.
 Read the optional final association summary separately and use its version.
 An unchanged retry preserves dream edits. An edited file updates its blocks.
-Default Markdown ingestion suggests lexical links at end of input. On `source_changed`, report the
+Default Markdown ingestion suggests lexical links at end of input. On `key_reused`, report the
 conflict instead of bypassing it with another key. Keep the original
 documents and leave semantic reorganization to a separate dream.
 

@@ -26,19 +26,19 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             q.batch = true;
             continue;
         }
-        let value = args.next().ok_or("invalid_request")?;
+        let value = args.next().ok_or("malformed_request")?;
         let string = || {
             value
                 .to_str()
                 .filter(|s| !s.trim().is_empty())
-                .ok_or("invalid_request")
+                .ok_or("malformed_request")
         };
         match flag.to_str() {
             Some("--offset") if q.offset.is_none() => {
-                q.offset = Some(string()?.parse().map_err(|_| "invalid_request")?)
+                q.offset = Some(string()?.parse().map_err(|_| "malformed_request")?)
             }
             Some("--seed") if q.seed.is_none() => {
-                q.seed = Some(string()?.parse().map_err(|_| "invalid_request")?)
+                q.seed = Some(string()?.parse().map_err(|_| "malformed_request")?)
             }
             Some("--from") if q.from.is_none() => q.from = Some(string()?.to_owned()),
             Some("--source") if file.is_none() => {
@@ -51,13 +51,13 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
                 q.limit = Some(string()?.parse().map_err(|_| "invalid_limit")?)
             }
             Some("--version") if q.version.is_none() => {
-                q.version = Some(string()?.parse().map_err(|_| "invalid_request")?)
+                q.version = Some(string()?.parse().map_err(|_| "malformed_request")?)
             }
-            _ => return Err("invalid_request"),
+            _ => return Err("malformed_request"),
         }
     }
     if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
-        return Err("invalid_request");
+        return Err("malformed_request");
     }
     if let Some(path) = file {
         let mut bytes = Vec::new();
@@ -69,7 +69,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
         if bytes.len() > 1_048_576 {
             return Err("input_too_large");
         }
-        q.sources = Some(serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?);
+        q.sources = Some(serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?);
     }
     Ok(q)
 }

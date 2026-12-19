@@ -39,7 +39,7 @@ pub fn run(args: &[OsString]) -> Result<Value> {
         [cmd] if cmd == "model" => model(),
         #[cfg(not(feature = "local-search"))]
         [cmd] if cmd == "model" => Err("local_search_disabled"),
-        _ => Err("invalid_request"),
+        _ => Err("malformed_request"),
     }
 }
 
@@ -48,7 +48,7 @@ fn model() -> Result<Value> {
     let dest = akasha_cortex_language::default_model(crate::root::database()?.parent().unwrap());
     let parent = dest.parent().unwrap();
     if parent.is_symlink() || dest.is_symlink() {
-        return Err("invalid_root");
+        return Err("invalid_configuration");
     }
     fs::create_dir_all(parent).map_err(|_| "install_error")?;
     let stage = if dest.try_exists().map_err(|_| "install_error")? {

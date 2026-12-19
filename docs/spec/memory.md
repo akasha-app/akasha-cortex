@@ -125,11 +125,11 @@ when shared. Source filters match any key. When the last occurrence goes
 away, the import retires the memory and incident links. Omission of a file
 from a stream changes nothing about that file.
 
-Replaying a known superseded batch fails with `source_changed`. For an
+Replaying a known superseded batch fails with `key_reused`. For an
 intentional return to that content, supply the current graph version as
 `base`. An unseen older file cannot be distinguished from a new edit.
 Other keyed batches are immutable and take no base. Reusing their key with
-different content fails with `source_changed`.
+different content fails with `key_reused`.
 
 File keys hash the canonical path. Moving a file changes its identity.
 Stdin keys hash the input bytes, so identical streams share an identity

@@ -89,7 +89,7 @@ fn mutate_passes_on_only_a_failure_cortex_could_have_answered() {
         r#"{"error":{"code":"empty_document"},"changes":[]}"#,
     ] {
         let error = relay(line);
-        assert_eq!(error["code"], "invalid_request");
+        assert_eq!(error["code"], "malformed_request");
         assert!(!error.to_string().contains("secret"));
     }
 }
@@ -142,7 +142,7 @@ fn mixed_inputs_preserve_order_and_retry_without_duplicate_edits() {
     assert!(conflict.status.success());
     assert_eq!(lines(&conflict)[0]["applied"], true);
     let stale = run(p, &["mutate"], &o.stdout);
-    assert_eq!(lines(&stale)[0]["error"]["code"], "source_changed");
+    assert_eq!(lines(&stale)[0]["error"]["code"], "key_reused");
     let scan = run(p, &["inspect"], b"{}");
     assert_eq!(lines(&scan)[0]["items"].as_array().unwrap().len(), 3);
 }
@@ -155,7 +155,7 @@ fn stream_stops_after_failure_without_losing_prior_commits() {
     assert!(!o.status.success());
     assert_eq!(lines(&o).len(), 2);
     assert_eq!(lines(&o)[0], json!({"version":1}));
-    assert_eq!(lines(&o)[1]["error"]["code"], "invalid_request");
+    assert_eq!(lines(&o)[1]["error"]["code"], "malformed_request");
     let o = run(
         p,
         &["mutate"],
@@ -356,7 +356,7 @@ fn experimental_initializers_are_rejected_before_reading_input() {
     for method in ["random", "hybrid"] {
         let output = run(d.path(), &["mutate", "--connect", method], b"");
         assert!(!output.status.success());
-        assert_eq!(lines(&output)[0]["error"]["code"], "invalid_request");
+        assert_eq!(lines(&output)[0]["error"]["code"], "malformed_request");
     }
 }
 
@@ -409,7 +409,7 @@ fn keyed_add_connects_once_even_after_route_removal() {
         .replace("sample", "report");
     let conflict = run(p, args, changed.as_bytes());
     assert!(!conflict.status.success());
-    assert_eq!(lines(&conflict)[0]["error"]["code"], "source_changed");
+    assert_eq!(lines(&conflict)[0]["error"]["code"], "key_reused");
     assert_eq!(inspect(p, json!({})), before);
 }
 

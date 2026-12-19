@@ -58,7 +58,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
             || q.after_rev.is_some()
             || q.limit.is_some()
         {
-            return Err("invalid_request");
+            return Err("malformed_request");
         }
         let mut graph = store.load().map_err(storage_error)?;
         crate::check_version(&graph, q.version)?;
@@ -85,7 +85,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
             || q.stream
             || q.changes
         {
-            return Err("invalid_request");
+            return Err("malformed_request");
         }
         let mut rows = store
             .history(&id, q.after_rev.unwrap_or(0), (n + 1) as u32)
@@ -130,7 +130,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                 })
         })
     {
-        return Err("invalid_request");
+        return Err("malformed_request");
     }
     let filter = Selection {
         ids: q.ids.or_else(|| q.id.map(|id| vec![id])),

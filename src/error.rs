@@ -53,6 +53,10 @@ const MESSAGES: &[(&str, &str)] = &[
         "invalid_command",
         "the command or its arguments are not known",
     ),
+    (
+        "invalid_configuration",
+        "the data root must be an absolute path without redirected files",
+    ),
     ("invalid_id", "an ID is blank or used twice in the batch"),
     (
         "invalid_inputs",
@@ -65,21 +69,21 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     ("invalid_path", "the file path is not valid UTF-8"),
     (
-        "invalid_request",
-        "the request does not have the expected form",
-    ),
-    (
-        "invalid_root",
-        "the data root must be an absolute path without redirected files",
-    ),
-    (
         "invalid_shared_directory",
         "the shared folder must be an absolute path",
     ),
     ("invalid_weight", "a weight must be from 0 through 1"),
     (
+        "key_reused",
+        "the key was already used with different content",
+    ),
+    (
         "local_search_disabled",
         "this build does not include local search",
+    ),
+    (
+        "malformed_request",
+        "the request does not have the expected form",
     ),
     (
         "missing_endpoint",
@@ -102,10 +106,6 @@ const MESSAGES: &[(&str, &str)] = &[
     (
         "skill_conflict",
         "an installed skill differs from the one in this build",
-    ),
-    (
-        "source_changed",
-        "the key was already used with different content",
     ),
     (
         "stale_version",

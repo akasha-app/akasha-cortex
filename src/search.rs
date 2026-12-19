@@ -104,7 +104,7 @@ impl<'a> Search<'a> {
                 let ranked = self.rank(cue)?;
                 self.docs.results(ranked, &q.exclude, n)
             }
-            _ => return Err("invalid_request"),
+            _ => return Err("malformed_request"),
         };
         let ids: Vec<_> = hits.items.iter().map(|h| h.id).collect();
         let mut out = if q.ids_only {
