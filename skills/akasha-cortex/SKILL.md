@@ -58,8 +58,10 @@ or further results add nothing. Restart on `stale_version`.
 
 Write only within the authorized scope. Keep the condition with the fact.
 Separate details that may change independently. A recalled answer or an
-agent's guess supplies no new evidence. Use a fresh ID and an opaque
-source reference when available. For example, send to `akasha-cortex mutate`:
+agent's guess supplies no new evidence. Use a fresh ID. When the
+origin is known, give it as `source`, starting with the component that can
+resolve it, such as `senses:studio:px17.md` or `archive:<reference>`. Cortex
+stores it as is and does not check it. For example, send to `akasha-cortex mutate`:
 
 ```json
 {
@@ -68,7 +70,7 @@ source reference when available. For example, send to `akasha-cortex mutate`:
       "op": "add",
       "id": "dry",
       "text": "After coating, reed stock needs overnight drying.",
-      "source": "spec-7"
+      "source": "senses:studio:px17.md"
     }
   ]
 }
