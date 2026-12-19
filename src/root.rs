@@ -13,15 +13,15 @@ pub fn database() -> Result<PathBuf> {
     let root = match env::var_os("AKASHA_DATA") {
         Some(path) => PathBuf::from(path),
         None => env::home_dir()
-            .ok_or("invalid_root")?
+            .ok_or("invalid_configuration")?
             .join(".local/share/akasha"),
     };
     if !root.is_absolute() || root.is_symlink() {
-        return Err("invalid_root");
+        return Err("invalid_configuration");
     }
     let dir = root.join("cortex");
     if dir.is_symlink() {
-        return Err("invalid_root");
+        return Err("invalid_configuration");
     }
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
@@ -47,7 +47,7 @@ pub fn database() -> Result<PathBuf> {
     }
     let db = dir.join("graph.sqlite3");
     if db.is_symlink() || (db.exists() && !db.is_file()) {
-        return Err("invalid_root");
+        return Err("invalid_configuration");
     }
     Ok(db)
 }

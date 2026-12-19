@@ -76,12 +76,12 @@ fn apply(
     if let Some(key) = batch.key.take() {
         let expected = batch.base.take();
         if key.trim().is_empty() || (expected.is_some() && !key.starts_with("md:")) {
-            return Err("invalid_request");
+            return Err("malformed_request");
         }
         // Keyed documents are self-contained. No read of the live graph is needed.
         let additions = akasha_cortex_mutate::prepare(Graph::default(), batch)?;
         let digest = akasha_cortex_fragment::fingerprint(
-            &serde_json::to_vec(&additions.entries).map_err(|_| "invalid_request")?,
+            &serde_json::to_vec(&additions.entries).map_err(|_| "malformed_request")?,
         );
         let (version, applied) = if key.starts_with("md:") {
             store.reconcile(&key, &digest, &additions, expected)
@@ -123,7 +123,7 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
     let method = match args.as_slice() {
         [] => None,
         [flag, value] if flag == "--connect" => {
-            Some(Method::parse(value.to_str().ok_or("invalid_request")?)?)
+            Some(Method::parse(value.to_str().ok_or("malformed_request")?)?)
         }
         _ => return Err("invalid_command".into()),
     };
@@ -142,7 +142,7 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
             == 0
         {
             if store.is_none() && method.is_none() {
-                return Err("invalid_request".into());
+                return Err("malformed_request".into());
             }
             return Ok(connect(store, method, imported)?);
         }
@@ -155,7 +155,7 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
             continue;
         }
         if !line.trim_ascii_start().starts_with(b"{") {
-            return Err("invalid_request".into());
+            return Err("malformed_request".into());
         }
         let batch = match serde_json::from_slice::<akasha_cortex_mutate::Batch>(&line) {
             Ok(batch) => batch,
@@ -169,11 +169,11 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
                 if line.len() > akasha_cortex_fragment::MAX_BATCH + 1 {
                     return Err("input_too_large".into());
                 }
-                serde_json::from_slice(&line).map_err(|_| "invalid_request")?
+                serde_json::from_slice(&line).map_err(|_| "malformed_request")?
             }
             _ => {
                 let Some(failure) = Failure::from_answer(&line) else {
-                    return Err("invalid_request".into());
+                    return Err("malformed_request".into());
                 };
                 // The stream ends here as it would at end of input, so what was
                 // committed before it is still connected. An error here does not

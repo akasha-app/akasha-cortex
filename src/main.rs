@@ -37,7 +37,7 @@ fn storage_error(error: akasha_cortex_store::Error) -> &'static str {
         akasha_cortex_store::Error::Storage => "storage_error",
         akasha_cortex_store::Error::Stale => "stale_version",
         akasha_cortex_store::Error::ReusedId => "retired_id",
-        akasha_cortex_store::Error::SourceChanged => "source_changed",
+        akasha_cortex_store::Error::KeyReused => "key_reused",
         akasha_cortex_store::Error::Sharing => "sharing_error",
     }
 }
@@ -55,10 +55,10 @@ fn query(cmd: &str) -> Result<Value> {
     }
     // Serde also accepts positional arrays for structs. Require named inputs.
     if !bytes.trim_ascii_start().starts_with(b"{") {
-        return Err("invalid_request");
+        return Err("malformed_request");
     }
     if cmd == "inspect" {
-        let q = serde_json::from_slice(&bytes).map_err(|_| "invalid_request")?;
+        let q = serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?;
         return inspect::inspect(&root::open()?, q);
     }
     let mut queries = vec![];
@@ -69,13 +69,13 @@ fn query(cmd: &str) -> Result<Value> {
             break;
         }
         if !rest.starts_with(b"{") {
-            return Err("invalid_request");
+            return Err("malformed_request");
         }
         queries.push(
             stream
                 .next()
-                .ok_or("invalid_request")?
-                .map_err(|_| "invalid_request")?,
+                .ok_or("malformed_request")?
+                .map_err(|_| "malformed_request")?,
         );
     }
     let graph = root::open()?.load().map_err(storage_error)?;
@@ -88,7 +88,7 @@ fn query(cmd: &str) -> Result<Value> {
         }
         writeln!(io::stdout().lock(), "{v}").map_err(|_| "output_error")?;
     }
-    Err("invalid_request")
+    Err("malformed_request")
 }
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);

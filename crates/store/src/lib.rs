@@ -9,7 +9,7 @@ use std::path::Path;
 pub enum Error {
     Stale,
     ReusedId,
-    SourceChanged,
+    KeyReused,
     Sharing,
     Storage,
 }
@@ -178,7 +178,7 @@ impl Store {
             return if prior == digest {
                 Ok((current, false))
             } else {
-                Err(Error::SourceChanged)
+                Err(Error::KeyReused)
             };
         }
         let next = current.checked_add(1).ok_or(Error::Storage)?;
@@ -368,7 +368,7 @@ mod append_tests {
         assert!(store.load().unwrap().entries.is_empty());
         assert!(matches!(
             store.append("a", "changed", &batch),
-            Err(Error::SourceChanged)
+            Err(Error::KeyReused)
         ));
         let entry = batch.entries.remove("m").unwrap();
         batch.entries.insert("new".into(), entry);

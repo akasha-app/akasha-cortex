@@ -83,7 +83,7 @@ impl Store {
                 .prepare("SELECT 1 FROM prior_documents WHERE key=? AND digest=?")?
                 .exists(params![key, digest])?
         {
-            return Err(Error::SourceChanged);
+            return Err(Error::KeyReused);
         }
         let rev = base.checked_add(1).ok_or(Error::Storage)?;
         let n = doc.entries.len().div_ceil(2);

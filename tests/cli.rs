@@ -125,12 +125,12 @@ fn errors_are_atomic_and_do_not_echo_payloads() {
     for op in ["inspect", "mutate", "recall"] {
         assert_eq!(
             run(p, op, json!({"unexpected":"sample"}), false)["error"]["code"],
-            "invalid_request"
+            "malformed_request"
         );
     }
     assert_eq!(
         run(Path::new("relative"), "inspect", json!({}), false)["error"]["code"],
-        "invalid_root"
+        "invalid_configuration"
     );
 }
 #[test]
@@ -777,11 +777,14 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
     for profile in ["classic", "lexical_graph", "semantic", "dense", "graph"] {
         assert_eq!(
             run(p, "recall", json!({"cue":"reef","profile":profile}), false)["error"]["code"],
-            "invalid_request"
+            "malformed_request"
         );
     }
     for args in [vec!["--no-random"], vec!["--dense"], vec!["--semantic"]] {
-        assert_eq!(explore(p, &args, false)["error"]["code"], "invalid_request");
+        assert_eq!(
+            explore(p, &args, false)["error"]["code"],
+            "malformed_request"
+        );
     }
 }
 
