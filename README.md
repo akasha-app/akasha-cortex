@@ -98,6 +98,10 @@ and optional Japanese tokenization.
 | `explore`  | Sample a neighborhood for review              | Options only                        |
 | `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
 
+A failed command exits nonzero and answers on stdout, for example
+`{"error":{"code":"empty_cue","message":"the cue is blank"}}`.
+Compare the code. The message is for people. See [failures](docs/spec/memory.md#failures).
+
 ## Markdown pipelines
 
 `fragment` writes one batch per Markdown document without opening a store.

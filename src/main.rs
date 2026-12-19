@@ -1,4 +1,5 @@
 mod connect;
+mod error;
 mod explore;
 mod inspect;
 mod install;
@@ -9,8 +10,9 @@ mod structure;
 
 use akasha_cortex_graph::Graph;
 use akasha_cortex_store::Store;
+use error::Failure;
 use search::Recall;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     io::{self, Read, Write},
     process::ExitCode,
@@ -93,29 +95,26 @@ fn query(cmd: &str) -> Result<Value> {
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let cmd = args.next();
-    let result = match cmd.as_deref().and_then(|s| s.to_str()) {
-        Some("install") => install::run(&args.collect::<Vec<_>>()).map(Some),
-        Some("explore") => explore::read(args).map(Some),
-        Some("fragment") => match pipeline::fragments(args.collect()) {
-            Ok(()) => return ExitCode::SUCCESS,
-            Err(error) => {
-                let _ = writeln!(io::stderr().lock(), "{error}");
-                return ExitCode::FAILURE;
+    let result: std::result::Result<Option<Value>, Failure> =
+        match cmd.as_deref().and_then(|s| s.to_str()) {
+            Some("install") => install::run(&args.collect::<Vec<_>>())
+                .map(Some)
+                .map_err(Failure::from),
+            Some("explore") => explore::read(args).map(Some).map_err(Failure::from),
+            Some("fragment") => pipeline::fragments(args.collect()).map(|_| None),
+            Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
+            Some(_) if args.next().is_some() => Err("invalid_command".into()),
+            Some("--version") => {
+                println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
             }
-        },
-        Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
-        Some(_) if args.next().is_some() => Err("invalid_command"),
-        Some("--version") => {
-            println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
-        }
-        Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some),
-        _ => Err("invalid_command"),
-    };
+            Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some).map_err(Failure::from),
+            _ => Err("invalid_command".into()),
+        };
     let (code, response) = match result {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(value)) => (ExitCode::SUCCESS, value),
-        Err(error) => (ExitCode::FAILURE, json!({"error":error})),
+        Err(failure) => (ExitCode::FAILURE, failure.to_response()),
     };
     if writeln!(io::stdout().lock(), "{response}").is_err() {
         return ExitCode::FAILURE;
