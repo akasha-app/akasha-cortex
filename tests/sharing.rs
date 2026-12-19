@@ -318,3 +318,31 @@ fn a_shared_folder_cortex_creates_is_private() {
     let mode = fs::metadata(&home.shared).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o700);
 }
+
+#[test]
+fn a_merge_reaches_the_other_computer_with_the_links_it_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (home, work) = pair(dir.path());
+    home.ok(
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed dries overnight."},
+ {"op":"add","id":"copy","text":"Reed dries slowly."},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"link","id":"l","from":"show","to":"copy"}]}),
+    );
+    home.send_to(&work);
+    work.entries();
+    home.edit(json!([
+        {"op":"reword","id":"dry","text":"Reed dries slowly, overnight."},
+        {"op":"merge","id":"copy","into":"dry"}]));
+    home.send_to(&work);
+    assert_eq!(
+        work.entries(),
+        json!([
+            ["dry", "Reed dries slowly, overnight."],
+            ["l", "show", "dry"],
+            ["show", "Frost"]
+        ])
+    );
+}
