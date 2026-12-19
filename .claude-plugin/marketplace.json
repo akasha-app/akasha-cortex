@@ -1,0 +1,15 @@
+{
+  "name": "akasha-cortex",
+  "description": "Claude Code and Codex plugin for Akasha Cortex, a local memory graph for agents",
+  "owner": {
+    "name": "akasha-app",
+    "url": "https://github.com/akasha-app"
+  },
+  "plugins": [
+    {
+      "name": "akasha-cortex",
+      "source": "./",
+      "description": "Teaches an agent to recall, record and reorganize memories with the akasha-cortex CLI"
+    }
+  ]
+}
