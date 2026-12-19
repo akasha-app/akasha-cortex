@@ -76,7 +76,8 @@ The first error stops that command. Earlier commits survive. Check both
 exit statuses using `set -o pipefail` in Bash or Zsh. When `fragment` fails
 in a pipe, its [failure](#failures) arrives as the last line. `mutate` then
 treats the stream as ended, initializes associations for the documents it
-committed and fails with the same `code` and `input`.
+committed and fails with the same `code` and `input`. If that initialization
+also fails, its origins stay pending and can be [resumed](#initialize-associations).
 
 Each document receipt includes `key`, `version` and `applied`. Repeating
 the current batch returns `applied:false` and preserves later dream edits.
