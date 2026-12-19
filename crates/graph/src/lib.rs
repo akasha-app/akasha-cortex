@@ -15,6 +15,8 @@ pub struct Entry {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(flatten)]
     pub data: Data,
 }
@@ -68,6 +70,7 @@ mod tests {
                 id.into(),
                 Entry {
                     sources: vec![],
+                    pinned: false,
                     rev: 1,
                     source: None,
                     data: Data::Link {

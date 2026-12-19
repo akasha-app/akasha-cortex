@@ -18,11 +18,13 @@ pub enum Change {
         id: String,
         text: String,
         source: Option<String>,
+        pinned: Option<bool>,
     },
     Replace {
         id: String,
         text: String,
         source: Option<String>,
+        pinned: Option<bool>,
     },
     Link {
         id: String,
@@ -35,6 +37,10 @@ pub enum Change {
     Weight {
         id: String,
         weight: f64,
+    },
+    Pin {
+        id: String,
+        pinned: bool,
     },
     Remove {
         id: String,
@@ -82,6 +88,7 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
             | Change::Replace { id, .. }
             | Change::Link { id, .. }
             | Change::Weight { id, .. }
+            | Change::Pin { id, .. }
             | Change::Remove { id } => id,
         };
         if id.trim().is_empty() || !touched.insert(id.clone()) {
@@ -95,8 +102,20 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
             return Err("base_required");
         }
         let adding = matches!(change, Change::Add { .. });
+        let mut pin = false;
         let (id, data, source) = match change {
-            Change::Add { id, text, source } | Change::Replace { id, text, source } => {
+            Change::Add {
+                id,
+                text,
+                source,
+                pinned,
+            }
+            | Change::Replace {
+                id,
+                text,
+                source,
+                pinned,
+            } => {
                 if text.trim().is_empty() {
                     return Err("empty_text");
                 }
@@ -109,6 +128,9 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                     }
                     retire_links(&mut g, &id, rev, &mut retired)?;
                 }
+                // A correction that says nothing about the pin keeps it: a
+                // rule must not drop out of every session by being reworded.
+                pin = pinned.unwrap_or_else(|| g.entries.get(&id).is_some_and(|e| e.pinned));
                 (id, Data::Memory { text }, source)
             }
             Change::Link {
@@ -150,6 +172,15 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                 entry.rev = rev;
                 continue;
             }
+            Change::Pin { id, pinned } => {
+                let entry = g.entries.get_mut(&id).ok_or("missing_memory")?;
+                if !matches!(entry.data, Data::Memory { .. }) {
+                    return Err("missing_memory");
+                }
+                entry.pinned = pinned;
+                entry.rev = rev;
+                continue;
+            }
             Change::Remove { id } => {
                 g.entries.remove(&id).ok_or("missing_entry")?;
                 retire_links(&mut g, &id, rev, &mut retired)?;
@@ -163,6 +194,7 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                 source,
                 data,
                 sources: vec![],
+                pinned: pin,
             },
         );
     }

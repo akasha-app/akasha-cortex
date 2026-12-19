@@ -14,6 +14,7 @@ pub struct Query {
     kind: Option<String>,
     since: Option<i64>,
     contains: Option<String>,
+    pinned: Option<bool>,
     changes: bool,
     fields: Option<Vec<String>>,
     aggregate: Option<String>,
@@ -46,6 +47,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
             || q.kind.is_some()
             || q.since.is_some()
             || q.contains.is_some()
+            || q.pinned.is_some()
             || q.changes
             || q.fields.is_some()
             || q.group_by.is_some()
@@ -75,6 +77,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
             || q.version.is_some()
             || q.since.is_some()
             || q.contains.is_some()
+            || q.pinned.is_some()
             || q.kind.is_some()
             || q.fields.is_some()
             || q.aggregate.is_some()
@@ -122,6 +125,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                             | "weight"
                             | "kind"
                             | "outgoing"
+                            | "pinned"
                     )
                 })
         })
@@ -134,6 +138,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
         kind: q.kind,
         since: q.since,
         contains: q.contains,
+        pinned: q.pinned,
         after: q.after,
         incident: q.incident,
         changes: q.changes,

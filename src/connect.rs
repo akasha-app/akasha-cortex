@@ -90,6 +90,7 @@ fn suggestions(
                     rev,
                     source: origin.source.clone(),
                     sources: origin.sources.clone(),
+                    pinned: false,
                     data: Data::Link {
                         from: from.clone(),
                         to: to.to_owned(),

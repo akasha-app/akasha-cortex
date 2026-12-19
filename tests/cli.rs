@@ -172,7 +172,7 @@ fn documented_exchange_matches_the_executable() {
         .skip(1)
         .map(|block| serde_json::from_str(block.split_once("```").unwrap().0).unwrap())
         .collect();
-    let [create, cue, first, follow, second, edit] = examples.as_slice() else {
+    let [create, cue, first, follow, second, pinned, edit] = examples.as_slice() else {
         panic!("update the documented exchange")
     };
     let dir = tempfile::tempdir().unwrap();
@@ -180,6 +180,7 @@ fn documented_exchange_matches_the_executable() {
     assert_eq!(run(p, "mutate", create.clone(), true), json!({"version":1}));
     assert_eq!(run(p, "recall", cue.clone(), true), *first);
     assert_eq!(run(p, "recall", follow.clone(), true), *second);
+    assert_eq!(run(p, "inspect", pinned.clone(), true)["items"], json!([]));
     assert_eq!(run(p, "mutate", edit.clone(), true), json!({"version":2}));
     assert_eq!(
         run(p, "recall", follow.clone(), false)["error"]["code"],
@@ -198,7 +199,7 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
     }
     let daily = requests(include_str!("../skills/akasha-cortex/SKILL.md"));
     let dream = requests(include_str!("../skills/akasha-cortex-dream/SKILL.md"));
-    let [cue, follow, record] = daily.as_slice() else {
+    let [cue, follow, pinned, record] = daily.as_slice() else {
         panic!("update routine skill examples")
     };
     let [repair] = dream.as_slice() else {
@@ -219,6 +220,7 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
         "proof"
     );
     assert_eq!(run(p, "recall", follow.clone(), true)["items"], json!([]));
+    assert_eq!(run(p, "inspect", pinned.clone(), true)["items"], json!([]));
     run(p, "mutate", record.clone(), true);
     let query = json!({"from":"show","exclude":["proof"]});
     let before = run(p, "recall", query.clone(), true);
@@ -829,4 +831,90 @@ fn installed_model_is_detected_without_a_runtime_path() {
         serde_json::from_slice::<Value>(&result.stdout).unwrap()["error"]["code"],
         "model_error"
     );
+}
+
+#[test]
+fn pinned_memories_are_read_without_a_cue() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"rule","text":"Answer briefly.","pinned":true},
+ {"op":"add","id":"dry","text":"Allow drying."},
+ {"op":"link","id":"l","from":"rule","to":"dry"}]}),
+        true,
+    );
+    let pinned = |fields: Value| {
+        run(
+            d.path(),
+            "inspect",
+            json!({"pinned":true,"fields":fields}),
+            true,
+        )["items"]
+            .clone()
+    };
+    assert_eq!(
+        pinned(json!(["id", "text"])),
+        json!([{"id":"rule","text":"Answer briefly."}])
+    );
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[{"op":"pin","id":"rule","pinned":false},{"op":"pin","id":"dry","pinned":true}]}),
+        true,
+    );
+    assert_eq!(pinned(json!(["id"])), json!([{"id":"dry"}]));
+    let links = run(d.path(), "inspect", json!({"incident":"rule"}), true);
+    assert_eq!(links["items"][0]["id"], "l");
+}
+
+#[test]
+fn correcting_a_pinned_memory_keeps_it_pinned() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[{"op":"add","id":"rule","text":"Answer briefly.","pinned":true}]}),
+        true,
+    );
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[{"op":"replace","id":"rule","text":"Answer in one line."}]}),
+        true,
+    );
+    let read = run(d.path(), "inspect", json!({"pinned":true}), true);
+    assert_eq!(read["items"][0]["text"], "Answer in one line.");
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":2,"changes":[{"op":"replace","id":"rule","text":"Whatever.","pinned":false}]}),
+        true,
+    );
+    let read = run(d.path(), "inspect", json!({"pinned":true}), true);
+    assert_eq!(read["items"], json!([]));
+}
+
+#[test]
+fn only_a_current_memory_can_be_pinned() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"a","text":"Frost"},
+ {"op":"add","id":"b","text":"Paper"},
+ {"op":"link","id":"l","from":"a","to":"b"}]}),
+        true,
+    );
+    for id in ["l", "missing"] {
+        let failed = run(
+            d.path(),
+            "mutate",
+            json!({"base":1,"changes":[{"op":"pin","id":id,"pinned":true}]}),
+            false,
+        );
+        assert_eq!(failed["error"]["code"], "missing_memory");
+    }
 }

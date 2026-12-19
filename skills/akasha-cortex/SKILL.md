@@ -54,6 +54,20 @@ returned graph version. For example, send to `akasha-cortex recall`:
 Keep track of visited IDs across calls. Stop when the decision is clear
 or further results add nothing. Restart on `stale_version`.
 
+## Follow what holds for every task
+
+Pinned memories are the few rules and facts that every session needs. If
+the session did not already start with them, read them before acting by
+sending to `akasha-cortex inspect`:
+
+```json
+{ "pinned": true, "fields": ["id", "text"], "limit": 1000 }
+```
+
+Pin a memory only when the user asks for a rule to hold everywhere. Add it
+with `"pinned": true`, or send `{"op":"pin","id":"dry","pinned":true}` with
+the current `base`. Leave everything else to recall.
+
 ## Record an experience
 
 Write only within the authorized scope. Keep the condition with the fact.
