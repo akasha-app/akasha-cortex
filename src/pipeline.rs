@@ -1,4 +1,4 @@
-use crate::{Result, root, storage_error};
+use crate::{Result, connect::Method, error::Failure, root, storage_error};
 use akasha_cortex_graph::Graph;
 use akasha_cortex_store::Store;
 use serde_json::{Value, json};
@@ -29,12 +29,12 @@ fn document(reader: impl Read) -> Result<String> {
     Ok(text)
 }
 
-pub fn fragments(args: Vec<OsString>) -> std::result::Result<(), Value> {
+pub fn fragments(args: Vec<OsString>) -> std::result::Result<(), Failure> {
     if args.is_empty() || args.iter().filter(|a| *a == "-").count() > 1 {
-        return Err(json!({"error":"invalid_inputs"}));
+        return Err("invalid_inputs".into());
     }
     for (index, arg) in args.into_iter().enumerate() {
-        fragment_one(arg).map_err(|error| json!({"error":error,"input":index+1}))?;
+        fragment_one(arg).map_err(|code| Failure::at_input(code, index + 1))?;
     }
     Ok(())
 }
@@ -100,13 +100,28 @@ fn apply(
     }
 }
 
-pub fn mutations(args: Vec<OsString>) -> Result<()> {
+fn connect(store: Option<Store>, method: Option<Method>, imported: bool) -> Result<()> {
+    if method.is_none() && !imported {
+        return Ok(());
+    }
+    let mut db = match store {
+        Some(s) => s,
+        None => Store::open(&root::database()?).map_err(storage_error)?,
+    };
+    let result = crate::connect::run(&mut db, method.unwrap_or(Method::Lexical))?;
+    if method.is_some() || result["created"] != 0 {
+        emit(result.to_string().as_bytes())?;
+    }
+    Ok(())
+}
+
+pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
     let method = match args.as_slice() {
         [] => None,
-        [flag, value] if flag == "--connect" => Some(crate::connect::Method::parse(
-            value.to_str().ok_or("invalid_request")?,
-        )?),
-        _ => return Err("invalid_command"),
+        [flag, value] if flag == "--connect" => {
+            Some(Method::parse(value.to_str().ok_or("invalid_request")?)?)
+        }
+        _ => return Err("invalid_command".into()),
     };
     let mut imported = false;
     let mut input = io::stdin().lock();
@@ -122,36 +137,21 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
             .map_err(|_| "input_error")?
             == 0
         {
-            if method.is_some() || imported {
-                let mut db = match store {
-                    Some(s) => s,
-                    None => Store::open(&root::database()?).map_err(storage_error)?,
-                };
-                let result = crate::connect::run(
-                    &mut db,
-                    method.unwrap_or(crate::connect::Method::Lexical),
-                )?;
-                if method.is_some() || result["created"] != 0 {
-                    emit(result.to_string().as_bytes())?;
-                }
-                return Ok(());
+            if store.is_none() && method.is_none() {
+                return Err("invalid_request".into());
             }
-            return if store.is_some() {
-                Ok(())
-            } else {
-                Err("invalid_request")
-            };
+            return Ok(connect(store, method, imported)?);
         }
         let payload = line.strip_suffix(b"\n").unwrap_or(&line);
         if payload.strip_suffix(b"\r").unwrap_or(payload).len() > akasha_cortex_fragment::MAX_BATCH
         {
-            return Err("input_too_large");
+            return Err("input_too_large".into());
         }
         if line.trim_ascii().is_empty() {
             continue;
         }
         if !line.trim_ascii_start().starts_with(b"{") {
-            return Err("invalid_request");
+            return Err("invalid_request".into());
         }
         let batch = match serde_json::from_slice::<akasha_cortex_mutate::Batch>(&line) {
             Ok(batch) => batch,
@@ -163,11 +163,19 @@ pub fn mutations(args: Vec<OsString>) -> Result<()> {
                     .read_to_end(&mut line)
                     .map_err(|_| "input_error")?;
                 if line.len() > akasha_cortex_fragment::MAX_BATCH + 1 {
-                    return Err("input_too_large");
+                    return Err("input_too_large".into());
                 }
                 serde_json::from_slice(&line).map_err(|_| "invalid_request")?
             }
-            _ => return Err("invalid_request"),
+            _ => {
+                let Some(failure) = Failure::from_answer(&line) else {
+                    return Err("invalid_request".into());
+                };
+                // The stream ends here as it would at end of input, so what was
+                // committed before it is still connected.
+                connect(store, method, imported)?;
+                return Err(failure);
+            }
         };
         if store.is_none() {
             store = Some(Store::open(&root::database()?).map_err(storage_error)?);

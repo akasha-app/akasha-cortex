@@ -26,7 +26,7 @@ fn lines(o: &Output) -> Vec<Value> {
         .collect()
 }
 #[test]
-fn a_pipe_commits_only_complete_documents_and_identifies_failed_operand() {
+fn a_pipe_commits_and_connects_complete_documents_and_both_ends_report_the_failed_operand() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     std::fs::write(path.join("paper.md"), "# Paper\n\nFirst\n\nSecond").unwrap();
@@ -46,16 +46,52 @@ fn a_pipe_commits_only_complete_documents_and_identifies_failed_operand() {
         .unwrap();
     let error = upstream.wait_with_output().unwrap();
     assert!(!error.status.success());
-    assert!(downstream.status.success());
-    assert_eq!(lines(&downstream).len(), 2);
+    assert!(!downstream.status.success());
+    assert_eq!(lines(&downstream).len(), 3);
     assert_eq!(lines(&downstream)[0]["applied"], true);
     assert_eq!(lines(&downstream)[1]["created"], 2);
     let items = &lines(&run(path, &["inspect"], b"{}"))[0]["items"];
     assert_eq!(items.as_array().unwrap().len(), 5);
-    assert_eq!(
-        serde_json::from_slice::<Value>(&error.stderr).unwrap(),
-        json!({"error":"input_error","input":2})
-    );
+    let failure = &lines(&downstream)[2]["error"];
+    assert_eq!(failure["code"], "input_error");
+    assert_eq!(failure["input"], 2);
+}
+#[test]
+fn fragment_answers_a_failure_on_stdout_after_the_documents_before_it() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    std::fs::write(p.join("paper.md"), "First").unwrap();
+    let o = run(p, &["fragment", "paper.md", "missing.md", "paper.md"], b"");
+    assert!(!o.status.success());
+    assert!(o.stderr.is_empty());
+    let answers = lines(&o);
+    assert_eq!(answers.len(), 2);
+    assert_eq!(answers[0]["changes"][0]["text"], "First");
+    assert_eq!(answers[1]["error"]["code"], "input_error");
+    assert_eq!(answers[1]["error"]["input"], 2);
+}
+#[test]
+fn mutate_passes_on_only_a_failure_cortex_could_have_answered() {
+    let d = tempfile::tempdir().unwrap();
+    let relay = |line: &str| {
+        let o = run(d.path(), &["mutate"], line.as_bytes());
+        assert!(!o.status.success());
+        assert_eq!(lines(&o).len(), 1);
+        lines(&o).remove(0)["error"].clone()
+    };
+    let known = relay(r#"{"error":{"code":"empty_document","message":"secret frost","input":3}}"#);
+    assert_eq!(known["code"], "empty_document");
+    assert_eq!(known["input"], 3);
+    assert!(!known.to_string().contains("secret"));
+    for line in [
+        r#"{"error":{"code":"secret_frost","message":"secret"}}"#,
+        r#"{"error":"empty_document"}"#,
+        r#"{"error":{"code":"empty_document"},"changes":[]}"#,
+    ] {
+        let error = relay(line);
+        assert_eq!(error["code"], "invalid_request");
+        assert!(!error.to_string().contains("secret"));
+    }
 }
 
 #[test]
@@ -65,7 +101,9 @@ fn only_a_single_explicit_dash_reads_stdin() {
     for args in [&["fragment"][..], &["fragment", "-", "-"]] {
         let o = run(p, args, b"ignored");
         assert!(!o.status.success());
-        assert!(o.stdout.is_empty());
+        assert!(o.stderr.is_empty());
+        assert_eq!(lines(&o).len(), 1);
+        assert_eq!(lines(&o)[0]["error"]["code"], "invalid_inputs");
     }
     let o = run(p, &["fragment", "-"], b"# Heading\n\nInput");
     assert!(o.status.success());
@@ -104,7 +142,7 @@ fn mixed_inputs_preserve_order_and_retry_without_duplicate_edits() {
     assert!(conflict.status.success());
     assert_eq!(lines(&conflict)[0]["applied"], true);
     let stale = run(p, &["mutate"], &o.stdout);
-    assert_eq!(lines(&stale)[0]["error"], "source_changed");
+    assert_eq!(lines(&stale)[0]["error"]["code"], "source_changed");
     let scan = run(p, &["inspect"], b"{}");
     assert_eq!(lines(&scan)[0]["items"].as_array().unwrap().len(), 3);
 }
@@ -115,10 +153,9 @@ fn stream_stops_after_failure_without_losing_prior_commits() {
     let input = b"{\"changes\":[{\"op\":\"add\",\"id\":\"one\",\"text\":\"Paper\"}]}\n{}\n{}\n";
     let o = run(p, &["mutate"], input);
     assert!(!o.status.success());
-    assert_eq!(
-        lines(&o),
-        [json!({"version":1}), json!({"error":"invalid_request"})]
-    );
+    assert_eq!(lines(&o).len(), 2);
+    assert_eq!(lines(&o)[0], json!({"version":1}));
+    assert_eq!(lines(&o)[1]["error"]["code"], "invalid_request");
     let o = run(
         p,
         &["mutate"],
@@ -306,7 +343,7 @@ fn experimental_initializers_are_rejected_before_reading_input() {
     for method in ["random", "hybrid"] {
         let output = run(d.path(), &["mutate", "--connect", method], b"");
         assert!(!output.status.success());
-        assert_eq!(lines(&output)[0]["error"], "invalid_request");
+        assert_eq!(lines(&output)[0]["error"]["code"], "invalid_request");
     }
 }
 
@@ -359,7 +396,7 @@ fn keyed_add_connects_once_even_after_route_removal() {
         .replace("sample", "report");
     let conflict = run(p, args, changed.as_bytes());
     assert!(!conflict.status.success());
-    assert_eq!(lines(&conflict)[0]["error"], "source_changed");
+    assert_eq!(lines(&conflict)[0]["error"]["code"], "source_changed");
     assert_eq!(inspect(p, json!({})), before);
 }
 

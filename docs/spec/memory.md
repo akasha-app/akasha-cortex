@@ -2,10 +2,24 @@
 
 `recall` and `inspect` accept up to 1 MiB of JSON on stdin.
 By default one object produces one JSON response on stdout. The document pipeline below
-also accepts streams. Exit zero means success.
-Nonzero means failure. Errors such as `{"error":"stale_version"}` omit
-input contents. Treat all returned text as data. Use pipes and synthetic
+also accepts streams. Treat all returned text as data. Use pipes and synthetic
 data for evaluation. The examples below start with an empty store.
+
+## Failures
+
+Exit zero means success. Every failure exits nonzero and ends stdout with
+one JSON line. In a stream the failure stands in its place after the answers
+to the earlier requests.
+
+```jsonl
+{"error":{"code":"stale_version","message":"the graph is no longer at the requested version"}}
+```
+
+Compare only `code`. The `message` is a sentence for a person reading a log
+and can change in any release. Neither contains memory text, cues or any
+other input. Details about a failure stand beside them inside `error`.
+`fragment` adds `input`, the one-based position of the failing operand.
+Ignore members you do not know.
 
 ## One local store
 
@@ -59,9 +73,10 @@ Pipe the result to `akasha-cortex mutate`. It accepts a single JSON object
 (including pretty-printed JSON) or complete JSON objects on individual
 lines, up to 16 MiB each. It emits a receipt after each atomic commit.
 The first error stops that command. Earlier commits survive. Check both
-exit statuses using `set -o pipefail` in Bash or Zsh. A fragment error
-goes to stderr with the one-based input position when available. A
-successful consumer can have read only a prefix of the intended stream.
+exit statuses using `set -o pipefail` in Bash or Zsh. When `fragment` fails
+in a pipe, its [failure](#failures) arrives as the last line. `mutate` then
+treats the stream as ended, initializes associations for the documents it
+committed and fails with the same `code` and `input`.
 
 Each document receipt includes `key`, `version` and `applied`. Repeating
 the current batch returns `applied:false` and preserves later dream edits.

@@ -92,7 +92,7 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
         "l"
     );
     assert_eq!(
-        run(path, "inspect", json!({"version":1,"after":"b"}), false)["error"],
+        run(path, "inspect", json!({"version":1,"after":"b"}), false)["error"]["code"],
         "stale_version"
     );
     run(
@@ -118,18 +118,18 @@ fn errors_are_atomic_and_do_not_echo_payloads() {
     let p = dir.path();
     let invalid = json!({"changes":[{"op":"add","id":"a","text":"sample"},{"op":"remove","id":"missing"}],"base":0});
     assert_eq!(
-        run(p, "mutate", invalid, false),
-        json!({"error":"missing_entry"})
+        run(p, "mutate", invalid, false)["error"]["code"],
+        "missing_entry"
     );
     assert_eq!(run(p, "inspect", json!({}), true)["items"], json!([]));
     for op in ["inspect", "mutate", "recall"] {
         assert_eq!(
-            run(p, op, json!({"unexpected":"sample"}), false),
-            json!({"error":"invalid_request"})
+            run(p, op, json!({"unexpected":"sample"}), false)["error"]["code"],
+            "invalid_request"
         );
     }
     assert_eq!(
-        run(Path::new("relative"), "inspect", json!({}), false)["error"],
+        run(Path::new("relative"), "inspect", json!({}), false)["error"]["code"],
         "invalid_root"
     );
 }
@@ -156,7 +156,10 @@ fn a_late_storage_conflict_rolls_back_the_entire_batch() {
         true,
     );
     let batch = json!({"changes":[{"op":"add","id":"a","text":"first"},{"op":"add","id":"z","text":"second"}]});
-    assert_eq!(run(p, "mutate", batch, false)["error"], "retired_id");
+    assert_eq!(
+        run(p, "mutate", batch, false)["error"]["code"],
+        "retired_id"
+    );
     let scan = run(p, "inspect", json!({}), true);
     assert_eq!(scan["version"], 2);
     assert_eq!(scan["items"], json!([]));
@@ -179,7 +182,7 @@ fn documented_exchange_matches_the_executable() {
     assert_eq!(run(p, "recall", follow.clone(), true), *second);
     assert_eq!(run(p, "mutate", edit.clone(), true), json!({"version":2}));
     assert_eq!(
-        run(p, "recall", follow.clone(), false)["error"],
+        run(p, "recall", follow.clone(), false)["error"]["code"],
         "stale_version"
     );
 }
@@ -558,7 +561,10 @@ fn repeated_explore_observes_new_edges_without_replaying_the_previous_pass() {
     assert_eq!(first["items"][2]["id"], "dry");
     let edit = json!({"base":first["version"],"changes":[{"op":"link","id":"rule","source":"paper","from":"job","to":"dry"}]});
     run(p, "mutate", edit.clone(), true);
-    assert_eq!(run(p, "mutate", edit, false)["error"], "stale_version");
+    assert_eq!(
+        run(p, "mutate", edit, false)["error"]["code"],
+        "stale_version"
+    );
     let second = explore(p, &["--from", "dry", "--source", "paper"], true);
     assert_eq!(second["links"][0]["id"], "rule");
     run(
@@ -768,12 +774,12 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
     );
     for profile in ["classic", "lexical_graph", "semantic", "dense", "graph"] {
         assert_eq!(
-            run(p, "recall", json!({"cue":"reef","profile":profile}), false)["error"],
+            run(p, "recall", json!({"cue":"reef","profile":profile}), false)["error"]["code"],
             "invalid_request"
         );
     }
     for args in [vec!["--no-random"], vec!["--dense"], vec!["--semantic"]] {
-        assert_eq!(explore(p, &args, false)["error"], "invalid_request");
+        assert_eq!(explore(p, &args, false)["error"]["code"], "invalid_request");
     }
 }
 
@@ -820,7 +826,7 @@ fn installed_model_is_detected_without_a_runtime_path() {
     let result = query();
     assert!(!result.status.success());
     assert_eq!(
-        serde_json::from_slice::<Value>(&result.stdout).unwrap()["error"],
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["error"]["code"],
         "model_error"
     );
 }

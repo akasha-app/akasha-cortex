@@ -61,7 +61,7 @@ fn model_install_rejects_corruption_without_downloading_or_overwriting() {
         .unwrap();
     assert!(!out.status.success());
     assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["error"],
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["error"]["code"],
         "invalid_model"
     );
     assert_eq!(fs::read_to_string(file).unwrap(), "bad");
