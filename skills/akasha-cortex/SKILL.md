@@ -100,5 +100,7 @@ a dated observation when the earlier state still matters. For a targeted
 correction, inspect the ID and its `incident` links first. The `replace`
 operation takes the same fields as `add` plus the inspected version as
 top-level `base`. It retires **all** incident links. Preserve justified
-connections with fresh link IDs in the same batch. If the intended scope
+connections with fresh link IDs in the same batch. When the fact still
+holds and only its wording is poor, send `reword` with the ID and new text
+instead. It keeps the source, pin and links. If the intended scope
 is unclear, report the ambiguity and leave the graph intact.

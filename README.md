@@ -130,8 +130,8 @@ before running a pipeline again.
 ## Review associations
 
 For a short dream, run `akasha-cortex explore --batch`.
-Review the union of ten neighborhoods and send any edits to `akasha-cortex mutate`
-with the returned version as `base`. For a focused pass use
+Review the union of ten neighborhoods, then connect, split, merge, correct or
+retire memories in one `akasha-cortex mutate` request with the returned version as `base`. For a focused pass use
 `akasha-cortex explore --from ID --limit 10` with a current memory ID. See [joint exploration](docs/spec/memory.md#joint-exploration)
 for repeated batches.
 

@@ -202,7 +202,7 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
     let [cue, follow, pinned, record] = daily.as_slice() else {
         panic!("update routine skill examples")
     };
-    let [repair] = dream.as_slice() else {
+    let [repair, tidy] = dream.as_slice() else {
         panic!("update dream skill examples")
     };
     let dir = tempfile::tempdir().unwrap();
@@ -230,6 +230,25 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
     assert_eq!(after["items"][0]["via"]["link"], "show-dry");
     assert_eq!(after["items"][0]["id"], "dry");
     assert_eq!(after["items"][0]["rev"], 2);
+    run(
+        p,
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"dry-again","text":"Reed stock with two coats needs two nights."},
+ {"op":"link","id":"proof-dry","from":"proof","to":"dry-again"}]}),
+        true,
+    );
+    run(p, "mutate", tidy.clone(), true);
+    let kept = run(p, "inspect", json!({"incident":"dry"}), true);
+    assert_eq!(
+        kept["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| &l["id"])
+            .collect::<Vec<_>>(),
+        ["proof-dry", "show-dry"]
+    );
 }
 
 #[test]
