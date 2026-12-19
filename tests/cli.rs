@@ -921,3 +921,27 @@ fn only_a_current_memory_can_be_pinned() {
         assert_eq!(failed["error"]["code"], "missing_memory");
     }
 }
+
+#[test]
+fn explore_tells_which_memories_are_pinned() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"rule","text":"Answer briefly.","pinned":true},
+ {"op":"add","id":"dry","text":"Reed stock dries overnight."},
+ {"op":"link","id":"l","from":"dry","to":"rule"}]}),
+        true,
+    );
+    for args in [&["--batch"][..], &["--from", "dry"]] {
+        let seen = explore(d.path(), args, true);
+        let pinned: std::collections::BTreeMap<_, _> = seen["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| (item["id"].as_str().unwrap(), item.get("pinned")))
+            .collect();
+        assert_eq!(pinned, [("dry", None), ("rule", Some(&json!(true)))].into());
+    }
+}

@@ -199,6 +199,9 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         if !entry.sources.is_empty() {
             item["sources"] = json!(entry.sources)
         }
+        if entry.pinned {
+            item["pinned"] = json!(true)
+        }
         if end < text.len() {
             item["truncated"] = json!(true);
             out["limited"] = json!(true)
