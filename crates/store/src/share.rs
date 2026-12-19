@@ -8,14 +8,27 @@ use std::{
     fs,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::UNIX_EPOCH,
 };
 
+/// `made` keeps when each change was made until it is offered, which can be
+/// much later. A change is later than everything seen before it, so an edit
+/// made after seeing another one wins even when the clocks disagree.
 pub(super) fn migrate(db: &Connection) -> Result<(), Error> {
     db.execute_batch(
         "CREATE TABLE sharing(directory TEXT, writer TEXT NOT NULL, published INTEGER NOT NULL);
 INSERT INTO sharing VALUES(NULL,lower(hex(randomblob(16))),0);
 CREATE TABLE shared_entries(id TEXT PRIMARY KEY, at INTEGER NOT NULL, writer TEXT NOT NULL, body TEXT) WITHOUT ROWID;
+CREATE INDEX shared_by_time ON shared_entries(at);
+CREATE TABLE made(rev INTEGER PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TRIGGER note_time AFTER INSERT ON revisions
+ WHEN NOT EXISTS(SELECT 1 FROM made WHERE rev=NEW.rev)
+BEGIN
+ INSERT INTO made VALUES(NEW.rev, max(
+  CAST(unixepoch('subsec')*1000 AS INTEGER),
+  (SELECT coalesce(max(at),0)+1 FROM shared_entries),
+  (SELECT coalesce(max(at),0)+1 FROM made)));
+END;
 CREATE TABLE taken_in(name TEXT PRIMARY KEY, stamp TEXT NOT NULL) WITHOUT ROWID;
 PRAGMA user_version=4;",
     )?;
@@ -124,19 +137,12 @@ fn publish(db: &Connection, dir: &Path) -> Result<(), Error> {
             Ok((r.get(0)?, r.get(1)?))
         })?;
     let current = version(db)?;
-    // Later than everything seen here, so that an edit made after seeing
-    // another one wins even when the clocks disagree.
-    let seen: i64 = db.query_row("SELECT coalesce(max(at),0) FROM shared_entries", [], |r| {
-        r.get(0)
-    })?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
-    let at = now.max(seen + 1);
     let mut news = String::new();
     if current > published {
         let mut stmt = db.prepare(
-            "SELECT id,body FROM revisions r WHERE rev>?
+            // A change from before times were kept loses to any other.
+            "SELECT id,body,coalesce((SELECT at FROM made WHERE made.rev=r.rev),0)
+ FROM revisions r WHERE rev>?
  AND rev=(SELECT max(rev) FROM revisions WHERE id=r.id) ORDER BY id",
         )?;
         let mut rows = stmt.query([published])?;
@@ -152,10 +158,12 @@ fn publish(db: &Connection, dir: &Path) -> Result<(), Error> {
             if entry == known {
                 continue;
             }
+            let at = row.get(2)?;
             register(db, &id, at, &writer, &entry)?;
             news.push_str(&line(at, &writer, &id, &entry));
         }
         db.execute("UPDATE sharing SET published=?", [current])?;
+        db.execute("DELETE FROM made WHERE rev<=?", [current])?;
     }
     if exists(dir, &writer) {
         if !news.is_empty() {

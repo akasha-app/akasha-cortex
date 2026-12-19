@@ -141,6 +141,27 @@ fn edits_made_apart_are_all_kept_and_the_later_one_wins_a_conflict() {
 }
 
 #[test]
+fn an_edit_that_is_shared_late_does_not_replace_one_made_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (home, work) = pair(dir.path());
+    home.ok(
+        "mutate",
+        json!({"changes":[{"op":"add","id":"rule","text":"First"}]}),
+    );
+    home.send_to(&work);
+    work.entries();
+    home.command(&["share", "--stop"], &json!({}));
+    home.edit(json!([{"op":"replace","id":"rule","text":"Home"}]));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    work.edit(json!([{"op":"replace","id":"rule","text":"Work"}]));
+    home.command(&["share", home.shared.to_str().unwrap()], &json!({}));
+    exchange(&home, &work);
+    for computer in [&home, &work] {
+        assert_eq!(computer.entries(), json!([["rule", "Work"]]));
+    }
+}
+
+#[test]
 fn a_memory_retired_on_one_computer_takes_links_added_on_the_other_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let (home, work) = pair(dir.path());

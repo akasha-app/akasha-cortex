@@ -52,8 +52,8 @@ and `mutate` offers its changes when its input ends. What an interrupted
 graph version, so an edit based on an earlier read can fail with
 `stale_version`.
 
-Changes made apart are all kept. Where two changed the same entry, the later
-one wins. This includes two computers that chose the same new ID for
+Changes made apart are all kept. Where two changed the same entry, the
+change made later wins, even if it is offered first. This includes two computers that chose the same new ID for
 different memories, so use IDs that do not collide. A link stays out while
 one of its memories is retired or has not arrived.
 
