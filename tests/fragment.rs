@@ -164,6 +164,19 @@ fn stream_stops_after_failure_without_losing_prior_commits() {
     assert!(o.status.success());
     assert_eq!(lines(&o)[0]["version"], 2);
 }
+#[test]
+fn mutate_keeps_the_passed_on_failure_when_connecting_fails_too() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    std::fs::create_dir(p.join("cortex")).unwrap();
+    std::fs::create_dir(p.join("cortex/graph.sqlite3")).unwrap();
+    let answer = br#"{"error":{"code":"input_error","message":"","input":2}}"#;
+    let o = run(p, &["mutate", "--connect", "lexical"], answer);
+    assert!(!o.status.success());
+    assert_eq!(lines(&o).len(), 1);
+    assert_eq!(lines(&o)[0]["error"]["code"], "input_error");
+    assert_eq!(lines(&o)[0]["error"]["input"], 2);
+}
 fn import(p: &Path, name: &str, text: &str) -> Value {
     std::fs::write(p.join(name), text).unwrap();
     let doc = run(p, &["fragment", name], b"");

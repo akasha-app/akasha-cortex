@@ -172,8 +172,10 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
                     return Err("invalid_request".into());
                 };
                 // The stream ends here as it would at end of input, so what was
-                // committed before it is still connected.
-                connect(store, method, imported)?;
+                // committed before it is still connected. An error here does not
+                // replace the failure: pending origins can be resumed, while the
+                // position of the failed document would be lost.
+                let _ = connect(store, method, imported);
                 return Err(failure);
             }
         };
