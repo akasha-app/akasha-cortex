@@ -55,6 +55,19 @@ pub enum Change {
     },
 }
 
+impl Batch {
+    /// Each retired duplicate with the memory that stands for it, in order.
+    pub fn merges(&self) -> Vec<(String, String)> {
+        self.changes
+            .iter()
+            .filter_map(|change| match change {
+                Change::Merge { id, into } => Some((id.clone(), into.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 fn checked_weight(weight: f64) -> Result<f64, &'static str> {
     if !(0.0..=1.0).contains(&weight) {
         return Err("invalid_weight");
@@ -87,30 +100,54 @@ fn memory<'a>(g: &'a mut Graph, id: &str) -> Result<&'a mut Entry, &'static str>
         .ok_or("missing_memory")
 }
 
+/// Let an entry that stands for two be found from the sources of both.
+fn take_sources(kept: &mut Entry, other: &Entry) {
+    let all: BTreeSet<String> = [&*kept, other]
+        .into_iter()
+        .flat_map(|e| e.source.iter().chain(&e.sources))
+        .cloned()
+        .collect();
+    if kept.source.is_none() {
+        kept.source.clone_from(&other.source);
+    }
+    kept.sources = if all.len() > 1 {
+        all.into_iter().collect()
+    } else {
+        vec![]
+    };
+}
+
+/// `edited` names what the batch changes by ID. Links that an earlier merge
+/// of the batch moved are not among them, so duplicates can be merged in turn.
 fn merge(
     g: &mut Graph,
     id: &str,
     into: &str,
     rev: i64,
+    edited: &BTreeSet<String>,
     retired: &mut BTreeSet<String>,
 ) -> Result<(), &'static str> {
     if id == into {
         return Err("conflicting_changes");
     }
-    let pinned = memory(g, id)?.pinned;
+    let duplicate = memory(g, id)?.clone();
     let kept = memory(g, into)?;
-    if pinned && !kept.pinned {
-        kept.pinned = true;
+    let before = kept.clone();
+    kept.pinned |= duplicate.pinned;
+    take_sources(kept, &duplicate);
+    if *kept != before {
         kept.rev = rev;
     }
-    let own: Vec<String> = g.incident(into).map(|(key, _)| key.to_owned()).collect();
-    let links: Vec<(String, Entry)> = g
-        .incident(id)
-        .map(|(key, link)| (key.to_owned(), link.clone()))
-        .collect();
-    retire_links(g, id, rev, retired)?;
     g.entries.remove(id);
-    for (key, mut link) in links {
+    let own: Vec<String> = g.incident(into).map(|(key, _)| key.to_owned()).collect();
+    let links: Vec<String> = g.incident(id).map(|(key, _)| key.to_owned()).collect();
+    for key in links {
+        if edited.contains(&key) {
+            return Err("conflicting_changes");
+        }
+        let Some(mut link) = g.entries.remove(&key) else {
+            continue;
+        };
         let Data::Link {
             from,
             to,
@@ -128,6 +165,7 @@ fn merge(
         // `next` is the order of blocks in a document, which the memory that
         // stays has no place in.
         if from == to || kind == "next" {
+            retired.insert(key);
             continue;
         }
         let equal: Vec<(&String, f64)> = own
@@ -142,18 +180,25 @@ fn merge(
                 _ => None,
             })
             .collect();
-        if equal.iter().any(|(_, own)| own >= weight) {
+        let strongest = equal.iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((stronger, _)) = strongest.filter(|(_, own)| own >= weight) {
+            let kept = g.entries.get_mut(*stronger).unwrap();
+            let before = kept.clone();
+            take_sources(kept, &link);
+            if *kept != before {
+                kept.rev = rev;
+            }
+            retired.insert(key);
             continue;
         }
         for (weaker, _) in equal {
-            if g.entries[weaker].rev == rev {
+            if edited.contains(weaker) {
                 return Err("conflicting_changes");
             }
-            g.entries.remove(weaker);
+            take_sources(&mut link, &g.entries.remove(weaker).unwrap());
             retired.insert(weaker.clone());
         }
         link.rev = rev;
-        retired.remove(&key);
         g.entries.insert(key, link);
     }
     Ok(())
@@ -277,7 +322,7 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                 continue;
             }
             Change::Merge { id, into } => {
-                merge(&mut g, &id, &into, rev, &mut retired)?;
+                merge(&mut g, &id, &into, rev, &touched, &mut retired)?;
                 continue;
             }
             Change::Remove { id } => {

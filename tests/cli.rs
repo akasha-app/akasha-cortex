@@ -1074,6 +1074,106 @@ fn merging_keeps_the_stronger_of_two_equal_links() {
 }
 
 #[test]
+fn merging_keeps_the_sources_of_both_memories() {
+    for (kept, duplicate, source, sources) in [
+        (Some("s1"), Some("s2"), json!("s1"), json!(["s1", "s2"])),
+        (Some("s2"), Some("s1"), json!("s2"), json!(["s1", "s2"])),
+        (Some("s1"), Some("s1"), json!("s1"), Value::Null),
+        (None, Some("s2"), json!("s2"), Value::Null),
+        (Some("s1"), None, json!("s1"), Value::Null),
+        (None, None, Value::Null, Value::Null),
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        run(
+            d.path(),
+            "mutate",
+            json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed","source":kept},
+ {"op":"add","id":"copy","text":"Reed","source":duplicate}]}),
+            true,
+        );
+        run(
+            d.path(),
+            "mutate",
+            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+            true,
+        );
+        let entry = run(d.path(), "inspect", json!({"id":"dry"}), true)["items"][0].clone();
+        assert_eq!((&entry["source"], &entry["sources"]), (&source, &sources));
+        if let Some(scope) = duplicate {
+            let scoped = run(d.path(), "inspect", json!({"sources":[scope]}), true);
+            assert_eq!(scoped["items"][0]["id"], "dry");
+        }
+    }
+}
+
+#[test]
+fn a_link_that_stands_for_two_is_found_from_the_source_of_either() {
+    for (kept, moved) in [(0.9, 0.5), (0.5, 0.9)] {
+        let d = tempfile::tempdir().unwrap();
+        run(
+            d.path(),
+            "mutate",
+            json!({"changes":[
+ {"op":"add","id":"keep","text":"Reed","source":"s1"},
+ {"op":"add","id":"copy","text":"Reed","source":"s2"},
+ {"op":"add","id":"show","text":"Frost","source":"s1"},
+ {"op":"link","id":"a","from":"show","to":"keep","weight":kept,"source":"s1"},
+ {"op":"link","id":"b","from":"show","to":"copy","weight":moved,"source":"s2"}]}),
+            true,
+        );
+        run(
+            d.path(),
+            "mutate",
+            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"keep"}]}),
+            true,
+        );
+        for scope in ["s1", "s2"] {
+            let links = run(
+                d.path(),
+                "inspect",
+                json!({"type":"link","sources":[scope],"fields":["weight"]}),
+                true,
+            );
+            assert_eq!(links["items"], json!([{"weight":0.9}]));
+        }
+    }
+}
+
+#[test]
+fn several_duplicates_can_be_merged_in_one_batch() {
+    for merges in [
+        json!([{"op":"merge","id":"a","into":"keep"},{"op":"merge","id":"b","into":"keep"}]),
+        json!([{"op":"merge","id":"a","into":"b"},{"op":"merge","id":"b","into":"keep"}]),
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        run(
+            d.path(),
+            "mutate",
+            json!({"changes":[
+ {"op":"add","id":"keep","text":"Reed"},
+ {"op":"add","id":"a","text":"Reed"},
+ {"op":"add","id":"b","text":"Reed"},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"link","id":"ab","from":"a","to":"b","kind":"equivalent"},
+ {"op":"link","id":"la","from":"show","to":"a","weight":0.2},
+ {"op":"link","id":"lb","from":"show","to":"b","weight":0.9}]}),
+            true,
+        );
+        run(d.path(), "mutate", json!({"base":1,"changes":merges}), true);
+        assert_eq!(
+            run(
+                d.path(),
+                "inspect",
+                json!({"type":"link","fields":["id","from","to","weight"]}),
+                true
+            )["items"],
+            json!([{"id":"lb","from":"show","to":"keep","weight":0.9}])
+        );
+    }
+}
+
+#[test]
 fn merging_never_loses_a_pin() {
     let d = tempfile::tempdir().unwrap();
     run(

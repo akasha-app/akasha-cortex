@@ -37,6 +37,36 @@ pub(super) fn current(db: &Connection, id: &str) -> Result<Option<Entry>, Error>
         .flatten();
     Ok(body.map(|s| serde_json::from_str(&s)).transpose()?)
 }
+/// Let the blocks of a merged memory stand for the one that stays.
+pub(super) fn follow(db: &Connection, id: &str, into: &str) -> Result<(), Error> {
+    db.execute("UPDATE occurrences SET mid=?2 WHERE mid=?1", [id, into])?;
+    Ok(())
+}
+fn is_document(db: &Connection, source: &str) -> Result<bool, Error> {
+    Ok(db
+        .prepare("SELECT 1 FROM receipts WHERE key=? AND key LIKE 'md:%'")?
+        .exists([source])?)
+}
+/// Callers choose IDs freely, so the first revision tells whether an import
+/// made the memory.
+fn is_block(db: &Connection, id: &str) -> Result<bool, Error> {
+    let origin: Option<String> = db
+        .query_row(
+            "SELECT json_extract(body,'$.source') FROM revisions
+ WHERE id=? ORDER BY rev LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let Some(origin) = origin else {
+        return Ok(false);
+    };
+    Ok(is_document(db, &origin)?
+        && id
+            .strip_prefix(&origin)
+            .is_some_and(|slot| slot.starts_with(':')))
+}
 fn save(db: &Connection, id: &str, rev: i64, entry: Option<&Entry>) -> Result<(), Error> {
     db.execute(
         "INSERT INTO revisions VALUES(?,?,?)",
@@ -165,17 +195,29 @@ impl Store {
                 retired.insert(id);
                 continue;
             };
-            let sources = tx
+            let mut sources = tx
                 .prepare("SELECT DISTINCT key FROM occurrences WHERE mid=? ORDER BY key")?
                 .query_map([&id], |r| r.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?;
-            if sources.is_empty() {
+            // This import speaks only for its own document. The table of
+            // occurrences misses what another computer merged.
+            for source in e.source.iter().chain(&e.sources) {
+                if source != key && !sources.contains(source) {
+                    sources.push(source.clone());
+                }
+            }
+            sources.sort();
+            // A merge can tie a block to a memory that no import made.
+            if sources.is_empty() && is_block(&tx, &id)? {
                 save(&tx, &id, rev, None)?;
                 retired.insert(id.clone());
                 tx.execute("DELETE FROM pending WHERE id=?", [id])?;
                 continue;
             }
-            let first = Some(sources[0].clone());
+            let first = match &e.source {
+                Some(own) if sources.contains(own) && !is_document(&tx, own)? => Some(own.clone()),
+                _ => sources.first().cloned(),
+            };
             let all = if sources.len() > 1 { sources } else { vec![] };
             if added || e.source != first || e.sources != all {
                 e.source = first;
@@ -230,7 +272,7 @@ impl Store {
             }
         }
         for (i, pair) in chain.windows(2).enumerate() {
-            if retired.contains(&pair[0]) || retired.contains(&pair[1]) {
+            if pair[0] == pair[1] || retired.contains(&pair[0]) || retired.contains(&pair[1]) {
                 continue;
             }
             let slot = format!("{key}:next:{}", i + 1);
