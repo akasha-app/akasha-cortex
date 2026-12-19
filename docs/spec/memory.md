@@ -434,10 +434,16 @@ cue, then submit a `mutate` batch against the inspected snapshot.
 
 Use `replace` when the fact changed, since its source and links may no
 longer apply, and `reword` when only the wording did. After a `merge` the
-memory that stays keeps its own text and source. It becomes pinned if the
-duplicate was. Links between the two and document order disappear. Where
+memory that stays keeps its own text and source, and `sources` lists those
+of both when they differ. It becomes pinned if the duplicate was. Links between the two and document order disappear. Where
 both had a link of the same kind to or from the same memory, the stronger
-one stays.
+one stays with the sources of both.
+
+A memory that took in blocks of several documents is retired by an import
+only when every one of them dropped its block. An import never retires a
+memory that no import made, or one that has a source other than a document.
+Only the computer that merged a block knows which memory stands for it.
+Elsewhere the memory stays even when its documents drop the block.
 
 A replaced memory stays pinned unless `pinned` says otherwise. Every
 operation except `add` and `link` requires `base`. Use it for any edit based on

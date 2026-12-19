@@ -54,8 +54,9 @@ number of dreams.
 - Never change, retire, merge or unpin a memory marked `pinned`, and pin
   nothing. Linking to one is fine, and so is merging an unpinned duplicate
   into one that already says all of it.
-- A memory whose source starts with `md:` follows its document. Never merge
-  a memory from elsewhere into it, as a later import can retire it.
+- A memory whose source starts with `md:` follows its document, and a later
+  import can retire it. Never merge a memory without such a source into it.
+  Merge the other way round.
 - Read a `truncated` memory in full with `akasha-cortex inspect` and
   `{"id":"show"}` before rewriting it.
 
@@ -98,7 +99,7 @@ Changes run in order, and each targets a different ID. Use fresh IDs for
 what you add, and `add` a memory before linking it.
 
 - `reword` keeps the source, pin and links. `merge` moves the links of `id`
-  to `into`, which keeps its own text and source.
+  to `into`, which keeps its own text and the sources of both.
 - `replace` and `remove` retire every link of the memory. `replace` also
   drops the source unless you give one. A batch can omit links, so read them
   all with `akasha-cortex inspect` and `{"incident":"show"}` first. Link what

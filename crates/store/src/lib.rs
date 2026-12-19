@@ -250,12 +250,13 @@ impl Store {
 
     /// The input carries its base version. Edited entries carry base + 1.
     pub fn commit(&mut self, graph: &Graph) -> Result<(), Error> {
-        self.commit_with_initialization(graph, false)
+        self.commit_with_initialization(graph, false, &[])
     }
     pub fn commit_with_initialization(
         &mut self,
         graph: &Graph,
         initialize: bool,
+        merges: &[(String, String)],
     ) -> Result<(), Error> {
         let tx = self
             .0
@@ -324,6 +325,9 @@ impl Store {
         }
         for id in edited {
             tx.execute("DELETE FROM pending WHERE id=?", [id])?;
+        }
+        for (id, into) in merges {
+            documents::follow(&tx, id, into)?;
         }
         tx.commit()?;
         Ok(())

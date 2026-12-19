@@ -92,9 +92,10 @@ fn apply(
         Ok(json!({"version":version,"applied":applied,"key":key}))
     } else {
         let graph = store.load().map_err(storage_error)?;
+        let merges = batch.merges();
         let proposed = akasha_cortex_mutate::prepare(graph, batch)?;
         store
-            .commit_with_initialization(&proposed, initialize)
+            .commit_with_initialization(&proposed, initialize, &merges)
             .map_err(storage_error)?;
         Ok(json!({"version":proposed.version+1}))
     }

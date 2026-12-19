@@ -468,3 +468,250 @@ fn keyed_add_requires_opt_in_on_first_insert() {
         }
     }
 }
+
+fn edit(p: &Path, changes: Value) {
+    let base = inspect(p, json!({}))["version"].clone();
+    let request = json!({"base":base,"changes":changes}).to_string();
+    let out = run(p, &["mutate"], request.as_bytes());
+    assert!(out.status.success(), "{:?}", lines(&out));
+}
+fn id_of(p: &Path, text: &str) -> Value {
+    inspect(p, json!({"contains":text}))["items"][0]["id"].clone()
+}
+
+#[test]
+fn a_merged_memory_follows_both_documents() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let a = import(p, "a.md", "Reed dries overnight.")["key"].clone();
+    let b = import(p, "b.md", "Reed dries slowly.")["key"].clone();
+    let kept = id_of(p, "overnight");
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":kept}]),
+    );
+    let seen_from = |key: &Value| {
+        inspect(
+            p,
+            json!({"type":"memory","sources":[key],"contains":"overnight"}),
+        )["items"]
+            .clone()
+    };
+    import(p, "a.md", "Reed dries overnight.\n\nInk");
+    assert_eq!(seen_from(&a)[0]["id"], kept);
+    assert_eq!(seen_from(&b)[0]["id"], kept);
+    import(p, "a.md", "Ink");
+    assert_eq!(seen_from(&a), json!([]));
+    assert_eq!(seen_from(&b)[0]["id"], kept);
+    import(p, "b.md", "Tea");
+    assert_eq!(inspect(p, json!({"contains":"Reed"}))["items"], json!([]));
+}
+
+#[test]
+fn a_document_does_not_take_over_a_memory_its_block_was_merged_into() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    edit(
+        p,
+        json!([{"op":"add","id":"dry","text":"Reed dries overnight.","source":"s1"}]),
+    );
+    let a = import(p, "a.md", "Reed dries slowly.")["key"].clone();
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":"dry"}]),
+    );
+    let sources = || {
+        let dry = inspect(p, json!({"id":"dry"}))["items"][0].clone();
+        (dry["source"].clone(), dry["sources"].clone())
+    };
+    import(p, "a.md", "Reed dries slowly.\n\nInk");
+    assert_eq!(sources(), (json!("s1"), json!([a, "s1"])));
+    import(p, "a.md", "Ink");
+    assert_eq!(sources(), (json!("s1"), Value::Null));
+}
+
+#[test]
+fn a_block_is_followed_through_a_memory_of_no_document() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    import(p, "a.md", "Reed dries slowly.");
+    import(p, "b.md", "Reed dries overnight.");
+    edit(p, json!([{"op":"add","id":"x","text":"Reed needs time."}]));
+    let kept = id_of(p, "overnight");
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":"x"}]),
+    );
+    edit(p, json!([{"op":"merge","id":"x","into":kept}]));
+    import(p, "b.md", "Ink");
+    assert_eq!(id_of(p, "overnight"), kept);
+    import(p, "a.md", "Tea");
+    assert_eq!(id_of(p, "overnight"), Value::Null);
+}
+
+#[test]
+fn a_memory_without_a_source_outlives_the_block_it_took_in() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    edit(
+        p,
+        json!([{"op":"add","id":"dry","text":"Reed dries overnight."}]),
+    );
+    import(p, "a.md", "Reed dries slowly.");
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":"dry"}]),
+    );
+    import(p, "a.md", "Reed dries slowly.\n\nInk");
+    assert_eq!(id_of(p, "slowly"), Value::Null);
+    import(p, "a.md", "Ink");
+    let left = inspect(p, json!({"id":"dry"}))["items"][0].clone();
+    assert_eq!(left["text"], "Reed dries overnight.");
+    assert_eq!(left.get("source"), None);
+}
+
+#[test]
+fn a_name_that_looks_like_a_document_does_not_make_one() {
+    for source in [Value::Null, json!("md:hand")] {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let id = "md:manual";
+        edit(
+            p,
+            json!([{"op":"add","id":id,"text":"Reed dries overnight.","source":source}]),
+        );
+        import(p, "a.md", "Reed dries slowly.");
+        edit(p, json!([{"op":"merge","id":id_of(p, "slowly"),"into":id}]));
+        import(p, "a.md", "Ink");
+        let left = inspect(p, json!({"id":id}))["items"][0].clone();
+        assert_eq!(left["text"], "Reed dries overnight.");
+        assert_eq!(left["source"], source);
+    }
+}
+
+#[test]
+fn an_id_under_the_key_of_a_document_does_not_make_a_block() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let key = import(p, "a.md", "Reed dries slowly.")["key"].clone();
+    let key = key.as_str().unwrap();
+    for id in [format!("{key}:manual"), format!("{key}:7")] {
+        edit(
+            p,
+            json!([{"op":"add","id":id,"text":"Reed dries overnight."}]),
+        );
+    }
+    edit(
+        p,
+        json!([
+            {"op":"merge","id":format!("{key}:0"),"into":format!("{key}:manual")},
+            {"op":"merge","id":format!("{key}:manual"),"into":format!("{key}:7")}]),
+    );
+    import(p, "a.md", "Ink");
+    assert_eq!(id_of(p, "overnight"), json!(format!("{key}:7")));
+}
+
+#[test]
+fn a_source_given_in_a_correction_outlives_the_block() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    edit(p, json!([{"op":"add","id":"dry","text":"Reed dries."}]));
+    import(p, "a.md", "Reed dries slowly.");
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":"dry"}]),
+    );
+    edit(
+        p,
+        json!([{"op":"replace","id":"dry","text":"Reed dries overnight.","source":"s2"}]),
+    );
+    for text in ["Reed dries slowly.\n\nInk", "Ink"] {
+        import(p, "a.md", text);
+        let dry = inspect(p, json!({"sources":["s2"]}))["items"][0].clone();
+        assert_eq!(dry["id"], "dry");
+        assert_eq!(dry["source"], "s2");
+    }
+}
+
+#[test]
+fn a_merge_made_on_another_computer_holds_when_a_document_changes_here() {
+    let d = tempfile::tempdir().unwrap();
+    let (home, work) = (d.path().join("home"), d.path().join("work"));
+    let docs = d.path().join("docs");
+    let shared = d.path().join("shared");
+    for dir in [&home, &work, &docs] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let import = |root: &Path, name: &str, text: &str| {
+        let file = docs.join(name);
+        std::fs::write(&file, text).unwrap();
+        let doc = run(root, &["fragment", file.to_str().unwrap()], b"");
+        let out = run(root, &["mutate"], &doc.stdout);
+        assert!(out.status.success(), "{:?}", lines(&out));
+    };
+    for root in [&home, &work] {
+        import(root, "a.md", "Reed dries overnight.");
+        import(root, "b.md", "Reed dries slowly.");
+    }
+    for root in [&home, &work] {
+        assert!(
+            run(root, &["share", shared.to_str().unwrap()], b"")
+                .status
+                .success()
+        );
+    }
+    let kept = id_of(&home, "overnight");
+    edit(
+        &home,
+        json!([{"op":"merge","id":id_of(&home, "slowly"),"into":kept}]),
+    );
+    assert_eq!(id_of(&work, "slowly"), Value::Null);
+    import(&work, "a.md", "Ink");
+    assert_eq!(id_of(&work, "overnight"), kept);
+}
+
+#[test]
+fn a_memory_merged_into_a_block_outlives_the_block() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    import(p, "a.md", "Reed dries overnight.");
+    edit(
+        p,
+        json!([{"op":"add","id":"slow","text":"Reed dries slowly.","source":"s1"}]),
+    );
+    let kept = id_of(p, "overnight");
+    edit(p, json!([{"op":"merge","id":"slow","into":kept}]));
+    for text in ["Reed dries overnight.\n\nInk", "Ink"] {
+        import(p, "a.md", text);
+        assert_eq!(
+            inspect(p, json!({"type":"memory","sources":["s1"]}))["items"][0]["id"],
+            kept
+        );
+    }
+}
+
+#[test]
+fn blocks_of_one_document_merged_together_do_not_follow_themselves() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    import(p, "a.md", "Reed dries overnight.\n\nReed dries slowly.");
+    let kept = id_of(p, "overnight");
+    edit(
+        p,
+        json!([{"op":"merge","id":id_of(p, "slowly"),"into":kept}]),
+    );
+    import(
+        p,
+        "a.md",
+        "Reed dries overnight.\n\nReed dries slowly.\n\nInk",
+    );
+    let next = inspect(p, json!({"type":"link","incident":kept}))["items"].clone();
+    let order: Vec<_> = next
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["kind"] == "next")
+        .map(|l| (&l["from"], &l["to"]))
+        .collect();
+    assert_eq!(order, [(&kept, &id_of(p, "Ink"))]);
+}
