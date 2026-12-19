@@ -1,5 +1,6 @@
 //! Append only changed records. A null body retires an ID.
 mod documents;
+mod share;
 use akasha_cortex_graph::{Data, Entry, Graph};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::path::Path;
@@ -9,6 +10,7 @@ pub enum Error {
     Stale,
     ReusedId,
     SourceChanged,
+    Sharing,
     Storage,
 }
 impl From<rusqlite::Error> for Error {
@@ -131,7 +133,7 @@ impl Store {
  CREATE INDEX by_version ON revisions(rev);
  PRAGMA user_version = 1;",
             )?,
-            1..=3 => (),
+            1..=4 => (),
             _ => return Err(Error::Storage),
         }
         if schema < 2 {
@@ -142,6 +144,9 @@ impl Store {
         }
         if schema < 3 {
             documents::migrate(&tx)?;
+        }
+        if schema < 4 {
+            share::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))

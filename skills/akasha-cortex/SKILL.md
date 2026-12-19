@@ -92,7 +92,8 @@ stores it as is and does not check it. For example, send to `akasha-cortex mutat
 
 Check the exit status and returned version. If a response was lost, use
 `akasha-cortex inspect` with `{"id":"dry"}` before retrying. Never overwrite a
-different record on collision.
+different record on collision. A store can be shared with other computers,
+so choose an ID that says what the memory is about, never a counter.
 
 Distinguish a change in circumstances from an error. Record a change as
 a dated observation when the earlier state still matters. For a targeted

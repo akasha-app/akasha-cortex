@@ -29,7 +29,43 @@ that root. Dense search also writes a private `cortex/embeddings.sqlite3` cache.
 a trusted local directory and a single trust domain. On Unix the cortex
 directory must be private. All callers with store access can read the
 entire history and change the graph. There is no per-agent authorization,
-secure erasure, encryption or multi-device synchronization.
+secure erasure or encryption.
+
+## Share memories between computers
+
+`akasha-cortex share DIR` shares this store through a folder that a service
+such as iCloud Drive synchronizes. Run it once on each computer with that
+computer's absolute path of the folder. The setting belongs to the data
+root, so a store under another `AKASHA_DATA` shares nothing.
+
+```sh
+akasha-cortex share "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Cortex"
+```
+
+It answers with the `directory` and the graph `version`. Without an operand
+it only reports them. `--stop` ends sharing and keeps every memory.
+
+Memories, links, weights, pins and retirements are shared, including those
+from before sharing was set up. Each command first takes in what arrived,
+and `mutate` offers its changes when its input ends. What an interrupted
+`mutate` left behind is offered by the next command. Arrivals advance the
+graph version, so an edit based on an earlier read can fail with
+`stale_version`.
+
+Changes made apart are all kept. Where two changed the same entry, the later
+one wins. This includes two computers that chose the same new ID for
+different memories, so use IDs that do not collide. A link stays out while
+one of its memories is retired or has not arrived.
+
+Versions, history, batch keys and the record of imported documents stay on
+one computer. Import a given document on one computer only, or its blocks
+can appear twice. Semantic search needs its model on every computer.
+
+Whoever can read the folder can read every shared memory, including retired
+text. On Unix Cortex creates a missing folder for its owner alone and leaves
+the permissions of an existing one. `sharing_error` means that the folder
+could not be read or written. Changes already reported as committed are
+kept and offered later.
 
 ## Install resources
 

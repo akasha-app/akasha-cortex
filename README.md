@@ -97,6 +97,7 @@ and optional Japanese tokenization.
 | `inspect`  | Read records, history or counts               | `{}` for the first page             |
 | `explore`  | Sample a neighborhood for review              | Options only                        |
 | `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
+| `share`    | Share memories through a synchronized folder  | `DIR`, `--stop` or nothing          |
 
 A failed command exits nonzero and answers on stdout, for example
 `{"error":{"code":"empty_cue","message":"the cue is blank"}}`.

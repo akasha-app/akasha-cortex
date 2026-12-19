@@ -102,13 +102,17 @@ fn apply(
 
 fn connect(store: Option<Store>, method: Option<Method>, imported: bool) -> Result<()> {
     if method.is_none() && !imported {
-        return Ok(());
+        return match store {
+            Some(mut store) => store.publish().map_err(storage_error),
+            None => Ok(()),
+        };
     }
     let mut db = match store {
         Some(s) => s,
-        None => Store::open(&root::database()?).map_err(storage_error)?,
+        None => root::open()?,
     };
     let result = crate::connect::run(&mut db, method.unwrap_or(Method::Lexical))?;
+    db.publish().map_err(storage_error)?;
     if method.is_some() || result["created"] != 0 {
         emit(result.to_string().as_bytes())?;
     }
@@ -180,7 +184,7 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
             }
         };
         if store.is_none() {
-            store = Some(Store::open(&root::database()?).map_err(storage_error)?);
+            store = Some(root::open()?);
         }
         imported |= batch.key.as_deref().is_some_and(|k| k.starts_with("md:"));
         let receipt = apply(store.as_mut().unwrap(), batch, method.is_some())?;
