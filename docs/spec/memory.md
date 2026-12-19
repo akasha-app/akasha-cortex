@@ -428,7 +428,16 @@ cue, then submit a `mutate` batch against the inspected snapshot.
 | weight    | weight                                     | Set one edge's strength.                                                                                   |
 | pin       | pinned                                     | Pin a memory or, with `false`, unpin it. Its links stay.                                                   |
 | replace   | text, optional source and pinned           | Replace a memory and retire all its incident links. Add any still applicable links afterward with new IDs. |
+| reword    | text                                       | Say the same thing better. Source, pin and links stay.                                                     |
+| merge     | into                                       | Retire a duplicate and move its links to the memory named by `into`.                                       |
 | remove    | none                                       | Retire a link or a memory and its incident links. History remains.                                         |
+
+Use `replace` when the fact changed, since its source and links may no
+longer apply, and `reword` when only the wording did. After a `merge` the
+memory that stays keeps its own text and source. It becomes pinned if the
+duplicate was. Links between the two and document order disappear. Where
+both had a link of the same kind to or from the same memory, the stronger
+one stays.
 
 A replaced memory stays pinned unless `pinned` says otherwise. Every
 operation except `add` and `link` requires `base`. Use it for any edit based on

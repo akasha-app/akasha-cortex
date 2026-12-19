@@ -42,6 +42,14 @@ pub enum Change {
         id: String,
         pinned: bool,
     },
+    Reword {
+        id: String,
+        text: String,
+    },
+    Merge {
+        id: String,
+        into: String,
+    },
     Remove {
         id: String,
     },
@@ -72,6 +80,85 @@ fn retire_links(
     Ok(())
 }
 
+fn memory<'a>(g: &'a mut Graph, id: &str) -> Result<&'a mut Entry, &'static str> {
+    g.entries
+        .get_mut(id)
+        .filter(|e| matches!(e.data, Data::Memory { .. }))
+        .ok_or("missing_memory")
+}
+
+fn merge(
+    g: &mut Graph,
+    id: &str,
+    into: &str,
+    rev: i64,
+    retired: &mut BTreeSet<String>,
+) -> Result<(), &'static str> {
+    if id == into {
+        return Err("conflicting_changes");
+    }
+    let pinned = memory(g, id)?.pinned;
+    let kept = memory(g, into)?;
+    if pinned && !kept.pinned {
+        kept.pinned = true;
+        kept.rev = rev;
+    }
+    let own: Vec<String> = g.incident(into).map(|(key, _)| key.to_owned()).collect();
+    let links: Vec<(String, Entry)> = g
+        .incident(id)
+        .map(|(key, link)| (key.to_owned(), link.clone()))
+        .collect();
+    retire_links(g, id, rev, retired)?;
+    g.entries.remove(id);
+    for (key, mut link) in links {
+        let Data::Link {
+            from,
+            to,
+            kind,
+            weight,
+        } = &mut link.data
+        else {
+            unreachable!()
+        };
+        for end in [&mut *from, &mut *to] {
+            if end == id {
+                into.clone_into(end);
+            }
+        }
+        // `next` is the order of blocks in a document, which the memory that
+        // stays has no place in.
+        if from == to || kind == "next" {
+            continue;
+        }
+        let equal: Vec<(&String, f64)> = own
+            .iter()
+            .filter_map(|key| match &g.entries.get(key)?.data {
+                Data::Link {
+                    from: f,
+                    to: t,
+                    kind: k,
+                    weight,
+                } if (f, t, k) == (&*from, &*to, &*kind) => Some((key, *weight)),
+                _ => None,
+            })
+            .collect();
+        if equal.iter().any(|(_, own)| own >= weight) {
+            continue;
+        }
+        for (weaker, _) in equal {
+            if g.entries[weaker].rev == rev {
+                return Err("conflicting_changes");
+            }
+            g.entries.remove(weaker);
+            retired.insert(weaker.clone());
+        }
+        link.rev = rev;
+        retired.remove(&key);
+        g.entries.insert(key, link);
+    }
+    Ok(())
+}
+
 pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
     if batch.changes.is_empty() {
         return Err("empty_batch");
@@ -89,6 +176,8 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
             | Change::Link { id, .. }
             | Change::Weight { id, .. }
             | Change::Pin { id, .. }
+            | Change::Reword { id, .. }
+            | Change::Merge { id, .. }
             | Change::Remove { id } => id,
         };
         if id.trim().is_empty() || !touched.insert(id.clone()) {
@@ -173,12 +262,22 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                 continue;
             }
             Change::Pin { id, pinned } => {
-                let entry = g.entries.get_mut(&id).ok_or("missing_memory")?;
-                if !matches!(entry.data, Data::Memory { .. }) {
-                    return Err("missing_memory");
-                }
+                let entry = memory(&mut g, &id)?;
                 entry.pinned = pinned;
                 entry.rev = rev;
+                continue;
+            }
+            Change::Reword { id, text } => {
+                if text.trim().is_empty() {
+                    return Err("empty_text");
+                }
+                let entry = memory(&mut g, &id)?;
+                entry.data = Data::Memory { text };
+                entry.rev = rev;
+                continue;
+            }
+            Change::Merge { id, into } => {
+                merge(&mut g, &id, &into, rev, &mut retired)?;
                 continue;
             }
             Change::Remove { id } => {

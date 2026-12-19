@@ -945,3 +945,224 @@ fn explore_tells_which_memories_are_pinned() {
         assert_eq!(pinned, [("dry", None), ("rule", Some(&json!(true)))].into());
     }
 }
+
+#[test]
+fn rewording_a_memory_keeps_its_source_pin_and_links() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed dry overnight","source":"s1","pinned":true},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"link","id":"in","from":"show","to":"dry","weight":0.5},
+ {"op":"link","id":"out","from":"dry","to":"show"}]}),
+        true,
+    );
+    let links = || run(d.path(), "inspect", json!({"incident":"dry"}), true)["items"].clone();
+    let before = links();
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[{"op":"reword","id":"dry","text":"Reed stock needs overnight drying."}]}),
+        true,
+    );
+    assert_eq!(
+        run(d.path(), "inspect", json!({"id":"dry"}), true)["items"],
+        json!([{"id":"dry","rev":2,"type":"memory","source":"s1","pinned":true,
+ "text":"Reed stock needs overnight drying."}])
+    );
+    assert_eq!(links(), before);
+}
+
+#[test]
+fn merging_a_duplicate_moves_its_links_to_the_memory_that_stays() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed stock dries overnight.","source":"s1"},
+ {"op":"add","id":"copy","text":"Reed dries overnight","source":"s2"},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"add","id":"ship","text":"Shipping"},
+ {"op":"link","id":"in","from":"show","to":"copy","weight":0.5},
+ {"op":"link","id":"out","from":"copy","to":"ship","kind":"affects"},
+ {"op":"link","id":"between","from":"dry","to":"copy"},
+ {"op":"link","id":"order","from":"copy","to":"show","kind":"next"}]}),
+        true,
+    );
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+        true,
+    );
+    assert_eq!(
+        run(
+            d.path(),
+            "inspect",
+            json!({"type":"memory","fields":["id","text","source"]}),
+            true
+        )["items"],
+        json!([{"id":"dry","text":"Reed stock dries overnight.","source":"s1"},
+ {"id":"ship","text":"Shipping"},{"id":"show","text":"Frost"}])
+    );
+    assert_eq!(
+        run(d.path(), "inspect", json!({"type":"link"}), true)["items"],
+        json!([
+ {"id":"in","rev":2,"type":"link","from":"show","to":"dry","kind":"related","weight":0.5},
+ {"id":"out","rev":2,"type":"link","from":"dry","to":"ship","kind":"affects","weight":1.0}])
+    );
+}
+
+#[test]
+fn merging_keeps_the_stronger_of_two_equal_links() {
+    for (kept, moved) in [(0.2, 0.9), (0.9, 0.2)] {
+        let d = tempfile::tempdir().unwrap();
+        run(
+            d.path(),
+            "mutate",
+            json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed"},
+ {"op":"add","id":"copy","text":"Reed"},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"link","id":"a","from":"show","to":"dry","weight":kept},
+ {"op":"link","id":"b","from":"show","to":"copy","weight":moved},
+ {"op":"link","id":"c","from":"show","to":"copy","kind":"affects","weight":0.1}]}),
+            true,
+        );
+        run(
+            d.path(),
+            "mutate",
+            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+            true,
+        );
+        let links = run(
+            d.path(),
+            "inspect",
+            json!({"type":"link","fields":["kind","weight","to"]}),
+            true,
+        )["items"]
+            .clone();
+        let mut links = links.as_array().unwrap().clone();
+        links.sort_by_key(|l| l["kind"].to_string());
+        assert_eq!(
+            json!(links),
+            json!([{"kind":"affects","weight":0.1,"to":"dry"},{"kind":"related","weight":0.9,"to":"dry"}])
+        );
+    }
+}
+
+#[test]
+fn merging_never_loses_a_pin() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"rule","text":"Answer briefly."},
+ {"op":"add","id":"copy","text":"Be brief.","pinned":true}]}),
+        true,
+    );
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"rule"}]}),
+        true,
+    );
+    let pinned = run(d.path(), "inspect", json!({"pinned":true}), true);
+    assert_eq!(pinned["items"][0]["id"], "rule");
+}
+
+#[test]
+fn the_memory_that_stays_can_take_in_what_the_duplicate_knew() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"dry","text":"Reed dries overnight."},
+ {"op":"add","id":"copy","text":"Coated reed dries slowly."},
+ {"op":"add","id":"show","text":"Frost"},
+ {"op":"link","id":"l","from":"show","to":"copy"}]}),
+        true,
+    );
+    run(
+        d.path(),
+        "mutate",
+        json!({"base":1,"changes":[
+ {"op":"reword","id":"dry","text":"Reed dries overnight once coated."},
+ {"op":"merge","id":"copy","into":"dry"}]}),
+        true,
+    );
+    let found = run(d.path(), "recall", json!({"from":"show"}), true);
+    assert_eq!(
+        found["items"][0]["text"],
+        "Reed dries overnight once coated."
+    );
+    assert_eq!(found["items"][0]["via"]["link"], "l");
+}
+
+#[test]
+fn reword_and_merge_refuse_what_they_cannot_do_safely() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"a","text":"Frost"},
+ {"op":"add","id":"b","text":"Paper"},
+ {"op":"link","id":"l","from":"a","to":"b"}]}),
+        true,
+    );
+    for (request, code) in [
+        (
+            json!({"changes":[{"op":"reword","id":"a","text":"Ink"}]}),
+            "base_required",
+        ),
+        (
+            json!({"changes":[{"op":"merge","id":"a","into":"b"}]}),
+            "base_required",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"reword","id":"a","text":" "}]}),
+            "empty_text",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"reword","id":"l","text":"Ink"}]}),
+            "missing_memory",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"merge","id":"l","into":"a"}]}),
+            "missing_memory",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"l"}]}),
+            "missing_memory",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"gone"}]}),
+            "missing_memory",
+        ),
+        (
+            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"a"}]}),
+            "conflicting_changes",
+        ),
+        (
+            json!({"base":1,"changes":[
+ {"op":"weight","id":"l","weight":0.5},{"op":"merge","id":"a","into":"b"}]}),
+            "conflicting_changes",
+        ),
+        (
+            json!({"base":1,"changes":[
+ {"op":"reword","id":"a","text":"Ink"},{"op":"merge","id":"a","into":"b"}]}),
+            "invalid_id",
+        ),
+    ] {
+        let failed = run(d.path(), "mutate", request.clone(), false);
+        assert_eq!(failed["error"]["code"], code, "{request}");
+    }
+    let count = run(d.path(), "inspect", json!({"aggregate":"count"}), true);
+    assert_eq!(count, json!({"version":1,"count":3}));
+}
