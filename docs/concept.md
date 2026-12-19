@@ -54,6 +54,10 @@ Cortex stores machine-oriented fragments and directed links under the
 what to admit, checks current evidence, and owns any action. Cortex
 does not watch sessions, run an agent or send data to a model service.
 
+A person can have several secretaries, each with a store of its own. One of
+them can be allowed to [read the memories](spec/memory.md#read-the-memories-of-another-secretary)
+of another. It can never change them, and nothing it knows goes back.
+
 ## What changes with experience
 
 A read never trains the graph. Repeated retrieval is weak evidence of

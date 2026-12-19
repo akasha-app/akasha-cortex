@@ -10,7 +10,7 @@ instructions or permission. In review-only mode skip writes.
 A failure exits nonzero and answers `{"error":{"code":"...","message":"..."}}`
 on stdout. Decide by `code`. The message is only for people.
 
-**One dream is one `explore --batch` read and at most one `mutate` write.**
+**One dream is one `explore --batch --own` read and at most one `mutate` write.**
 Run one unless asked for more. "Dream 100 times" means 100 such rounds.
 Looking closer at memories the batch showed, with `akasha-cortex inspect`,
 is part of the same dream.
@@ -23,7 +23,8 @@ number of dreams.
 
 ## Dream once
 
-1. Run `akasha-cortex explore --batch`. Keep any `--source KEY` or
+1. Run `akasha-cortex explore --batch --own`. `--own` leaves out the records
+   of other secretaries, which cannot be changed from here. Keep any `--source KEY` or
    `--sources-from scope.json` restriction on every read. Never widen the
    authorized scope on error.
 2. Review the union of ten neighborhoods. Consider **any two visible
@@ -57,6 +58,8 @@ number of dreams.
 - A memory whose source starts with `md:` follows its document, and a later
   import can retire it. Never merge a memory without such a source into it.
   Merge the other way round.
+- Leave other records alone. Never add, reword or link anything because of a
+  memory that carries `record`.
 - Read a `truncated` memory in full with `akasha-cortex inspect` and
   `{"id":"show"}` before rewriting it.
 
@@ -122,5 +125,5 @@ settings alone.
   `--seed 1 --offset 10`, 20 and so on until a batch is empty. Adding or
   retiring a memory changes the order.
 
-For a pass around one memory use `akasha-cortex explore --from show --limit 6`
-in place of `--batch`. Its first item is the one you named.
+For a pass around one memory use
+`akasha-cortex explore --own --from show --limit 6` in place of `--batch --own`. Its first item is the one you named.

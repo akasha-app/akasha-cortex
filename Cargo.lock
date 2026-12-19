@@ -46,6 +46,7 @@ dependencies = [
  "akasha-cortex-mutate",
  "akasha-cortex-recall",
  "akasha-cortex-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

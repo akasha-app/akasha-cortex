@@ -138,10 +138,12 @@ fn journal(dir: &Path, writer: &str) -> PathBuf {
     dir.join(format!("{writer}.jsonl"))
 }
 
+/// iCloud Drive on older macOS versions replaces a file it evicted with a
+/// hidden one that has this ending.
+const PLACEHOLDER: &str = ".jsonl.icloud";
+
 fn exists(dir: &Path, writer: &str) -> bool {
-    // iCloud Drive on older macOS versions replaces a file it evicted with a
-    // hidden placeholder of this name.
-    journal(dir, writer).exists() || dir.join(format!(".{writer}.jsonl.icloud")).exists()
+    journal(dir, writer).exists() || dir.join(format!(".{writer}{PLACEHOLDER}")).exists()
 }
 
 fn create_private(dir: &Path) -> io::Result<()> {
@@ -198,6 +200,20 @@ impl Store {
     /// was just reported.
     pub fn publish(&mut self) -> Result<(), Error> {
         self.synchronize(false)
+    }
+
+    /// Take in what another store shares through a folder and offer nothing
+    /// there. A folder in which no store ever wrote is not a shared one.
+    pub fn follow(&mut self, dir: &Path) -> Result<(), Error> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let files = take_in(&tx, dir)?;
+        tx.commit()?;
+        if files.unread || files.seen == 0 {
+            return Err(Error::Sharing);
+        }
+        Ok(())
     }
 
     fn synchronize(&mut self, take: bool) -> Result<(), Error> {
@@ -314,14 +330,28 @@ fn parse(line: &str) -> Option<Line> {
     })
 }
 
-fn take_in(db: &Connection, dir: &Path) -> Result<(), Error> {
+#[derive(Default)]
+struct Files {
+    seen: usize,
+    unread: bool,
+}
+
+fn take_in(db: &Connection, dir: &Path) -> Result<Files, Error> {
     let mut news = false;
+    let mut files = Files::default();
     for file in fs::read_dir(dir).map_err(|_| Error::Sharing)?.flatten() {
         let name = file.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') && name.ends_with(PLACEHOLDER) {
+            files.seen += 1;
+            files.unread = true;
+            continue;
+        }
         if name.starts_with('.') || !name.ends_with(".jsonl") {
             continue;
         }
+        files.seen += 1;
         let Ok(metadata) = file.metadata() else {
+            files.unread = true;
             continue;
         };
         let modified = metadata
@@ -341,6 +371,7 @@ fn take_in(db: &Connection, dir: &Path) -> Result<(), Error> {
         // A file that cannot be read yet, such as one still in the cloud, is
         // tried again by the next command.
         let Ok(bytes) = fs::read(file.path()) else {
+            files.unread = true;
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);
@@ -365,9 +396,15 @@ fn take_in(db: &Connection, dir: &Path) -> Result<(), Error> {
                 "INSERT OR REPLACE INTO taken_in VALUES(?,?)",
                 [&name, &stamp],
             )?;
+        } else {
+            // The line that has not arrived whole could be an erasure.
+            files.unread = true;
         }
     }
-    if news { settle(db) } else { Ok(()) }
+    if news {
+        settle(db)?;
+    }
+    Ok(files)
 }
 
 /// Bring the graph to what the shared entries say. A link whose memory is

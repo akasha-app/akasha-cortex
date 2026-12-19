@@ -23,6 +23,9 @@ serde_json.workspace = true
 tempfile.workspace = true
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"], optional = true }
 
+[dev-dependencies]
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+
 [workspace]
 members = ["crates/*"]
 resolver = "3"

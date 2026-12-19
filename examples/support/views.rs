@@ -37,8 +37,12 @@ pub fn snapshot() -> Graph {
     }
 }
 
+fn ids<'a>(docs: &Corpus<'a>) -> Vec<&'a str> {
+    docs.ids().iter().map(|&(_, id)| id).collect()
+}
+
 fn fingerprint(docs: &Corpus) -> String {
-    akasha_cortex_fragment::fingerprint(&serde_json::to_vec(&(docs.ids(), &docs.texts)).unwrap())
+    akasha_cortex_fragment::fingerprint(&serde_json::to_vec(&(ids(docs), &docs.texts)).unwrap())
 }
 
 fn starts(size: usize, distinct: bool) -> Vec<usize> {
@@ -54,7 +58,7 @@ pub fn prepare(method: &str) {
     let method = if distinct { "centered" } else { method };
     let graph = snapshot();
     assert_eq!(graph.version, 1);
-    let docs = Corpus::new(&graph);
+    let docs = Corpus::new(std::slice::from_ref(&graph));
     let size = docs.texts.len();
     assert_eq!(size, 128);
     let lexical = matches!(method, "lexical" | "current" | "hybrid" | "mixed")
@@ -63,12 +67,11 @@ pub fn prepare(method: &str) {
         if matches!(method, "dense" | "centered" | "hybrid" | "mixed") {
             #[cfg(feature = "local-search")]
             {
-                let mut enc =
-                    akasha_cortex_language::Encoder::open(std::path::Path::new("data/cortex"))
-                        .unwrap();
+                let data = std::path::Path::new("data/cortex");
+                let mut enc = akasha_cortex_language::Encoder::open(data).unwrap();
                 Some(akasha_cortex_recall::search::Vectors::new(
                     if method == "centered" {
-                        enc.index(&docs.texts).unwrap()
+                        enc.index(&[(data, &docs.texts)]).unwrap().0
                     } else {
                         enc.passages(&docs.texts).unwrap()
                     },
@@ -95,7 +98,7 @@ pub fn prepare(method: &str) {
                 (None, None) => {
                     assert_eq!(method, "random");
                     let mut ids: Vec<_> = (0..size).collect();
-                    ids.sort_by_cached_key(|&i| draw(n, &format!("neighbor:{}", docs.ids()[i])));
+                    ids.sort_by_cached_key(|&i| draw(n, &format!("neighbor:{}", docs.ids()[i].1)));
                     ids
                 }
             }
@@ -113,7 +116,7 @@ pub fn prepare(method: &str) {
 pub fn batch(start: usize) -> Vec<Value> {
     let plan: Plan = serde_json::from_slice(&std::fs::read("views.json").unwrap()).unwrap();
     let graph = snapshot();
-    let docs = Corpus::new(&graph);
+    let docs = Corpus::new(std::slice::from_ref(&graph));
     assert_eq!(plan.fingerprint, fingerprint(&docs));
     (start..start + 10)
         .map(|n| {
@@ -138,7 +141,7 @@ pub fn batch(start: usize) -> Vec<Value> {
                             .enumerate()
                             .any(|(i, (key, edges))| key == id && (i < 6 || !edges.is_empty()))
                     })
-                    .min_by_key(|id| draw(n, &format!("neighbor:{id}")));
+                    .min_by_key(|(_, id)| draw(n, &format!("neighbor:{id}")));
                 if let Some(id) = extra {
                     if items.len() < 6 {
                         items.push((id, vec![]));
@@ -151,7 +154,7 @@ pub fn batch(start: usize) -> Vec<Value> {
             items.truncate(6);
             let records: Vec<_> = items
                 .iter()
-                .map(|(id, _)| json!({"id":id,"text":docs.texts[docs.position(id).unwrap()]}))
+                .map(|(key, _)| json!({"id":key.1,"text":docs.texts[docs.position(*key).unwrap()]}))
                 .collect();
             let links: Vec<_> = items
                 .iter()

@@ -1,11 +1,15 @@
 //! Snapshot-local retrieval. Providers return ranked document indices.
 use super::{Data, Graph, Hit, Results, Via};
 use std::collections::{BTreeSet, HashMap};
-type Adjacency<'a> = HashMap<&'a str, Vec<(&'a str, &'a akasha_cortex_graph::Entry)>>;
+/// An ID together with the position of its graph, since two graphs can use the
+/// same ID. The order of keys puts an earlier graph first on ties.
+pub type Key<'a> = (usize, &'a str);
+type Adjacency<'a> = HashMap<Key<'a>, Vec<(&'a str, &'a akasha_cortex_graph::Entry)>>;
+/// The memories of several graphs, ranked together. Links stay within a graph.
 pub struct Corpus<'a> {
-    pub graph: &'a Graph,
+    pub graphs: &'a [Graph],
     adjacent: std::cell::OnceCell<Adjacency<'a>>,
-    ids: Vec<&'a str>,
+    ids: Vec<Key<'a>>,
     pub texts: Vec<&'a str>,
 }
 pub struct Index {
@@ -101,48 +105,57 @@ pub fn fuse(left: &[usize], right: &[usize], size: usize) -> Vec<usize> {
     order(&scores)
 }
 impl<'a> Corpus<'a> {
-    pub fn new(graph: &'a Graph) -> Self {
-        let (ids, texts) = graph
-            .entries
+    pub fn new(graphs: &'a [Graph]) -> Self {
+        let (ids, texts) = graphs
             .iter()
-            .filter_map(|(id, e)| match &e.data {
-                Data::Memory { text } => Some((id.as_str(), text.as_str())),
+            .enumerate()
+            .flat_map(|(g, graph)| graph.entries.iter().map(move |(id, e)| ((g, id), e)))
+            .filter_map(|((g, id), e)| match &e.data {
+                Data::Memory { text } => Some(((g, id.as_str()), text.as_str())),
                 _ => None,
             })
             .unzip();
         Self {
-            graph,
+            graphs,
             ids,
             texts,
             adjacent: Default::default(),
         }
     }
-    pub fn ids(&self) -> &[&'a str] {
+    pub fn ids(&self) -> &[Key<'a>] {
         &self.ids
     }
-    pub fn position(&self, id: &str) -> Option<usize> {
-        self.ids.binary_search(&id).ok()
+    pub fn position(&self, key: Key) -> Option<usize> {
+        self.ids.binary_search(&key).ok()
+    }
+    /// The texts of one graph. Together they are `texts`, in order.
+    pub fn texts_of(&self, graph: usize) -> &[&'a str] {
+        let from = self.ids.partition_point(|&(g, _)| g < graph);
+        let to = self.ids.partition_point(|&(g, _)| g <= graph);
+        &self.texts[from..to]
     }
 
     // Preserve ID order for parallel links. Import-only callers never build this index.
     fn incident(
         &self,
-        id: &str,
+        key: Key<'a>,
     ) -> impl Iterator<Item = (&'a str, &'a akasha_cortex_graph::Entry)> + '_ {
         let index = self.adjacent.get_or_init(|| {
             let mut index = Adjacency::new();
-            for (key, e) in &self.graph.entries {
-                if let Data::Link { from, to, .. } = &e.data {
-                    let pair = (key.as_str(), e);
-                    index.entry(from).or_default().push(pair);
-                    if to != from {
-                        index.entry(to).or_default().push(pair);
+            for (g, graph) in self.graphs.iter().enumerate() {
+                for (key, e) in &graph.entries {
+                    if let Data::Link { from, to, .. } = &e.data {
+                        let pair = (key.as_str(), e);
+                        index.entry((g, from)).or_default().push(pair);
+                        if to != from {
+                            index.entry((g, to)).or_default().push(pair);
+                        }
                     }
                 }
             }
             index
         });
-        index.get(id).into_iter().flatten().copied()
+        index.get(&key).into_iter().flatten().copied()
     }
 
     /// Interleave current incident edges with a ranking over this corpus.
@@ -151,12 +164,12 @@ impl<'a> Corpus<'a> {
         seed: usize,
         mut hits: Vec<usize>,
         limit: usize,
-    ) -> Vec<(&'a str, Vec<&'a str>)> {
-        let id = self.ids[seed];
+    ) -> Vec<(Key<'a>, Vec<&'a str>)> {
+        let (graph, id) = self.ids[seed];
         let mut edges = std::collections::BTreeMap::<usize, Vec<&str>>::new();
-        for (key, entry) in self.incident(id) {
+        for (key, entry) in self.incident((graph, id)) {
             if let Data::Link { from, to, .. } = &entry.data
-                && let Some(i) = self.position(if from == id { to } else { from })
+                && let Some(i) = self.position((graph, if from == id { to } else { from }))
             {
                 edges.entry(i).or_default().push(key);
             }
@@ -164,7 +177,7 @@ impl<'a> Corpus<'a> {
         if limit == 0 {
             return vec![];
         }
-        let mut result = vec![(id, edges.remove(&seed).unwrap_or_default())];
+        let mut result = vec![((graph, id), edges.remove(&seed).unwrap_or_default())];
         hits.retain(|&i| i != seed && !edges.contains_key(&i));
         let mut similar = hits.into_iter();
         for (i, links) in edges {
@@ -186,12 +199,12 @@ impl<'a> Corpus<'a> {
         result
     }
 
-    pub fn results(&self, direct: Vec<usize>, exclude: &[String], limit: usize) -> Results<'a> {
+    pub fn results(&self, direct: Vec<usize>, exclude: &[Key], limit: usize) -> Results<'a> {
         let mut paths = HashMap::new();
         let mut best = vec![0.; self.ids.len()];
         for (rank, &i) in direct.iter().take(20).enumerate() {
-            let from = self.ids[i];
-            for (link, e) in self.incident(from) {
+            let (graph, from) = self.ids[i];
+            for (link, e) in self.incident((graph, from)) {
                 if let Data::Link {
                     from: src,
                     to,
@@ -202,7 +215,7 @@ impl<'a> Corpus<'a> {
                     && to != from
                     && kind != "next"
                     && *weight > 0.
-                    && let Ok(j) = self.ids.binary_search(&to.as_str())
+                    && let Ok(j) = self.ids.binary_search(&(graph, to.as_str()))
                 {
                     let s = weight / (rank + 1) as f64;
                     if s > best[j] {
@@ -228,7 +241,7 @@ impl<'a> Corpus<'a> {
             }
         }
         let mut ranked: Vec<_> = (0..score.len()).filter(|&i| score[i] > 0.).collect();
-        ranked.retain(|&i| !exclude.iter().any(|x| x == self.ids[i]));
+        ranked.retain(|&i| !exclude.contains(&self.ids[i]));
         let compare = |&a: &usize, &b: &usize| {
             score[b]
                 .total_cmp(&score[a])
@@ -244,10 +257,11 @@ impl<'a> Corpus<'a> {
         let items = ranked
             .into_iter()
             .map(|i| {
-                let id = self.ids[i];
+                let (graph, id) = self.ids[i];
                 Hit {
+                    graph,
                     id,
-                    entry: &self.graph.entries[id],
+                    entry: &self.graphs[graph].entries[id],
                     via: paths.remove(&i),
                 }
             })
@@ -300,12 +314,12 @@ mod tests {
                 .collect(),
         };
         assert_eq!(
-            Corpus::new(&graph).ranked_neighborhood(0, vec![3, 0, 1, 2], 4),
+            Corpus::new(&[graph]).ranked_neighborhood(0, vec![3, 0, 1, 2], 4),
             vec![
-                ("a", vec![]),
-                ("b", vec!["edge"]),
-                ("d", vec![]),
-                ("c", vec![])
+                ((0, "a"), vec![]),
+                ((0, "b"), vec!["edge"]),
+                ((0, "d"), vec![]),
+                ((0, "c"), vec![])
             ]
         );
     }
