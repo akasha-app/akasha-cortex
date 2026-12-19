@@ -59,7 +59,7 @@ fn query(cmd: &str) -> Result<Value> {
     }
     if cmd == "inspect" {
         let q = serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?;
-        return inspect::inspect(&root::open()?, q);
+        return inspect::inspect(&root::open()?, q, &mut io::stdout().lock());
     }
     let mut queries = vec![];
     let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();

@@ -40,7 +40,7 @@ fn project(mut item: Value, fields: &Option<Vec<String>>) -> Value {
     item
 }
 
-pub fn inspect(store: &Store, q: Query) -> Result<Value> {
+pub fn inspect(store: &Store, q: Query, out: &mut impl Write) -> Result<Value> {
     if q.aggregate.as_deref() == Some("structure") {
         if q.id.is_some()
             || q.ids.is_some()
@@ -158,6 +158,7 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
     let mut next = Value::Null;
     let mut groups = std::collections::BTreeMap::new();
     let mut total = 0usize;
+    let mut written = Ok(());
     let version = store
         .scan(&filter, q.version, |version, item| {
             if count {
@@ -173,14 +174,17 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
                     return Ok(false);
                 }
                 let page = page(version, std::mem::take(&mut items), last.take());
-                writeln!(std::io::stdout().lock(), "{page}")
-                    .map_err(|_| akasha_cortex_store::Error::Storage)?;
+                if writeln!(out, "{page}").is_err() {
+                    written = Err("output_error");
+                    return Ok(false);
+                }
             }
             last = item["id"].clone();
             items.push(project(item, &q.fields));
             Ok(true)
         })
         .map_err(storage_error)?;
+    written?;
     if count {
         let mut result = json!({"version":version,"count":total});
         if q.group_by.is_some() {
@@ -189,4 +193,44 @@ pub fn inspect(store: &Store, q: Query) -> Result<Value> {
         return Ok(result);
     }
     Ok(page(version, items, next))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use akasha_cortex_graph::{Data, Entry, Graph};
+    use std::{io, path::Path};
+
+    struct Closed;
+
+    impl Write for Closed {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_page_that_cannot_be_written_is_not_a_failure_of_the_store() {
+        let mut store = Store::open(Path::new(":memory:")).unwrap();
+        let mut batch = Graph::default();
+        for id in ["a", "b"] {
+            batch.entries.insert(
+                id.into(),
+                Entry {
+                    rev: 1,
+                    source: None,
+                    sources: vec![],
+                    pinned: false,
+                    data: Data::Memory { text: id.into() },
+                },
+            );
+        }
+        store.append("key", "digest", &batch).unwrap();
+        let query = serde_json::from_value(json!({"stream":true,"limit":1})).unwrap();
+
+        assert_eq!(inspect(&store, query, &mut Closed), Err("output_error"));
+    }
 }
