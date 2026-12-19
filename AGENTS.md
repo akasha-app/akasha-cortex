@@ -43,7 +43,8 @@ release procedure is in `docs/release.md`.
 | `tests/` | CLI and integration tests |
 | `examples/` | evaluation drivers run with `cargo run --example` |
 | `evaluation/` | fictional datasets and recorded evaluation results |
-| `skills/` | the agent skills `akasha-cortex install` writes |
+| `skills/` | the agent skills, carried by the plugin and written by `akasha-cortex install` |
+| `.claude-plugin/` | the marketplace Claude Code and Codex read, whose one plugin is this repository |
 | `scripts/` | packaging, signing and version stamping used by `just` and the release |
 | `notices/` | third-party notices shipped with release archives |
 | `docs/` | concept, ADRs, specs, design notes, references, release procedure |
@@ -79,7 +80,7 @@ Scoped Commits:
 | `explore`, `inspect`, `install`, `search`, `share` | that command in `src/` |
 | `tests` | `tests/` |
 | `evaluation` | `evaluation/`, `examples/` |
-| `skills` | `skills/` |
+| `skills` | `skills/`, `.claude-plugin/` |
 | `docs` | `README.md`, `AGENTS.md`, `docs/` outside ADRs and specs |
 | `adr` | `docs/adr/` |
 | `spec` | `docs/spec/` |

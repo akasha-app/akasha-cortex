@@ -31,31 +31,36 @@ a self-signed certificate. See [signing and trust](docs/release.md#macos-signing
 
 ## Install agent skills
 
-Each command installs both embedded skills for the current user.
-Run both if you use both agents.
+This repository is also a plugin marketplace for Claude Code and Codex. Its
+plugin carries the skills. The CLI is installed separately, as above.
 
 ### Claude Code
 
-```sh
-akasha-cortex install skills "$HOME/.claude/skills"
 ```
-
-For a single project, run `akasha-cortex install skills .claude/skills`
-at its root. See [Claude Code skill locations](https://code.claude.com/docs/en/skills).
+/plugin install akasha-cortex --marketplace akasha-app/akasha-cortex
+```
 
 ### Codex
 
 ```sh
-akasha-cortex install skills "$HOME/.agents/skills"
+codex plugin marketplace add akasha-app/akasha-cortex
+codex plugin add akasha-cortex@akasha-cortex
 ```
 
-For a single repository, run `akasha-cortex install skills .agents/skills`
-at its root. See [Codex skill locations](https://learn.chatgpt.com/docs/build-skills).
+### Without plugins
+
+The CLI can write the skills it was built with into a directory, for another
+agent or a single project. Use either this or the plugin, or the agent sees
+each skill twice.
+
+```sh
+akasha-cortex install skills .agents/skills
+```
 
 The [akasha-cortex](skills/akasha-cortex/SKILL.md) skill covers everyday recall,
 recording and Markdown ingestion. [akasha-cortex-dream](skills/akasha-cortex-dream/SKILL.md)
 guides an explicitly requested review. Neither schedules work or grants access.
-Installation skips identical files and stops at a conflict without overwriting edits.
+`install skills` skips identical files and stops at a conflict without overwriting edits.
 
 ## Try a recall
 
