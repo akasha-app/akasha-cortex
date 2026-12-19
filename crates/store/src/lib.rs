@@ -286,7 +286,18 @@ impl Store {
                     tx.execute("INSERT INTO pending VALUES(?)", [id])?;
                 }
                 Data::Memory { .. } => {
-                    edited.insert(id.clone());
+                    // A pin says nothing about what the memory relates to.
+                    let only_pinned = documents::current(&tx, id)?.is_some_and(|before| {
+                        before
+                            == Entry {
+                                rev: before.rev,
+                                pinned: before.pinned,
+                                ..entry.clone()
+                            }
+                    });
+                    if !only_pinned {
+                        edited.insert(id.clone());
+                    }
                 }
                 Data::Link { from, .. } => {
                     edited.insert(from.clone());

@@ -432,6 +432,23 @@ fn keyed_add_recovers_after_receipt_before_eof() {
 }
 
 #[test]
+fn pinning_a_memory_keeps_it_waiting_for_its_first_links() {
+    let dir = observation_store();
+    let p = dir.path();
+    let defer = &["mutate", "--connect", "defer"];
+    let added = lines(&run(p, defer, OBSERVATION));
+    let pin = json!({"base":added[1]["version"],"changes":[{"op":"pin","id":"obs","pinned":true}]});
+    let pinned = run(p, &["mutate"], pin.to_string().as_bytes());
+    assert!(pinned.status.success());
+    assert!(
+        run(p, &["mutate", "--connect", "lexical"], b"")
+            .status
+            .success()
+    );
+    outgoing(p);
+}
+
+#[test]
 fn keyed_add_requires_opt_in_on_first_insert() {
     for opt_in in [false, true] {
         let dir = observation_store();
