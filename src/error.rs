@@ -37,6 +37,10 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     ("empty_text", "the text of a memory is blank"),
     (
+        "foreign_record",
+        "a memory of another record can only be changed by its own secretary",
+    ),
+    (
         "input_error",
         "the input cannot be opened or is not UTF-8 text",
     ),
@@ -55,7 +59,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "invalid_configuration",
-        "the data root must be an absolute path without redirected files",
+        "the data root or the list of other records cannot be used",
     ),
     ("invalid_id", "an ID is blank or used twice in the batch"),
     (
@@ -70,7 +74,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("invalid_path", "the file path is not valid UTF-8"),
     (
         "invalid_shared_directory",
-        "the shared folder must be an absolute path",
+        "the shared folder must be an absolute path and not meet the folder for other records",
     ),
     ("invalid_weight", "a weight must be from 0 through 1"),
     (
@@ -112,6 +116,14 @@ const MESSAGES: &[(&str, &str)] = &[
         "the graph is no longer at the requested version",
     ),
     ("storage_error", "the store cannot be read or written"),
+    (
+        "unknown_record",
+        "no memories are read from a record of this name",
+    ),
+    (
+        "unreadable_record",
+        "the folder of the other record cannot be read",
+    ),
     ("version_exhausted", "the graph cannot take another version"),
 ];
 

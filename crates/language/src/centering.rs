@@ -1,6 +1,6 @@
 //! A script heuristic for Japanese and English, not general language identification.
 #[derive(Default)]
-pub(super) struct Centering(Option<[Vec<f32>; 2]>);
+pub struct Centering(Option<[Vec<f32>; 2]>);
 
 fn group(text: &str) -> Option<usize> {
     if text

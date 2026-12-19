@@ -5,6 +5,7 @@ mod explore;
 mod inspect;
 mod install;
 mod pipeline;
+mod records;
 mod root;
 mod search;
 mod share;
@@ -15,6 +16,7 @@ use error::Failure;
 use search::Recall;
 use serde_json::Value;
 use std::{
+    collections::BTreeMap,
     io::{self, Read, Write},
     process::ExitCode,
 };
@@ -61,7 +63,8 @@ fn query(cmd: &str) -> Result<Value> {
     }
     if cmd == "inspect" {
         let q = serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?;
-        return inspect::inspect(&root::open()?, q, &mut io::stdout().lock());
+        let (store, records) = root::open()?;
+        return inspect::inspect(&store, &records, q, &mut io::stdout().lock());
     }
     if cmd == "erase" {
         return erase::run(serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?);
@@ -83,9 +86,15 @@ fn query(cmd: &str) -> Result<Value> {
                 .map_err(|_| "malformed_request")?,
         );
     }
-    let graph = root::open()?.load().map_err(storage_error)?;
-    let mut search = search::Search::new(&graph);
-    let mut iter = queries.into_iter().peekable();
+    let (store, records) = root::open()?;
+    let mut views = BTreeMap::new();
+    for q in &queries {
+        views
+            .entry(q.scope())
+            .or_insert_with(|| records.view(&store, q.scope()));
+    }
+    let mut search = search::Search::new(&records, &views);
+    let mut iter = queries.iter().peekable();
     while let Some(q) = iter.next() {
         let v = search.run(q)?;
         if iter.peek().is_none() {

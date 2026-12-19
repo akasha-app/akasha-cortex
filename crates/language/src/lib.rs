@@ -130,11 +130,20 @@ fn width(shape: &[i64]) -> Result<usize> {
     }
 }
 
+fn cache(dir: &Path) -> Result<Connection> {
+    let file = dir.join("embeddings.sqlite3");
+    if file.is_symlink() {
+        return Err("unsafe cache".into());
+    }
+    let db = Connection::open(file)?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
+    Ok(db)
+}
+
 mod centering;
-use centering::Centering;
+pub use centering::Centering;
 
 pub struct Encoder {
-    calibration: Centering,
     settings: Settings,
     width: usize,
     session: Session,
@@ -190,14 +199,8 @@ impl Encoder {
             max_length: settings.max_tokens,
             ..Default::default()
         }))?;
-        let file = dir.join("embeddings.sqlite3");
-        if file.is_symlink() {
-            return Err("unsafe cache".into());
-        }
-        let db = Connection::open(file)?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
+        let db = cache(dir)?;
         Ok(Self {
-            calibration: Centering::default(),
             settings,
             width,
             session,
@@ -271,24 +274,31 @@ impl Encoder {
         }
         Ok(result)
     }
-    pub fn query(&mut self, text: &str) -> Result<Vec<f32>> {
+    /// A query is compared with the passages its calibration was fitted on.
+    pub fn query(&mut self, text: &str, calibration: &Centering) -> Result<Vec<f32>> {
         let raw = self
             .encode_uncached(&[&format!("{}{text}", self.settings.query_prefix)])?
             .remove(0);
-        Ok(self.calibration.apply(text, raw))
+        Ok(calibration.apply(text, raw))
     }
-    /// Fit on this snapshot only. The cache contains uncentered vectors.
-    pub fn index(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
-        let mut vectors = self.cached(texts, self.settings.center_languages)?;
-        self.calibration = if self.settings.center_languages {
-            Centering::fit(texts, &mut vectors)
+    /// Fit on this snapshot only. The cache contains uncentered vectors. Each
+    /// part is cached in its own directory, so a part that has to go leaves
+    /// nothing behind.
+    pub fn index(&mut self, parts: &[(&Path, &[&str])]) -> Result<(Vec<Vec<f32>>, Centering)> {
+        let mut vectors = vec![];
+        for (dir, texts) in parts {
+            self.db = cache(dir)?;
+            vectors.extend(self.cached(texts, self.settings.center_languages)?);
+        }
+        let calibration = if self.settings.center_languages {
+            let texts: Vec<_> = parts.iter().flat_map(|(_, t)| t.iter().copied()).collect();
+            Centering::fit(&texts, &mut vectors)
         } else {
             Centering::default()
         };
-        Ok(vectors)
+        Ok((vectors, calibration))
     }
     pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
-        self.calibration = Centering::default();
         self.cached(texts, false)
     }
     fn cached(&mut self, texts: &[&str], symmetric: bool) -> Result<Vec<Vec<f32>>> {
@@ -429,7 +439,9 @@ mod tests {
         let v = encoder
             .passages(&["配送コストを削減する", "ピアノを弾く"])
             .unwrap();
-        let q = encoder.query("送料を抑えたい").unwrap();
+        let q = encoder
+            .query("送料を抑えたい", &Centering::default())
+            .unwrap();
         let dot = |x: &Vec<f32>| x.iter().zip(&q).map(|(a, b)| a * b).sum::<f32>();
         assert_eq!(q.len(), 384);
         assert!(dot(&v[0]) > dot(&v[1]));

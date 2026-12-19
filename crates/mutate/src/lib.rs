@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 pub struct Batch {
     pub key: Option<String>,
     pub base: Option<i64>,
+    /// The record the batch is for. The caller knows which one is its own.
+    pub record: Option<String>,
     pub changes: Vec<Change>,
 }
 
@@ -55,7 +57,34 @@ pub enum Change {
     },
 }
 
+impl Change {
+    fn id(&self) -> &str {
+        match self {
+            Self::Add { id, .. }
+            | Self::Replace { id, .. }
+            | Self::Link { id, .. }
+            | Self::Weight { id, .. }
+            | Self::Pin { id, .. }
+            | Self::Reword { id, .. }
+            | Self::Merge { id, .. }
+            | Self::Remove { id } => id,
+        }
+    }
+}
+
 impl Batch {
+    /// Every ID the batch names, changed or only referred to.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.changes.iter().flat_map(|change| {
+            let ends = match change {
+                Change::Link { from, to, .. } => [Some(from), Some(to)],
+                Change::Merge { into, .. } => [Some(into), None],
+                _ => [None, None],
+            };
+            std::iter::once(change.id()).chain(ends.into_iter().flatten().map(String::as_str))
+        })
+    }
+
     /// Each retired duplicate with the memory that stands for it, in order.
     pub fn merges(&self) -> Vec<(String, String)> {
         self.changes
@@ -215,17 +244,8 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
     let rev = g.version.checked_add(1).ok_or("version_exhausted")?;
     let mut touched = BTreeSet::new();
     for change in batch.changes {
-        let id = match &change {
-            Change::Add { id, .. }
-            | Change::Replace { id, .. }
-            | Change::Link { id, .. }
-            | Change::Weight { id, .. }
-            | Change::Pin { id, .. }
-            | Change::Reword { id, .. }
-            | Change::Merge { id, .. }
-            | Change::Remove { id } => id,
-        };
-        if id.trim().is_empty() || !touched.insert(id.clone()) {
+        let id = change.id();
+        if id.trim().is_empty() || !touched.insert(id.to_owned()) {
             return Err("invalid_id");
         }
         if matches!(change, Change::Add { .. } | Change::Link { .. }) {

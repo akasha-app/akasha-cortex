@@ -109,6 +109,25 @@ A failed command exits nonzero and answers on stdout, for example
 `{"error":{"code":"empty_cue","message":"the cue is blank"}}`.
 Compare the code. The message is for people. See [failures](docs/spec/memory.md#failures).
 
+## Read another secretary's memories
+
+A store can also answer from the memories that another store
+[shares](docs/spec/memory.md#share-memories-between-computers) through a
+folder, for example those from home at work. Name the folder in
+`records.json` in the data root:
+
+```json
+{
+  "version": 1,
+  "name": "work",
+  "read": { "home": { "cortex": "/home/me/Shared/home/cortex" } }
+}
+```
+
+`recall`, `inspect` and `explore` then mark what comes from there with
+`"record":"home"`. Cortex never writes to that folder and refuses to change
+these memories. See [the details](docs/spec/memory.md#read-the-memories-of-another-secretary).
+
 ## Markdown pipelines
 
 `fragment` writes one batch per Markdown document without opening a store.
@@ -130,7 +149,7 @@ before running a pipeline again.
 
 ## Review associations
 
-For a short dream, run `akasha-cortex explore --batch`.
+For a short dream, run `akasha-cortex explore --batch --own`.
 Review the union of ten neighborhoods, then connect, split, merge, correct or
 retire memories in one `akasha-cortex mutate` request with the returned version as `base`. For a focused pass use
 `akasha-cortex explore --from ID --limit 10` with a current memory ID. See [joint exploration](docs/spec/memory.md#joint-exploration)

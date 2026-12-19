@@ -53,7 +53,7 @@ fn suggestions(
     graph: &akasha_cortex_graph::Graph,
     origins: &[String],
 ) -> Result<BTreeMap<String, Entry>> {
-    let corpus = Corpus::new(graph);
+    let corpus = Corpus::new(std::slice::from_ref(graph));
     let ids = corpus.ids();
     let index = Index::new(&corpus.texts, akasha_cortex_recall::tokens);
     let mut occupied = HashSet::new();
@@ -67,14 +67,14 @@ fn suggestions(
     let mut edges = BTreeMap::new();
     let rev = graph.version.checked_add(1).ok_or("version_exhausted")?;
     for from in origins {
-        let Some(i) = corpus.position(from) else {
+        let Some(i) = corpus.position((0, from)) else {
             continue;
         };
         for (rank, to) in index
             .rank(akasha_cortex_recall::tokens(corpus.texts[i]))
             .into_iter()
             .filter(|&j| j != i)
-            .map(|j| ids[j])
+            .map(|j| ids[j].1)
             .filter(|to| !occupied.contains(&(from.as_str(), *to)))
             .take(2)
             .enumerate()

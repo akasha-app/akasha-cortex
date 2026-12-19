@@ -68,6 +68,26 @@ Pin a memory only when the user asks for a rule to hold everywhere. Add it
 with `"pinned": true`, or send `{"op":"pin","id":"dry","pinned":true}` with
 the current `base`. Leave everything else to recall.
 
+## Read what another secretary remembers
+
+A result with `"record":"home"` comes from the memory of another secretary of
+the same person, named `home`. Results without `record` are your own. What
+the person decided there counts here too, pinned memories included.
+
+- Where the two disagree, follow your own record.
+- Do not copy it into your own. When you record a conclusion of yours that
+  rests on it, cite the memory as `source`, such as `home/cortex:dry`.
+- Its ID needs the record: `{"id":"dry","record":"home"}` for
+  `akasha-cortex inspect`, `{"from":"dry","record":"home"}` for
+  `akasha-cortex recall`. In `exclude` write `home/cortex:dry`.
+- You cannot correct, retire or erase it. `foreign_record` says so, and no
+  other request gets around it. Tell the user that the other secretary has to
+  do it.
+- `unreadable_records` names records that are missing from the answer. Say so
+  when it matters for the decision.
+- It can be private. Tell others about it only when the user agreed to exactly
+  that.
+
 ## Erase what must not be kept
 
 Never record a password, key or token. When the user says that something
@@ -95,7 +115,7 @@ Write only within the authorized scope. Keep the condition with the fact.
 Separate details that may change independently. A recalled answer or an
 agent's guess supplies no new evidence. Use a fresh ID. When the
 origin is known, give it as `source`, starting with the component that can
-resolve it, such as `senses:studio:px17.md` or `archive:<reference>`. Cortex
+resolve it, such as `akasha:studio:px17.md` or `archive:<reference>`. Cortex
 stores it as is and does not check it. For example, send to `akasha-cortex mutate`:
 
 ```json
@@ -105,7 +125,7 @@ stores it as is and does not check it. For example, send to `akasha-cortex mutat
       "op": "add",
       "id": "dry",
       "text": "After coating, reed stock needs overnight drying.",
-      "source": "senses:studio:px17.md"
+      "source": "akasha:studio:px17.md"
     }
   ]
 }

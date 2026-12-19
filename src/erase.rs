@@ -1,4 +1,4 @@
-use crate::{Result, root, storage_error};
+use crate::{Result, records, root, storage_error};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -8,17 +8,23 @@ use std::collections::BTreeSet;
 pub struct Request {
     ids: Option<BTreeSet<String>>,
     find: Option<String>,
+    record: Option<String>,
 }
 
 pub fn run(request: Request) -> Result<Value> {
+    records::refuse_foreign(
+        request.record.as_deref(),
+        request.ids.iter().flatten().map(String::as_str),
+    )?;
     match request {
         Request {
             ids: Some(ids),
             find: None,
+            ..
         } if !ids.is_empty() => {
-            let mut store = root::open()?;
+            let (mut store, _) = root::open()?;
             store.erase(&ids).map_err(storage_error)?;
-            root::scrub(&mut store)?;
+            root::scrub(&mut store, &root::directory()?)?;
             store.publish().map_err(storage_error)?;
             Ok(json!({
                 "version": store.version().map_err(storage_error)?,
@@ -28,8 +34,9 @@ pub fn run(request: Request) -> Result<Value> {
         Request {
             ids: None,
             find: Some(text),
+            ..
         } if !text.trim().is_empty() => {
-            let store = root::open()?;
+            let (store, _) = root::open()?;
             let items: Vec<Value> = store
                 .find(&text)
                 .map_err(storage_error)?

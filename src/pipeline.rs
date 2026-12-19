@@ -1,4 +1,4 @@
-use crate::{Result, connect::Method, error::Failure, root, storage_error};
+use crate::{Result, connect::Method, error::Failure, records, root, storage_error};
 use akasha_cortex_graph::Graph;
 use akasha_cortex_store::Store;
 use serde_json::{Value, json};
@@ -110,12 +110,22 @@ fn connect(store: Option<Store>, method: Option<Method>, imported: bool) -> Resu
     }
     let mut db = match store {
         Some(s) => s,
-        None => root::open()?,
+        None => root::open()?.0,
     };
     let result = crate::connect::run(&mut db, method.unwrap_or(Method::Lexical))?;
     db.publish().map_err(storage_error)?;
     if method.is_some() || result["created"] != 0 {
         emit(result.to_string().as_bytes())?;
+    }
+    Ok(())
+}
+
+/// An agent that copies an item of another record into a change copies its
+/// `record` too. Tell it why that fails rather than that the form is wrong.
+fn refuse_marked(line: &[u8]) -> Result<()> {
+    let request: Value = serde_json::from_slice(line).unwrap_or_default();
+    for change in request["changes"].as_array().into_iter().flatten() {
+        records::refuse_foreign(change["record"].as_str(), [])?;
     }
     Ok(())
 }
@@ -174,6 +184,7 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
             }
             _ => {
                 let Some(failure) = Failure::from_answer(&line) else {
+                    refuse_marked(&line)?;
                     return Err("malformed_request".into());
                 };
                 // The stream ends here as it would at end of input, so what was
@@ -184,8 +195,9 @@ pub fn mutations(args: Vec<OsString>) -> std::result::Result<(), Failure> {
                 return Err(failure);
             }
         };
+        records::refuse_foreign(batch.record.as_deref(), batch.ids())?;
         if store.is_none() {
-            store = Some(root::open()?);
+            store = Some(root::open()?.0);
         }
         imported |= batch.key.as_deref().is_some_and(|k| k.starts_with("md:"));
         let receipt = apply(store.as_mut().unwrap(), batch, method.is_some())?;

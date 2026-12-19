@@ -77,6 +77,7 @@ Scoped Commits:
 | --- | --- |
 | `fragment`, `graph`, `language`, `mutate`, `recall`, `store` | the crate of that name under `crates/` |
 | `cli` | `src/` as a whole: commands, flags, output |
+| `records` | reading the records of other secretaries, `src/records.rs` |
 | `explore`, `inspect`, `install`, `search`, `share` | that command in `src/` |
 | `tests` | `tests/` |
 | `evaluation` | `evaluation/`, `examples/` |

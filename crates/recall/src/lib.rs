@@ -11,6 +11,9 @@ pub struct Results<'a> {
 
 #[derive(Debug, Serialize)]
 pub struct Hit<'a> {
+    /// The position of its graph among those that were searched.
+    #[serde(skip)]
+    pub graph: usize,
     pub id: &'a str,
     #[serde(flatten)]
     pub entry: &'a Entry,
@@ -59,7 +62,7 @@ enum Rank {
 pub fn follow<'a>(
     g: &'a Graph,
     id: &str,
-    exclude: &[String],
+    exclude: &[&str],
     limit: usize,
 ) -> Result<Results<'a>, &'static str> {
     if limit == 0 {
@@ -134,7 +137,7 @@ pub fn follow<'a>(
     }
     let mut ranked: Vec<_> = found
         .into_iter()
-        .filter(|(id, _)| !exclude.iter().any(|x| x == id))
+        .filter(|(id, _)| !exclude.contains(id))
         .collect();
     ranked.sort_by_key(|(_, (r, _))| std::cmp::Reverse(*r));
     let limited = ranked.len() > limit;
@@ -142,6 +145,7 @@ pub fn follow<'a>(
         .into_iter()
         .take(limit)
         .map(|(id, (_, via))| Hit {
+            graph: 0,
             id,
             entry: &g.entries[id],
             via,
@@ -223,7 +227,7 @@ mod tests {
             Some(Via::Link { link: "af", .. })
         ));
         assert!(follow(&g, "c", &[], 10).unwrap().items.is_empty());
-        let more = follow(&g, "a", &["f".into(), "b".into()], 10).unwrap();
+        let more = follow(&g, "a", &["f", "b"], 10).unwrap();
         assert_eq!(more.items.len(), 1);
         assert_eq!(more.items[0].id, "c");
     }

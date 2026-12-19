@@ -67,6 +67,69 @@ the permissions of an existing one. `sharing_error` means that the folder
 could not be read or written. Changes already reported as committed are
 kept and offered later.
 
+## Read the memories of another secretary
+
+Cortex can also answer from the memories of other records, such as those of
+the secretary at home when this is the one at work. It never changes them.
+The person names them in `records.json` in the data root. No command of
+Cortex writes this file.
+
+```jsonl
+{"version":1,"name":"work","read":{"home":{"cortex":"/home/me/Shared/home/cortex"}}}
+```
+
+`name` is the name of this record. `cortex` is the absolute path of the folder
+that the other store [shares](#share-memories-between-computers) its memories
+through. `archive` beside it is the folder of its documents, which Cortex does
+not read. A record has at least one of the two. A name contains no slash and
+no colon. A file that says anything else, or that names the folder this store
+itself shares through, fails with `invalid_configuration`. So does
+any folder, this store's shared one or one to read, that lies in
+`cortex/records` in the data root or holds it, since Cortex keeps and deletes
+its copies there.
+
+Cortex reads the file and what arrived in the folders at each command that
+reads or changes memories. It writes nothing to these folders and needs no
+permission to. What it needs of a record it keeps below its own directory,
+apart from its own memories, and it never offers any of that to the folder it
+shares. After a record is taken out of the file, the next command deletes the
+copy. What was [erased](#erase-a-memory-for-good) in the other record is
+erased from the copy, vectors included, when the erasure arrives.
+
+`recall`, `inspect` and `explore` answer from every record. Each item and link
+of another record names it in `record`. An own one has no such field.
+
+```jsonl
+{"id":"dry","record":"home","rev":1,"text":"Allow overnight drying.","type":"memory"}
+```
+
+- All memories are ranked in one list, which `limit` applies to. The own
+  record comes first on a tie and in a listing. Links stay within a record.
+- `"record":"home"` restricts a request to that record, and the own name to
+  the own one. For `explore` this is `--record home`, and `--own` is the own
+  record without its name. Any other name fails with `unknown_record`.
+- An ID alone means an own memory. `from`, `id`, `ids`, `incident` and
+  `history` need `record` to mean another one, as `--from` needs `--record`.
+  `since` and `aggregate` also concern the own record unless `record` says
+  otherwise.
+- Where an answer gives an ID alone, as with `ids_only`, `next` or the changes
+  against a `baseline`, it cites a memory of another record as
+  `home/cortex:dry`. `exclude`, `after` and `baseline` take the same form. While
+  `home` is read, this form always means its memory, also where an own ID is
+  spelled like it.
+- `version` is that of the own record, or of the one a request is restricted
+  to. A change in another record does not make it stale. For a version to pin
+  the whole answer, ask for one record at a time.
+- A record that cannot be read completely is left out and listed, as in
+  `"unreadable_records":["home"]`. A request for that record alone fails with
+  `unreadable_record`.
+
+A `mutate` batch, an import or an `erase` request that names another record
+fails with `foreign_record`, whether in `record` or by citing a memory there
+as an ID. So does `share` with the folder of another record. A folder that
+meets `cortex/records` is an `invalid_shared_directory`. The `source` of
+an own memory may cite one.
+
 ## Install resources
 
 `akasha-cortex install` reads arguments only. It returns a JSON object
@@ -157,7 +220,7 @@ For example, send one line to `akasha-cortex mutate --connect lexical`
 and close stdin.
 
 ```jsonl
-{"key":"senses:1","changes":[{"op":"add","id":"obs","source":"opaque:1","text":"frost sample"}]}
+{"key":"akasha:1","changes":[{"op":"add","id":"obs","source":"opaque:1","text":"frost sample"}]}
 ```
 
 | Method  | Effect on all pending origins in this store |
