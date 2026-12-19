@@ -1,4 +1,5 @@
 mod connect;
+mod erase;
 mod error;
 mod explore;
 mod inspect;
@@ -38,6 +39,7 @@ fn storage_error(error: akasha_cortex_store::Error) -> &'static str {
         akasha_cortex_store::Error::Stale => "stale_version",
         akasha_cortex_store::Error::ReusedId => "retired_id",
         akasha_cortex_store::Error::KeyReused => "key_reused",
+        akasha_cortex_store::Error::Missing => "missing_entry",
         akasha_cortex_store::Error::Sharing => "sharing_error",
     }
 }
@@ -60,6 +62,9 @@ fn query(cmd: &str) -> Result<Value> {
     if cmd == "inspect" {
         let q = serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?;
         return inspect::inspect(&root::open()?, q, &mut io::stdout().lock());
+    }
+    if cmd == "erase" {
+        return erase::run(serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?);
     }
     let mut queries = vec![];
     let mut stream = serde_json::Deserializer::from_slice(&bytes).into_iter::<Recall>();
@@ -93,25 +98,27 @@ fn query(cmd: &str) -> Result<Value> {
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let cmd = args.next();
-    let result: std::result::Result<Option<Value>, Failure> =
-        match cmd.as_deref().and_then(|s| s.to_str()) {
-            Some("install") => install::run(&args.collect::<Vec<_>>())
-                .map(Some)
-                .map_err(Failure::from),
-            Some("share") => share::run(&args.collect::<Vec<_>>())
-                .map(Some)
-                .map_err(Failure::from),
-            Some("explore") => explore::read(args).map(Some).map_err(Failure::from),
-            Some("fragment") => pipeline::fragments(args.collect()).map(|_| None),
-            Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
-            Some(_) if args.next().is_some() => Err("invalid_command".into()),
-            Some("--version") => {
-                println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
-                return ExitCode::SUCCESS;
-            }
-            Some(cmd @ ("recall" | "inspect")) => query(cmd).map(Some).map_err(Failure::from),
-            _ => Err("invalid_command".into()),
-        };
+    let result: std::result::Result<Option<Value>, Failure> = match cmd
+        .as_deref()
+        .and_then(|s| s.to_str())
+    {
+        Some("install") => install::run(&args.collect::<Vec<_>>())
+            .map(Some)
+            .map_err(Failure::from),
+        Some("share") => share::run(&args.collect::<Vec<_>>())
+            .map(Some)
+            .map_err(Failure::from),
+        Some("explore") => explore::read(args).map(Some).map_err(Failure::from),
+        Some("fragment") => pipeline::fragments(args.collect()).map(|_| None),
+        Some("mutate") => pipeline::mutations(args.collect()).map(|_| None),
+        Some(_) if args.next().is_some() => Err("invalid_command".into()),
+        Some("--version") => {
+            println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Some(cmd @ ("recall" | "inspect" | "erase")) => query(cmd).map(Some).map_err(Failure::from),
+        _ => Err("invalid_command".into()),
+    };
     let (code, response) = match result {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(value)) => (ExitCode::SUCCESS, value),

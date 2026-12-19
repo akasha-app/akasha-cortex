@@ -6,7 +6,20 @@ use std::{env, fs, path::PathBuf};
 pub fn open() -> Result<Store> {
     let mut store = Store::open(&database()?).map_err(storage_error)?;
     store.exchange().map_err(storage_error)?;
+    finish_erasures(&mut store);
     Ok(store)
+}
+
+/// Clean up after an erasure that arrived from another computer. When another
+/// command is using the files, the next one cleans them.
+pub fn finish_erasures(store: &mut Store) {
+    let _ = scrub(store);
+}
+
+pub fn scrub(store: &mut Store) -> Result<()> {
+    store
+        .scrub(&database()?.with_file_name("embeddings.sqlite3"))
+        .map_err(storage_error)
 }
 
 pub fn database() -> Result<PathBuf> {

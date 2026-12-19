@@ -7,7 +7,7 @@ short passes called dreams. Cortex runs as a Rust CLI with no server.
 
 This is an experimental build. Use fictional data. Anyone with access
 to the store can read its history and change the graph. Retiring a memory
-does not erase it. See the [agent protocol](docs/spec/memory.md).
+does not erase it. [Erasing](docs/spec/memory.md#erase-a-memory-for-good) does. See the [agent protocol](docs/spec/memory.md).
 
 ## Install the CLI
 
@@ -101,6 +101,7 @@ and optional Japanese tokenization.
 | `mutate`   | Apply one atomic edit batch per record        | JSON or JSON Lines                  |
 | `inspect`  | Read records, history or counts               | `{}` for the first page             |
 | `explore`  | Sample a neighborhood for review              | Options only                        |
+| `erase`    | Remove a memory and its history for good      | `{"ids":["a"]}` or `{"find":"…"}`   |
 | `fragment` | Convert Markdown to edit batches              | Files or explicit `-`               |
 | `share`    | Share memories through a synchronized folder  | `DIR`, `--stop` or nothing          |
 

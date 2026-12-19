@@ -1,5 +1,6 @@
 //! Append only changed records. A null body retires an ID.
 mod documents;
+mod erase;
 mod share;
 use akasha_cortex_graph::{Data, Entry, Graph};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -10,6 +11,7 @@ pub enum Error {
     Stale,
     ReusedId,
     KeyReused,
+    Missing,
     Sharing,
     Storage,
 }
@@ -122,6 +124,7 @@ const CURRENT: &str = "SELECT id, body FROM revisions r
 impl Store {
     pub fn open(path: &Path) -> Result<Self, Error> {
         let mut db = Connection::open(path)?;
+        db.execute_batch("PRAGMA secure_delete=ON;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let schema = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
         match schema {
@@ -133,7 +136,7 @@ impl Store {
  CREATE INDEX by_version ON revisions(rev);
  PRAGMA user_version = 1;",
             )?,
-            1..=4 => (),
+            1..=5 => (),
             _ => return Err(Error::Storage),
         }
         if schema < 2 {
@@ -147,6 +150,9 @@ impl Store {
         }
         if schema < 4 {
             share::migrate(&tx)?;
+        }
+        if schema < 5 {
+            erase::migrate(&tx)?;
         }
         tx.commit()?;
         Ok(Self(db))

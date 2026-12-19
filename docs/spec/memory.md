@@ -28,8 +28,8 @@ Set `AKASHA_DATA` to an absolute directory. The default when unset is
 that root. Dense search also writes a private `cortex/embeddings.sqlite3` cache. An empty or relative setting fails. The prototype requires
 a trusted local directory and a single trust domain. On Unix the cortex
 directory must be private. All callers with store access can read the
-entire history and change the graph. There is no per-agent authorization,
-secure erasure or encryption.
+entire history and change the graph. There is no per-agent authorization
+or encryption.
 
 ## Share memories between computers
 
@@ -62,7 +62,7 @@ one computer. Import a given document on one computer only, or its blocks
 can appear twice. Semantic search needs its model on every computer.
 
 Whoever can read the folder can read every shared memory, including retired
-text. On Unix Cortex creates a missing folder for its owner alone and leaves
+text that was not [erased](#erase-a-memory-for-good). On Unix Cortex creates a missing folder for its owner alone and leaves
 the permissions of an existing one. `sharing_error` means that the folder
 could not be read or written. Changes already reported as committed are
 kept and offered later.
@@ -457,6 +457,57 @@ A weight expresses retrieval preference only.
 loop. The prototype has no persistent recall traces, counterfactual replay,
 automatic learning, time-based eligibility or scheduled jobs. It does not
 interpret claims or infer permissions.
+
+## Erase a memory for good
+
+`remove` and `replace` keep the old text in the history. When something was
+recorded that must not be kept, such as a password, use `akasha-cortex erase`.
+
+`find` names every entry that holds a text or held it once. It does not
+answer the text.
+
+```json
+{ "find": "overnight" }
+```
+
+```json
+{ "version": 2, "items": [{ "id": "c", "current": true }] }
+```
+
+`ids` erases the entries it names.
+
+```json
+{ "ids": ["c"] }
+```
+
+```json
+{ "version": 3, "shared_files_left": 0 }
+```
+
+This removes every revision of these entries, the copy kept of an imported
+block, all cached vectors and what this computer wrote to the shared folder.
+It also works on a retired entry. Links of an erased memory are retired. An
+unknown ID fails with `missing_entry` and nothing is erased. An erasure
+cannot be undone, needs no `base`, and the ID can never be used again. The
+ID itself stays, as do IDs in the history of links.
+
+Every computer that shares the store erases the entry when it next runs
+Cortex, and an edit made there in the meantime does not bring it back.
+`shared_files_left` counts the files of other computers that can still hold
+it. Send the same request again to check. A version without `erase` only
+retires the entry and keeps its text, so update every computer.
+
+To keep what is still true, add a clean memory and
+[merge](#edit-during-a-dream) the other one into it, which moves the links.
+Then erase the old ID. Remove the text from a source document too, or a
+later import can bring it back.
+
+Cortex cannot reach backups, snapshots, earlier file versions that a
+synchronizing service keeps, a shared folder that is no longer set up,
+blocks a disk has not overwritten, or the transcripts of agents that read
+the text. A semantic search that was already running can put the vector of
+the text back into the cache, though not the text. Change a leaked password
+even after erasing it.
 
 ## Measure associations
 

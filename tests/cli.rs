@@ -172,7 +172,20 @@ fn documented_exchange_matches_the_executable() {
         .skip(1)
         .map(|block| serde_json::from_str(block.split_once("```").unwrap().0).unwrap())
         .collect();
-    let [create, cue, first, follow, second, pinned, edit] = examples.as_slice() else {
+    let [
+        create,
+        cue,
+        first,
+        follow,
+        second,
+        pinned,
+        edit,
+        find,
+        found,
+        erase,
+        erased,
+    ] = examples.as_slice()
+    else {
         panic!("update the documented exchange")
     };
     let dir = tempfile::tempdir().unwrap();
@@ -186,6 +199,8 @@ fn documented_exchange_matches_the_executable() {
         run(p, "recall", follow.clone(), false)["error"]["code"],
         "stale_version"
     );
+    assert_eq!(run(p, "erase", find.clone(), true), *found);
+    assert_eq!(run(p, "erase", erase.clone(), true), *erased);
 }
 
 #[test]

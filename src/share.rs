@@ -22,6 +22,7 @@ pub fn run(args: &[OsString]) -> Result<Value> {
         }
         _ => return Err("invalid_command"),
     }
+    root::finish_erasures(&mut store);
     let directory = store.shared_directory().map_err(storage_error)?;
     let version = store.version().map_err(storage_error)?;
     Ok(json!({"directory":directory,"version":version}))

@@ -82,8 +82,9 @@ edits. Reuse one recall stream to amortize indexing. Measure peak memory
 and startup before committing to a larger corpus.
 
 Retirement removes a record from current results. History and cached
-vectors can remain. There is no automatic decay, expiry, rollback,
-secure erasure or permission inheritance. Keep stores within one trust
+vectors can remain until the person [erases](spec/memory.md#erase-a-memory-for-good)
+the record. There is no automatic decay, expiry, rollback or permission
+inheritance. Keep stores within one trust
 domain. A source filter only narrows a result.
 
 ## How to judge a change
