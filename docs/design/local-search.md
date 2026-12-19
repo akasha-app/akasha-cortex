@@ -133,7 +133,7 @@ cargo test --locked --features local-search --test install model_installs_withou
 - The local SQLite cache keys passage vectors by the text, model and
   tokenizer hashes, encoder settings and pooling policy version. Unchanged texts can reuse
   vectors across revisions. Queries are never cached on disk. Old vectors
-  can remain after edits or retirement. Protect the cache like the graph.
+  can remain after edits or retirement. An [erasure](../spec/memory.md#erase-a-memory-for-good) empties the cache. Protect the cache like the graph.
   With all readers stopped it can be discarded and regenerated. Model
   loading, fingerprinting and query encoding still cost time on a warm run.
 - Semantic recall combines text and vector lists by summing [reciprocal ranks](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf)

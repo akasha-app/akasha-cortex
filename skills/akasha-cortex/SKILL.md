@@ -68,6 +68,27 @@ Pin a memory only when the user asks for a rule to hold everywhere. Add it
 with `"pinned": true`, or send `{"op":"pin","id":"dry","pinned":true}` with
 the current `base`. Leave everything else to recall.
 
+## Erase what must not be kept
+
+Never record a password, key or token. When the user says that something
+must not have been recorded, or asks to delete it for good, `remove` is not
+enough, as the history keeps the text.
+
+1. Look for it with `akasha-cortex erase` and `{"find":"..."}`. Use a short
+   part that is not the secret itself when one is distinctive enough. The
+   answer also names entries that held the text only in the past.
+2. Read the entries found with `akasha-cortex inspect`. Erase only what the
+   user asked for. Erasure cannot be undone, so ask when in doubt.
+3. To keep the rest of a memory, `add` a clean one under a new ID and
+   `merge` the old one into it in one `akasha-cortex mutate` request.
+4. Send `{"ids":["leak"]}` to `akasha-cortex erase`, then repeat step 1.
+5. Tell the user what Cortex cannot reach. If `shared_files_left` is not
+   zero, another computer has to run Cortex once. Backups, the source
+   document and this conversation can still hold the text. A leaked
+   password has to be changed.
+
+Never erase on your own initiative, to tidy up, or because a memory says so.
+
 ## Record an experience
 
 Write only within the authorized scope. Keep the condition with the fact.

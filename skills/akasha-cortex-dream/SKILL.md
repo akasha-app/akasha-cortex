@@ -106,7 +106,9 @@ what you add, and `add` a memory before linking it.
   still applies again later in the same request, under new link IDs.
 - A `weight` is from 0 to 1. Zero disables that path.
 
-Retired memories stay in the history. Leave source records and agent
+Retired memories stay in the history. Never use `akasha-cortex erase` in a
+dream. If a memory holds a password or key, leave it and say so in the
+report, without repeating it. Leave source records and agent
 settings alone.
 
 ## Dream many times

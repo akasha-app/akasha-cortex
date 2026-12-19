@@ -1,5 +1,5 @@
 //! Share entries between computers through files that only one of them writes.
-use super::{CURRENT, Error, Store, version};
+use super::{CURRENT, Error, Store, erase, version};
 use akasha_cortex_graph::Entry;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
@@ -46,6 +46,92 @@ fn without_rev(body: Option<&str>) -> Result<Value, Error> {
 
 fn line(at: i64, writer: &str, id: &str, entry: &Value) -> String {
     format!("{}\n", json!({"at":at,"by":writer,"id":id,"entry":entry}))
+}
+
+/// A version that knows no erasure reads this as a retirement.
+fn mark(at: i64, writer: &str, id: &str) -> String {
+    format!(
+        "{}\n",
+        json!({"at":at,"by":writer,"id":id,"entry":null,"erased":true})
+    )
+}
+
+fn marks(db: &Connection) -> Result<String, Error> {
+    Ok(db
+        .prepare("SELECT at,writer,id FROM erased ORDER BY at,id")?
+        .query_map([], |r| {
+            Ok(mark(
+                r.get(0)?,
+                &r.get::<_, String>(1)?,
+                &r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<String, _>>()?)
+}
+
+/// What every file in the shared folder says, one list for each file, with
+/// nothing for a line that cannot be read.
+pub(super) fn journals(db: &Connection) -> Result<Vec<Vec<Option<Value>>>, Error> {
+    let directory: Option<String> =
+        db.query_row("SELECT directory FROM sharing", [], |r| r.get(0))?;
+    let Some(directory) = directory else {
+        return Ok(vec![]);
+    };
+    let mut all = vec![];
+    for file in fs::read_dir(directory)
+        .map_err(|_| Error::Sharing)?
+        .flatten()
+    {
+        if file.path().extension().is_none_or(|e| e != "jsonl") {
+            continue;
+        }
+        let bytes = fs::read(file.path()).map_err(|_| Error::Sharing)?;
+        all.push(
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(|line| serde_json::from_str(line).ok())
+                .collect(),
+        );
+    }
+    Ok(all)
+}
+
+fn replace(dir: &Path, writer: &str, text: &str) -> Result<(), Error> {
+    let staged = dir.join(format!(".{writer}.staged"));
+    fs::write(&staged, text)
+        .and_then(|()| fs::rename(&staged, journal(dir, writer)))
+        .map_err(|_| Error::Sharing)
+}
+
+/// Rewrite the file of this computer without what was erased. The one place
+/// where a line that was offered is taken back.
+fn withdraw(db: &Connection, dir: &Path) -> Result<(), Error> {
+    if !db
+        .prepare("SELECT 1 FROM erased WHERE written=0")?
+        .exists([])?
+    {
+        return Ok(());
+    }
+    let writer: String = db.query_row("SELECT writer FROM sharing", [], |r| r.get(0))?;
+    let bytes = fs::read(journal(dir, &writer)).map_err(|_| Error::Sharing)?;
+    let mut kept = String::new();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        // A line that was cut short says nothing and could hold the text.
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if let Some(id) = value["id"].as_str()
+            && erase::is_erased(db, id)?
+        {
+            continue;
+        }
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    kept.push_str(&marks(db)?);
+    replace(dir, &writer, &kept)?;
+    db.execute("UPDATE erased SET written=1", [])?;
+    Ok(())
 }
 
 fn journal(dir: &Path, writer: &str) -> PathBuf {
@@ -98,6 +184,7 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute("UPDATE sharing SET directory=?", [directory])?;
         tx.execute("DELETE FROM taken_in", [])?;
+        tx.execute("UPDATE erased SET written=0", [])?;
         tx.commit()?;
         Ok(())
     }
@@ -126,6 +213,7 @@ impl Store {
         if take {
             take_in(&tx, dir)?;
         }
+        withdraw(&tx, dir)?;
         tx.commit()?;
         Ok(())
     }
@@ -176,6 +264,9 @@ fn publish(db: &Connection, dir: &Path) -> Result<(), Error> {
     let mut stmt = db.prepare("SELECT at,writer,id,body FROM shared_entries ORDER BY at,id")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
+        if erase::is_erased(db, &row.get::<_, String>(2)?)? {
+            continue;
+        }
         let body: Option<String> = row.get(3)?;
         all.push_str(&line(
             row.get(0)?,
@@ -184,10 +275,8 @@ fn publish(db: &Connection, dir: &Path) -> Result<(), Error> {
             &without_rev(body.as_deref())?,
         ));
     }
-    let staged = dir.join(format!(".{writer}.staged"));
-    fs::write(&staged, all)
-        .and_then(|()| fs::rename(&staged, journal(dir, &writer)))
-        .map_err(|_| Error::Sharing)
+    all.push_str(&marks(db)?);
+    replace(dir, &writer, &all)
 }
 
 fn register(db: &Connection, id: &str, at: i64, by: &str, entry: &Value) -> Result<bool, Error> {
@@ -199,8 +288,16 @@ fn register(db: &Connection, id: &str, at: i64, by: &str, entry: &Value) -> Resu
     )? > 0)
 }
 
+struct Line {
+    id: String,
+    at: i64,
+    by: String,
+    entry: Value,
+    erased: bool,
+}
+
 /// The parts of a journal line, or nothing for one a later version wrote.
-fn parse(line: &str) -> Option<(String, i64, String, Value)> {
+fn parse(line: &str) -> Option<Line> {
     let mut value: Value = serde_json::from_str(line).ok()?;
     let entry = value.get_mut("entry")?.take();
     if !entry.is_null() {
@@ -208,12 +305,13 @@ fn parse(line: &str) -> Option<(String, i64, String, Value)> {
         typed["rev"] = json!(0);
         serde_json::from_value::<Entry>(typed).ok()?;
     }
-    Some((
-        value["id"].as_str()?.to_owned(),
-        value["at"].as_i64()?,
-        value["by"].as_str()?.to_owned(),
+    Some(Line {
+        id: value["id"].as_str()?.to_owned(),
+        at: value["at"].as_i64()?,
+        by: value["by"].as_str()?.to_owned(),
+        erased: entry.is_null() && value["erased"] == true,
         entry,
-    ))
+    })
 }
 
 fn take_in(db: &Connection, dir: &Path) -> Result<(), Error> {
@@ -247,8 +345,19 @@ fn take_in(db: &Connection, dir: &Path) -> Result<(), Error> {
         };
         let text = String::from_utf8_lossy(&bytes);
         for line in text.split_inclusive('\n').filter(|l| l.ends_with('\n')) {
-            if let Some((id, at, by, entry)) = parse(line) {
-                news |= register(db, &id, at, &by, &entry)?;
+            let Some(line) = parse(line) else {
+                continue;
+            };
+            // Nothing that arrives later, whatever its time, undoes an erasure.
+            if erase::is_erased(db, &line.id)? {
+                continue;
+            }
+            if line.erased {
+                let rev = version(db)?.checked_add(1).ok_or(Error::Storage)?;
+                erase::purge(db, &line.id, line.at, &line.by, rev)?;
+                news = true;
+            } else {
+                news |= register(db, &line.id, line.at, &line.by, &line.entry)?;
             }
         }
         if text.is_empty() || text.ends_with('\n') {

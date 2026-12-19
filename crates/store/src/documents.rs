@@ -39,7 +39,10 @@ pub(super) fn current(db: &Connection, id: &str) -> Result<Option<Entry>, Error>
 }
 /// Let the blocks of a merged memory stand for the one that stays.
 pub(super) fn follow(db: &Connection, id: &str, into: &str) -> Result<(), Error> {
-    db.execute("UPDATE occurrences SET mid=?2 WHERE mid=?1", [id, into])?;
+    db.execute(
+        "UPDATE occurrences SET mid=?2, origin=coalesce(origin,mid) WHERE mid=?1",
+        [id, into],
+    )?;
     Ok(())
 }
 fn is_document(db: &Connection, source: &str) -> Result<bool, Error> {
@@ -120,16 +123,18 @@ impl Store {
         if n == 0 || doc.entries.len() != 2 * n - 1 {
             return Err(Error::Storage);
         }
-        let mut old = BTreeMap::<String, VecDeque<String>>::new();
+        let mut old = BTreeMap::<String, VecDeque<(String, Option<String>)>>::new();
         let mut affected = BTreeSet::new();
         {
             let mut stmt =
-                tx.prepare("SELECT mid,content FROM occurrences WHERE key=? ORDER BY slot")?;
+                tx.prepare("SELECT mid,content,origin FROM occurrences WHERE key=? ORDER BY slot")?;
             let mut rows = stmt.query([key])?;
             while let Some(r) = rows.next()? {
                 let mid: String = r.get(0)?;
                 affected.insert(mid.clone());
-                old.entry(r.get(1)?).or_default().push_back(mid);
+                old.entry(r.get(1)?)
+                    .or_default()
+                    .push_back((mid, r.get(2)?));
             }
         }
         tx.execute("DELETE FROM occurrences WHERE key=?", [key])?;
@@ -164,21 +169,21 @@ impl Store {
                     if new.contains_key(&id)
                         || current(&tx, &id)?.is_some_and(|e| e.data == entry.data)
                     {
-                        found = Some(id);
+                        found = Some((id, None));
                         break;
                     }
                 }
             }
-            let id = if let Some(id) = found {
-                id
+            let (id, origin) = if let Some(found) = found {
+                found
             } else {
                 let id = fresh(&tx, &slot, rev)?;
                 new.insert(id.clone(), entry.clone());
-                id
+                (id, None)
             };
             tx.execute(
-                "INSERT INTO occurrences VALUES(?,?,?,?)",
-                params![key, i as i64, id, text],
+                "INSERT INTO occurrences VALUES(?,?,?,?,?)",
+                params![key, i as i64, id, text, origin],
             )?;
             affected.insert(id.clone());
             chain.push(id);
