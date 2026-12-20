@@ -29,7 +29,7 @@ CLI views on replay. No extra model decisions are needed to score E.
 
 Prepare a fresh blind directory and judge as in the [base procedure](../README.md),
 using `./round init none` on **both** sides. In the blind directory set
-`AKASHA_DATA="$PWD/data"` and export it. Before collecting any decisions,
+`AKASHA_DIR="$PWD/data"` and export it. Before collecting any decisions,
 run `./round prepare lexical > views.json`, substituting the method from
 the table. The round helper automatically reads this file. Build the
 examples with `--features local-search` and supply the [local encoder](../../docs/design/local-search.md)
@@ -47,7 +47,7 @@ if [ "$arm" = E ]; then
   head -n 5 evaluation/none.jsonl
 else
   cat "evaluation/explore/$arm.jsonl"
-fi | (cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) > "$root/$arm.scores"
+fi | (cd "$root/judge" && AKASHA_DIR="$PWD/data" ./score replay) > "$root/$arm.scores"
 ```
 
 Expect twelve output lines per arm, one pair of retrieval profiles for

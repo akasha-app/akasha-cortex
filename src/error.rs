@@ -1,4 +1,3 @@
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// Messages are fixed sentences: one built from the request or the store could
@@ -7,10 +6,6 @@ const MESSAGES: &[(&str, &str)] = &[
     (
         "base_required",
         "this change needs the graph version it is based on",
-    ),
-    (
-        "batch_too_large",
-        "the batch made from the document is over the size limit",
     ),
     (
         "conflicting_changes",
@@ -31,14 +26,10 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     ("empty_batch", "the batch holds no changes"),
     ("empty_cue", "the cue is blank"),
-    (
-        "empty_document",
-        "the document holds no text to make a memory from",
-    ),
     ("empty_text", "the text of a memory is blank"),
     (
         "foreign_record",
-        "a memory of another record can only be changed by its own secretary",
+        "this comes from a reference, which is only read; add a memory of your own and link it to this one with the kind \"corrects\"",
     ),
     (
         "input_error",
@@ -59,22 +50,16 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "invalid_configuration",
-        "the data root or the list of other records cannot be used",
+        "AKASHA_DIR or the config.toml of Cortex is not as documented, or the folder it names for data is not there",
     ),
-    ("invalid_id", "an ID is blank or used twice in the batch"),
     (
-        "invalid_inputs",
-        "fragment needs at least one file and takes stdin only once",
+        "invalid_id",
+        "an ID is blank, too long, has a slash or is used twice in the batch",
     ),
     ("invalid_limit", "the limit must be from 1 through 1000"),
     (
         "invalid_model",
         "a model file is missing or differs from the expected one",
-    ),
-    ("invalid_path", "the file path is not valid UTF-8"),
-    (
-        "invalid_shared_directory",
-        "the shared folder must be an absolute path and not meet the folder for other records",
     ),
     ("invalid_weight", "a weight must be from 0 through 1"),
     (
@@ -98,14 +83,13 @@ const MESSAGES: &[(&str, &str)] = &[
     ("missing_memory", "the memory does not exist"),
     ("model_error", "the local model cannot be opened"),
     ("output_error", "the answer cannot be written"),
-    ("retired_id", "an added entry uses a retired ID"),
+    (
+        "retired_id",
+        "an added entry uses the ID of a memory that was retired or erased",
+    ),
     (
         "seed_too_large",
         "the starting memory does not fit in the answer",
-    ),
-    (
-        "sharing_error",
-        "the shared folder cannot be read or written; what was stored here is kept",
     ),
     (
         "skill_conflict",
@@ -115,72 +99,16 @@ const MESSAGES: &[(&str, &str)] = &[
         "stale_version",
         "the graph is no longer at the requested version",
     ),
+    (
+        "unreadable_memory",
+        "the file of this memory cannot be read, so it is not overwritten",
+    ),
     ("storage_error", "the store cannot be read or written"),
-    (
-        "unknown_record",
-        "no memories are read from a record of this name",
-    ),
-    (
-        "unreadable_record",
-        "the folder of the other record cannot be read",
-    ),
-    ("version_exhausted", "the graph cannot take another version"),
 ];
 
-#[derive(Debug)]
-pub struct Failure {
-    code: &'static str,
-    input: Option<usize>,
-}
-
-impl From<&'static str> for Failure {
-    fn from(code: &'static str) -> Self {
-        Self { code, input: None }
-    }
-}
-
-impl Failure {
-    pub fn at_input(code: &'static str, position: usize) -> Self {
-        Self {
-            code,
-            input: Some(position),
-        }
-    }
-
-    /// Reads a failure that the command feeding this one answered. Only the
-    /// code and the position survive, so a line cannot smuggle text through.
-    pub fn from_answer(line: &[u8]) -> Option<Self> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Answer {
-            error: Members,
-        }
-        #[derive(Deserialize)]
-        struct Members {
-            code: String,
-            input: Option<usize>,
-        }
-        let Answer { error } = serde_json::from_slice(line).ok()?;
-        let &(code, _) = MESSAGES.iter().find(|(code, _)| *code == error.code)?;
-        Some(Self {
-            code,
-            input: error.input,
-        })
-    }
-
-    pub fn to_response(&self) -> Value {
-        let message = MESSAGES
-            .iter()
-            .find(|(code, _)| *code == self.code)
-            .map(|(_, message)| *message);
-        debug_assert!(message.is_some(), "{} has no message", self.code);
-        let mut error = json!({
-            "code": self.code,
-            "message": message.unwrap_or("the command failed"),
-        });
-        if let Some(position) = self.input {
-            error["input"] = json!(position);
-        }
-        json!({ "error": error })
-    }
+pub fn response(code: &str) -> Value {
+    let message = MESSAGES.iter().find(|(known, _)| *known == code);
+    debug_assert!(message.is_some(), "{code} has no message");
+    let message = message.map_or("the command failed", |(_, message)| message);
+    json!({"error":{"code":code,"message":message}})
 }

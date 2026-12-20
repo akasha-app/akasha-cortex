@@ -35,13 +35,18 @@ insufficient evidence of a bad decision.
   the top five. **coverage** counts distinct returned IDs divided by 128.
   Report these separately. Changes in coverage have no preferred direction.
 
-The experiment withholds all case relations. The runner uses the Markdown
-fragmenter, assigns short IDs in paragraph order and omits document-order
-links. It imports one batch with lexical initialization. This removes
+The experiment withholds all case relations. The runner makes one memory of
+each paragraph and assigns short IDs in their order, without links. This removes
 order as a shortcut and leaves a fixed set of targets for scoring.
 Unjudged useful memories receive zero. Labels are subjective and were
 authored together with the corpus. The pattern cases measure access to
 examples, not whether a model can derive a sound generalization.
+
+The recorded runs called lexical started from links that Cortex suggested when
+it imported a document, up to v0.4.0. Later versions import nothing and start
+without links. Check out v0.4.0 to replay `trace.jsonl` and `continuation.jsonl` or to
+start a new run from such links. The commands for them below are those of that
+version, with `AKASHA_DATA` in place of `AKASHA_DIR`.
 
 ## Prepare independent stores
 
@@ -60,11 +65,11 @@ root=$(mktemp -d)
 for side in blind judge; do
   mkdir "$root/$side"
   cp target/release/akasha-cortex target/release/examples/round "$root/$side/"
-  (cd "$root/$side" && AKASHA_DATA="$PWD/data" ./round init) < evaluation/year.md
+  (cd "$root/$side" && AKASHA_DIR="$PWD/data" ./round init) < evaluation/year.md
 done
 cp evaluation/blind.md skills/akasha-cortex-dream/SKILL.md "$root/blind/"
 cp target/release/examples/score "$root/judge/"
-(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score) > "$root/before.jsonl"
+(cd "$root/judge" && AKASHA_DIR="$PWD/data" ./score) > "$root/before.jsonl"
 ```
 
 ## Record and score
@@ -83,7 +88,7 @@ case rankings, group means and the number of views. The first pair is the
 untouched baseline. Pure lexical rankings should stay fixed.
 
 ```sh
-(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) \
+(cd "$root/judge" && AKASHA_DIR="$PWD/data" ./score replay) \
   < "$root/blind/trace.jsonl" > "$root/results.jsonl"
 test "$(wc -l < "$root/results.jsonl")" -eq 22
 ```
@@ -101,7 +106,7 @@ Use the preparation steps above. On a fresh judge, substitute the included
 [synthetic trace](trace.jsonl) for the reviewer's output.
 
 ```sh
-(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) \
+(cd "$root/judge" && AKASHA_DIR="$PWD/data" ./score replay) \
   < evaluation/trace.jsonl > "$root/results.jsonl"
 ```
 
@@ -138,7 +143,7 @@ On another fresh lexical judge, replay both files as one trajectory.
 
 ```sh
 cat evaluation/trace.jsonl evaluation/continuation.jsonl | \
-  (cd "$root/judge" && AKASHA_DATA="$PWD/data" ./score replay) > "$root/extended.jsonl"
+  (cd "$root/judge" && AKASHA_DIR="$PWD/data" ./score replay) > "$root/extended.jsonl"
 ```
 
 | Views | Mean nDCG@5 | Recall@5 |  MRR@5 | Decision in five | Foil in five |
@@ -165,13 +170,13 @@ a performance estimate for dreams nor a theoretical upper bound.
 ## Compare starting graphs
 
 Use a new blind directory and judge for every condition. Replace
-`./round init` in the preparation step with `./round init none` or
-`./round init lexical`. For historical random and hybrid controls, start
+`./round init` in the preparation step with `./round init none` or, in the
+earlier version, `./round init lexical`. For historical random and hybrid controls, start
 with `none` and apply the corresponding frozen batch before replay.
 Use `random-initial.jsonl` in place of `hybrid-initial.jsonl` for random.
 
 ```sh
-(cd "$root/judge" && AKASHA_DATA="$PWD/data" ./akasha-cortex mutate) \
+(cd "$root/judge" && AKASHA_DIR="$PWD/data" ./akasha-cortex mutate) \
   < evaluation/hybrid-initial.jsonl
 ```
 
@@ -191,7 +196,7 @@ one reviewer session each and cannot establish a population effect.
 ### Initialization time
 
 To separate import cost from review time, emit the fixture once with
-`AKASHA_DATA="$PWD/data" ./round batch < year.md` in a prepared directory
+`AKASHA_DIR="$PWD/data" ./round batch < year.md` in a prepared directory
 with a copy of the document. Time the release binary on this batch with
 `./akasha-cortex mutate --connect METHOD`. Random and hybrid timings are historical.
 Use a fresh private data root each time. For the cached variant, copy

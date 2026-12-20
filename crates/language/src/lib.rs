@@ -136,8 +136,30 @@ fn cache(dir: &Path) -> Result<Connection> {
         return Err("unsafe cache".into());
     }
     let db = Connection::open(file)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL)")?;
+    // A deleted vector leaves the disk too: it says something about the text.
+    db.execute_batch(
+        "PRAGMA secure_delete=ON;
+         CREATE TABLE IF NOT EXISTS vectors(k BLOB PRIMARY KEY,v BLOB NOT NULL,text BLOB NOT NULL)",
+    )?;
     Ok(db)
+}
+
+fn text_hash(text: &str) -> Vec<u8> {
+    Sha256::digest(text.as_bytes()).to_vec()
+}
+
+/// Drop the vectors of these texts.
+pub fn forget(dir: &Path, texts: &[String]) -> Result<()> {
+    if !dir.join("embeddings.sqlite3").try_exists()? {
+        return Ok(());
+    }
+    let mut db = cache(dir)?;
+    let tx = db.transaction()?;
+    for text in texts {
+        tx.execute("DELETE FROM vectors WHERE text=?", [text_hash(text)])?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 mod centering;
@@ -151,6 +173,20 @@ pub struct Encoder {
     db: Connection,
     model: Sha256,
 }
+fn keep_only(db: &mut Connection, texts: &[&str]) -> Result<()> {
+    let wanted: std::collections::HashSet<_> = texts.iter().map(|t| text_hash(t)).collect();
+    let kept: Vec<Vec<u8>> = db
+        .prepare("SELECT DISTINCT text FROM vectors")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let tx = db.transaction()?;
+    for text in kept.iter().filter(|text| !wanted.contains(*text)) {
+        tx.execute("DELETE FROM vectors WHERE text=?", [text])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 impl Encoder {
     pub fn configured(dir: &Path) -> std::io::Result<bool> {
         if env::var_os("CORTEX_MODEL").is_some() {
@@ -281,22 +317,19 @@ impl Encoder {
             .remove(0);
         Ok(calibration.apply(text, raw))
     }
-    /// Fit on this snapshot only. The cache contains uncentered vectors. Each
-    /// part is cached in its own directory, so a part that has to go leaves
-    /// nothing behind.
-    pub fn index(&mut self, parts: &[(&Path, &[&str])]) -> Result<(Vec<Vec<f32>>, Centering)> {
-        let mut vectors = vec![];
-        for (dir, texts) in parts {
-            self.db = cache(dir)?;
-            vectors.extend(self.cached(texts, self.settings.center_languages)?);
-        }
+    /// Fit on this snapshot only. The cache contains uncentered vectors.
+    pub fn index(&mut self, texts: &[&str]) -> Result<(Vec<Vec<f32>>, Centering)> {
+        let mut vectors = self.cached(texts, self.settings.center_languages)?;
         let calibration = if self.settings.center_languages {
-            let texts: Vec<_> = parts.iter().flat_map(|(_, t)| t.iter().copied()).collect();
-            Centering::fit(&texts, &mut vectors)
+            Centering::fit(texts, &mut vectors)
         } else {
             Centering::default()
         };
         Ok((vectors, calibration))
+    }
+    /// Drop the vectors of every other text.
+    pub fn keep_only(&mut self, texts: &[&str]) -> Result<()> {
+        keep_only(&mut self.db, texts)
     }
     pub fn passages(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         self.cached(texts, false)
@@ -343,9 +376,12 @@ impl Encoder {
             let vectors =
                 self.encode_uncached(&prefixed.iter().map(String::as_str).collect::<Vec<_>>())?;
             let tx = self.db.transaction()?;
-            for ((i, key, _), v) in missing.into_iter().zip(vectors) {
+            for ((i, key, text), v) in missing.into_iter().zip(vectors) {
                 let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-                tx.execute("INSERT OR IGNORE INTO vectors VALUES(?,?)", [key, bytes])?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO vectors VALUES(?,?,?)",
+                    [key, bytes, text_hash(text)],
+                )?;
                 out[i] = v;
             }
             tx.commit()?;
@@ -420,6 +456,27 @@ mod tests {
         assert_eq!(width(&[-1, -1, 768]).unwrap(), 768);
         assert!(width(&[-1, 384]).is_err());
         assert!(width(&[-1, -1, -1]).is_err());
+    }
+
+    #[test]
+    fn vectors_stay_only_as_long_as_their_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = cache(dir.path()).unwrap();
+        for text in ["ink", "reed", "frost"] {
+            db.execute(
+                "INSERT INTO vectors VALUES(?,x'00',?)",
+                [text.as_bytes().to_vec(), text_hash(text)],
+            )
+            .unwrap();
+        }
+        let left = |db: &Connection| -> i64 {
+            db.query_row("SELECT count(*) FROM vectors", [], |r| r.get(0))
+                .unwrap()
+        };
+        keep_only(&mut db, &["ink", "reed"]).unwrap();
+        assert_eq!(left(&db), 2);
+        forget(dir.path(), &["ink".into(), "unknown".into()]).unwrap();
+        assert_eq!(left(&db), 1);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Share entries as one append-only file per computer
 
-Status: Accepted. Narrowed by
-[let only an erasure take back what was shared](20261220-let-only-an-erasure-take-back-what-was-shared.md).
+Status: Superseded by
+[keep each memory in a file of its own](20261220-keep-each-memory-in-a-file-of-its-own.md).
 
 ## Context
 

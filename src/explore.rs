@@ -1,5 +1,6 @@
-use crate::{Result, check_version, limit, records::Scope};
-use akasha_cortex_graph::Data;
+use crate::{Result, check_version, limit, report};
+use akasha_cortex_graph::{Data, fingerprint};
+use akasha_cortex_store::Access;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, hash_map::RandomState},
@@ -10,14 +11,12 @@ use std::{ffi::OsString, io::Read};
 #[derive(Default)]
 struct Query {
     from: Option<String>,
-    record: Option<String>,
-    own: bool,
     batch: bool,
     offset: Option<usize>,
     seed: Option<u64>,
     sources: Option<BTreeSet<String>>,
     limit: Option<usize>,
-    version: Option<i64>,
+    version: Option<String>,
 }
 
 fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
@@ -26,10 +25,6 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
     while let Some(flag) = args.next() {
         if flag == "--batch" && !q.batch {
             q.batch = true;
-            continue;
-        }
-        if flag == "--own" && !q.own {
-            q.own = true;
             continue;
         }
         let value = args.next().ok_or("malformed_request")?;
@@ -47,7 +42,6 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
                 q.seed = Some(string()?.parse().map_err(|_| "malformed_request")?)
             }
             Some("--from") if q.from.is_none() => q.from = Some(string()?.to_owned()),
-            Some("--record") if q.record.is_none() => q.record = Some(string()?.to_owned()),
             Some("--source") if file.is_none() => {
                 q.sources
                     .get_or_insert_with(BTreeSet::new)
@@ -57,16 +51,11 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             Some("--limit") if q.limit.is_none() => {
                 q.limit = Some(string()?.parse().map_err(|_| "invalid_limit")?)
             }
-            Some("--version") if q.version.is_none() => {
-                q.version = Some(string()?.parse().map_err(|_| "malformed_request")?)
-            }
+            Some("--version") if q.version.is_none() => q.version = Some(string()?.to_owned()),
             _ => return Err("malformed_request"),
         }
     }
-    if (q.own && q.record.is_some())
-        || (q.batch && q.from.is_some())
-        || (q.offset.is_some() && (!q.batch || q.seed.is_none()))
-    {
+    if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
         return Err("malformed_request");
     }
     if let Some(path) = file {
@@ -94,9 +83,7 @@ fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
     let mut used = BTreeSet::new();
     (0..u64::MAX)
         .map(|i| {
-            let hash = akasha_cortex_fragment::fingerprint(
-                format!("{}:start", seed.wrapping_add(i)).as_bytes(),
-            );
+            let hash = fingerprint(format!("{}:start", seed.wrapping_add(i)).as_bytes());
             (u64::from_str_radix(&hash[..16], 16).unwrap() % size as u64) as usize
         })
         .filter(|&i| used.insert(i))
@@ -108,27 +95,21 @@ fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
 pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let q = parse(args)?;
     let n = limit(q.limit.or(Some(6)))?;
-    let (store, records) = crate::root::open()?;
-    let scope = match &q.record {
-        Some(name) => Scope::Named(name),
-        None if q.own => Scope::Own,
-        None => Scope::All,
-    };
-    let mut view = records.view(&store, scope)?;
-    check_version(&view.graphs[0], q.version)?;
+    let store = crate::root::open(Access::Read)?;
+    // What comes from a reference cannot be reorganized, so it is not shown.
+    let mut graph = store.own();
+    check_version(&graph, q.version.as_deref())?;
     if let Some(keys) = q.sources {
-        for graph in &mut view.graphs {
-            graph.restrict(&keys);
-        }
+        graph.restrict(&keys);
     }
-    let mut out = json!({"version":view.graphs[0].version,"items":[],"links":[],"limited":false});
-    records.report(scope, &mut out);
-    let docs = akasha_cortex_recall::search::Corpus::new(&view.graphs);
+    let mut out = json!({"version":graph.version,"items":[],"links":[],"limited":false});
+    report(&store, &mut out);
+    let docs = akasha_cortex_recall::search::Corpus::new(&graph);
     let state = RandomState::new();
     let draw = |label: &str| match q.seed {
         None => state.hash_one(label),
         Some(seed) => {
-            let hash = akasha_cortex_fragment::fingerprint(format!("{seed}:{label}").as_bytes());
+            let hash = fingerprint(format!("{seed}:{label}").as_bytes());
             u64::from_str_radix(&hash[..16], 16).unwrap()
         }
     };
@@ -140,7 +121,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         )
     } else {
         vec![match q.from {
-            Some(id) => docs.position((0, &id)).ok_or("missing_memory")?,
+            Some(id) => docs.position(&id).ok_or("missing_memory")?,
             None => {
                 if docs.texts.is_empty() {
                     return Ok(out);
@@ -158,7 +139,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         return Err("local_search_disabled");
         #[cfg(feature = "local-search")]
         {
-            let (vectors, _) = crate::search::encode(&mut None, &view, &docs)?;
+            let (vectors, _) = crate::search::encode(&mut None, &docs)?;
             seeds
                 .iter()
                 .map(|&seed| docs.ranked_neighborhood(seed, vectors.rank(vectors.get(seed)), cap))
@@ -200,18 +181,17 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let mut visible = BTreeSet::new();
     let budget = if q.batch { 10 * MAX_BYTES } else { MAX_BYTES };
     let mut remaining = budget.saturating_sub(out.to_string().len() + 1);
-    for (i, (key, edges)) in neighbors.into_iter().enumerate() {
+    for (i, (id, edges)) in neighbors.into_iter().enumerate() {
         if !q.batch && i == n {
             out["limited"] = json!(true);
             break;
         }
-        let (graph, id) = key;
-        let entry = &view.graphs[graph].entries[id];
+        let entry = &graph.entries[id];
         let Data::Memory { text } = &entry.data else {
             unreachable!()
         };
         let end = text.floor_char_boundary(PREVIEW);
-        let mut item = json!({"id":id,"rev":entry.rev,"type":"memory","text":&text[..end]});
+        let mut item = json!({"id":id,"type":"memory","text":&text[..end]});
         if let Some(source) = &entry.source {
             item["source"] = json!(source)
         }
@@ -221,7 +201,9 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         if entry.pinned {
             item["pinned"] = json!(true)
         }
-        view.mark(graph, &mut item);
+        if let Some(original) = &entry.copy_of {
+            item["copy_of"] = json!(original)
+        }
         if end < text.len() {
             item["truncated"] = json!(true);
             out["limited"] = json!(true)
@@ -234,12 +216,11 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
             break;
         }
         if q.batch {
-            visible.insert(key);
+            visible.insert(id);
         }
         for edge in edges {
-            let mut link = json!(view.graphs[graph].entries[edge]);
+            let mut link = json!(graph.entries[edge]);
             link["id"] = json!(edge);
-            view.mark(graph, &mut link);
             if !append(&mut out["links"], link, &mut remaining) {
                 out["limited"] = json!(true);
                 break;
@@ -247,19 +228,13 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         }
     }
     if q.batch {
-        let entries = view
-            .graphs
-            .iter()
-            .enumerate()
-            .flat_map(|(graph, g)| g.entries.iter().map(move |(id, entry)| (graph, id, entry)));
-        for (graph, id, entry) in entries {
+        for (id, entry) in &graph.entries {
             if let Data::Link { from, to, .. } = &entry.data
-                && visible.contains(&(graph, from.as_str()))
-                && visible.contains(&(graph, to.as_str()))
+                && visible.contains(from.as_str())
+                && visible.contains(to.as_str())
             {
                 let mut link = json!(entry);
                 link["id"] = json!(id);
-                view.mark(graph, &mut link);
                 if !append(&mut out["links"], link, &mut remaining) {
                     out["limited"] = json!(true);
                     break;

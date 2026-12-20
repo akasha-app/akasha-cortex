@@ -50,13 +50,13 @@ matters. It cannot detect the change by itself or authorize a message.
 
 Senses collects observations. Archive keeps human-readable records.
 Cortex stores machine-oriented fragments and directed links under the
-[shared data root](spec/memory.md#one-local-store). The caller decides
+[folder of Cortex](spec/memory.md#where-memories-are-kept). The caller decides
 what to admit, checks current evidence, and owns any action. Cortex
 does not watch sessions, run an agent or send data to a model service.
 
-A person can have several secretaries, each with a store of its own. One of
-them can be allowed to [read the memories](spec/memory.md#read-the-memories-of-another-secretary)
-of another. It can never change them, and nothing it knows goes back.
+A person can have several secretaries, each with memories of its own. One of
+them can be allowed to [read those](spec/memory.md#references) of another. It
+can never change them, and nothing it knows goes back.
 
 ## What changes with experience
 
@@ -77,16 +77,14 @@ and verify the source. Similar vectors alone cannot establish identity.
 
 ## Storage and limits
 
-SQLite provides atomic batches, revision checks and local inspection.
-A server would add deployment work for one trust domain. A key-value
-store would need separate indexes for history and source filters.
-A graph database becomes worth measuring if multi-hop traversals dominate.
-The process loads the current graph for recall, exploration and general
-edits. Reuse one recall stream to amortize indexing. Measure peak memory
-and startup before committing to a larger corpus.
+Every memory is [a file of its own](adr/20261220-keep-each-memory-in-a-file-of-its-own.md),
+so that a service which synchronizes folders can carry them between computers and
+another Cortex can read them. The process reads all of them for every command.
+Reuse one recall stream to amortize that. Measure the time and memory before
+committing to a much larger corpus.
 
-Retirement removes a record from current results. History and cached
-vectors can remain until the person [erases](spec/memory.md#erase-a-memory-for-good)
+Retirement removes a record from current results. Its text
+remains until the person [erases](spec/memory.md#erase-a-memory-for-good)
 the record. There is no automatic decay, expiry, rollback or permission
 inheritance. Keep stores within one trust
 domain. A source filter only narrows a result.

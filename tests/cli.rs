@@ -25,7 +25,7 @@ fn compare_rank_changes_without_disclosing_text() {
 fn run(root: &Path, cmd: &str, input: Value, ok: bool) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .arg(cmd)
-        .env("AKASHA_DATA", root)
+        .env("AKASHA_DIR", root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -43,6 +43,10 @@ fn run(root: &Path, cmd: &str, input: Value, ok: bool) -> Value {
     assert_eq!(output.status.success(), ok, "{result}");
     result
 }
+/// The version a change or a further page is based on.
+fn now(root: &Path) -> Value {
+    run(root, "inspect", json!({"ids":[]}), true)["version"].clone()
+}
 #[test]
 fn dream_can_scan_every_record_and_repair_a_miss() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,14 +60,13 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
  {"op":"add","id":"c","text":"Isolated"}]}),
         true,
     );
-    assert_eq!(result["version"], 1);
-    assert!(path.join("cortex/graph.sqlite3").is_file());
+    assert_eq!(result["version"], now(path));
     let first = run(path, "inspect", json!({"limit":2}), true);
     assert_eq!(first["next"], "b");
     let rest = run(
         path,
         "inspect",
-        json!({"after":first["next"],"version":1}),
+        json!({"after":first["next"],"version":now(path)}),
         true,
     );
     assert_eq!(rest["items"][0]["id"], "c");
@@ -78,13 +81,18 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
     run(
         path,
         "mutate",
-        json!({"base":1,"changes":[{"op":"link","id":"l","from":"a","to":"b"}]}),
+        json!({"base":now(path),"changes":[{"op":"link","id":"l","from":"a","to":"b"}]}),
         true,
     );
     let recalled = run(path, "recall", q.clone(), true);
     assert_eq!(recalled["items"][1]["via"]["link"], "l");
     assert_eq!(
-        run(path, "recall", json!({"from":"a","version":2}), true)["items"][0]["id"],
+        run(
+            path,
+            "recall",
+            json!({"from":"a","version":now(path)}),
+            true
+        )["items"][0]["id"],
         "b"
     );
     assert_eq!(
@@ -92,18 +100,20 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
         "l"
     );
     assert_eq!(
-        run(path, "inspect", json!({"version":1,"after":"b"}), false)["error"]["code"],
+        run(
+            path,
+            "inspect",
+            json!({"version":first["version"],"after":"b"}),
+            false
+        )["error"]["code"],
         "stale_version"
     );
     run(
         path,
         "mutate",
-        json!({"base":2,"changes":[{"op":"remove","id":"l"}]}),
+        json!({"base":now(path),"changes":[{"op":"remove","id":"l"}]}),
         true,
     );
-    let history = run(path, "inspect", json!({"history":"l"}), true);
-    assert_eq!(history["items"].as_array().unwrap().len(), 2);
-    assert!(history["items"][1]["entry"].is_null());
     assert_eq!(
         run(path, "recall", q, true)["items"]
             .as_array()
@@ -116,7 +126,7 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
 fn errors_are_atomic_and_do_not_echo_payloads() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
-    let invalid = json!({"changes":[{"op":"add","id":"a","text":"sample"},{"op":"remove","id":"missing"}],"base":0});
+    let invalid = json!({"changes":[{"op":"add","id":"a","text":"sample"},{"op":"remove","id":"missing"}],"base":now(p)});
     assert_eq!(
         run(p, "mutate", invalid, false)["error"]["code"],
         "missing_entry"
@@ -140,7 +150,7 @@ fn only_objects_can_reach_mutation() {
     run(dir.path(), "mutate", positional, false);
 }
 #[test]
-fn a_late_storage_conflict_rolls_back_the_entire_batch() {
+fn a_retired_id_refuses_the_entire_batch() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
     run(
@@ -152,7 +162,7 @@ fn a_late_storage_conflict_rolls_back_the_entire_batch() {
     run(
         p,
         "mutate",
-        json!({"base":1,"changes":[{"op":"remove","id":"z"}]}),
+        json!({"base":now(p),"changes":[{"op":"remove","id":"z"}]}),
         true,
     );
     let batch = json!({"changes":[{"op":"add","id":"a","text":"first"},{"op":"add","id":"z","text":"second"}]});
@@ -161,7 +171,6 @@ fn a_late_storage_conflict_rolls_back_the_entire_batch() {
         "retired_id"
     );
     let scan = run(p, "inspect", json!({}), true);
-    assert_eq!(scan["version"], 2);
     assert_eq!(scan["items"], json!([]));
 }
 
@@ -190,17 +199,29 @@ fn documented_exchange_matches_the_executable() {
     };
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
-    assert_eq!(run(p, "mutate", create.clone(), true), json!({"version":1}));
-    assert_eq!(run(p, "recall", cue.clone(), true), *first);
-    assert_eq!(run(p, "recall", follow.clone(), true), *second);
+    // The document shows invented versions. Put the real one in their place.
+    let shown = |documented: &Value, example: &Value, real: &Value| -> Value {
+        let text = example.to_string();
+        let version = documented["version"].to_string();
+        serde_json::from_str(&text.replace(&version, &real.to_string())).unwrap()
+    };
+    let version = run(p, "mutate", create.clone(), true)["version"].clone();
+    let before = |example: &Value| shown(first, example, &version);
+    assert_eq!(run(p, "recall", cue.clone(), true), before(first));
+    let follow = before(follow);
+    assert_eq!(run(p, "recall", follow.clone(), true), before(second));
     assert_eq!(run(p, "inspect", pinned.clone(), true)["items"], json!([]));
-    assert_eq!(run(p, "mutate", edit.clone(), true), json!({"version":2}));
+    let version = run(p, "mutate", before(edit), true)["version"].clone();
     assert_eq!(
-        run(p, "recall", follow.clone(), false)["error"]["code"],
+        run(p, "recall", follow, false)["error"]["code"],
         "stale_version"
     );
-    assert_eq!(run(p, "erase", find.clone(), true), *found);
-    assert_eq!(run(p, "erase", erase.clone(), true), *erased);
+    assert_eq!(
+        run(p, "erase", find.clone(), true),
+        shown(found, found, &version)
+    );
+    let gone = run(p, "erase", erase.clone(), true);
+    assert_eq!(gone, shown(erased, erased, &gone["version"]));
 }
 
 #[test]
@@ -222,6 +243,12 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
     };
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
+    let current = |request: &Value, field: &str| {
+        let mut request = request.clone();
+        assert!(request[field].is_string());
+        request[field] = now(p);
+        request
+    };
     run(
         p,
         "mutate",
@@ -234,17 +261,19 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
         run(p, "recall", cue.clone(), true)["items"][0]["id"],
         "proof"
     );
-    assert_eq!(run(p, "recall", follow.clone(), true)["items"], json!([]));
+    assert_eq!(
+        run(p, "recall", current(follow, "version"), true)["items"],
+        json!([])
+    );
     assert_eq!(run(p, "inspect", pinned.clone(), true)["items"], json!([]));
     run(p, "mutate", record.clone(), true);
     let query = json!({"from":"show","exclude":["proof"]});
     let before = run(p, "recall", query.clone(), true);
     assert!(before["items"][0]["via"]["term"].is_string());
-    run(p, "mutate", repair.clone(), true);
+    run(p, "mutate", current(repair, "base"), true);
     let after = run(p, "recall", query, true);
     assert_eq!(after["items"][0]["via"]["link"], "show-dry");
     assert_eq!(after["items"][0]["id"], "dry");
-    assert_eq!(after["items"][0]["rev"], 2);
     run(
         p,
         "mutate",
@@ -253,7 +282,7 @@ fn skill_examples_change_the_path_without_rewriting_the_memory() {
  {"op":"link","id":"proof-dry","from":"proof","to":"dry-again"}]}),
         true,
     );
-    run(p, "mutate", tidy.clone(), true);
+    run(p, "mutate", current(tidy, "base"), true);
     let kept = run(p, "inspect", json!({"incident":"dry"}), true);
     assert_eq!(
         kept["items"]
@@ -303,30 +332,6 @@ fn inspect_filters_before_counting_or_projecting() {
         )["groups"],
         json!({"memory":2,"link":2})
     );
-    run(
-        p,
-        "mutate",
-        json!({"base":1,"changes":[{"op":"remove","id":"l"},{"op":"add","text":"spruce","id":"c"}]}),
-        true,
-    );
-    assert_eq!(
-        run(
-            p,
-            "inspect",
-            json!({"since":1,"type":"memory","fields":["id"]}),
-            true
-        )["items"],
-        json!([{"id":"c"}])
-    );
-    assert_eq!(
-        run(
-            p,
-            "inspect",
-            json!({"since":1,"changes":true,"fields":["id","type"]}),
-            true
-        )["items"],
-        json!([{"id":"c","type":"memory"},{"id":"l","type":"retired"}])
-    );
     assert_eq!(
         run(
             p,
@@ -351,7 +356,7 @@ fn reject_redirected_store() {
 fn lines(p: &Path, cmd: &str, qs: Vec<Value>) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .arg(cmd)
-        .env("AKASHA_DATA", p)
+        .env("AKASHA_DIR", p)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -455,7 +460,7 @@ fn recall_with_local_resources() {
 }
 fn explore(p: &Path, args: &[&str], ok: bool) -> Value {
     let o = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
-        .env("AKASHA_DATA", p)
+        .env("AKASHA_DIR", p)
         .arg("explore")
         .args(args)
         .output()
@@ -471,7 +476,7 @@ fn explore_mixes_incident_edges_and_unconnected_hits_in_scope() {
     let empty = explore(p, &[], true);
     assert_eq!(
         empty,
-        json!({"version":0,"items":[],"links":[],"limited":false})
+        json!({"version":now(p),"items":[],"links":[],"limited":false})
     );
     run(
         p,
@@ -497,11 +502,11 @@ fn explore_mixes_incident_edges_and_unconnected_hits_in_scope() {
             "--limit",
             "3",
             "--version",
-            "1",
+            now(p).as_str().unwrap(),
         ],
         true,
     );
-    assert_eq!(r["version"], 1);
+    assert_eq!(r["version"], now(p));
     assert_eq!(r["limited"], false);
     assert_eq!(
         r["items"]
@@ -610,9 +615,8 @@ fn repeated_explore_observes_new_edges_without_replaying_the_previous_pass() {
         true,
     );
     let third = explore(p, &["--from", "dry", "--source", "paper"], true);
-    assert_eq!(third["version"], 3);
     assert_eq!(third["links"][0]["weight"], 0.0);
-    assert_eq!(third["items"][0]["rev"], 1);
+    assert_eq!(third["items"][0], second["items"][0]);
 }
 #[test]
 fn dream_checkpoints_surface_both_recoveries_and_regressions() {
@@ -657,7 +661,7 @@ fn dream_checkpoints_surface_both_recoveries_and_regressions() {
     run(
         p,
         "mutate",
-        json!({"base":1,"changes":[{"op":"link","id":"broad","from":"job","to":"dry"}]}),
+        json!({"base":now(p),"changes":[{"op":"link","id":"broad","from":"job","to":"dry"}]}),
         true,
     );
     let broad = evaluate();
@@ -665,7 +669,7 @@ fn dream_checkpoints_surface_both_recoveries_and_regressions() {
     run(
         p,
         "mutate",
-        json!({"base":2,"changes":[
+        json!({"base":now(p),"changes":[
         {"op":"remove","id":"broad"},
         {"op":"add","id":"handover","text":"Frost dispatch"},
         {"op":"link","id":"specific","from":"handover","to":"dry"}
@@ -705,7 +709,7 @@ fn structure_distinguishes_selective_routes_from_a_shared_hub() {
     run(
         p,
         "mutate",
-        json!({"base":1,"changes":[{"op":"weight","id":"bx","weight":0.1},{"op":"weight","id":"by","weight":0.9}]}),
+        json!({"base":now(p),"changes":[{"op":"weight","id":"bx","weight":0.1},{"op":"weight","id":"by","weight":0.9}]}),
         true,
     );
     let r = run(p, "inspect", q, true);
@@ -755,7 +759,6 @@ fn joint_exploration_is_scoped_repeatable_and_includes_cross_links() {
     assert_eq!(all["items"].as_array().unwrap().len(), 13);
     assert_eq!(all["links"].as_array().unwrap().len(), 1);
     assert_eq!(all["links"][0]["id"], "edge");
-    assert_eq!(all["version"], 1);
     for bad in [
         vec!["--batch", "--from", "n1"],
         vec!["--offset", "1"],
@@ -825,7 +828,7 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
 #[test]
 fn version_does_not_require_a_store() {
     let output = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
-        .env("AKASHA_DATA", "relative")
+        .env("AKASHA_DIR", "relative")
         .arg("--version")
         .output()
         .unwrap();
@@ -840,10 +843,12 @@ fn version_does_not_require_a_store() {
 #[test]
 fn installed_model_is_detected_without_a_runtime_path() {
     let d = tempfile::tempdir().unwrap();
-    let model = d.path().join("cortex/models/multilingual-e5-small-int8");
+    let model = d
+        .path()
+        .join("cortex/cache/models/multilingual-e5-small-int8");
     let query = || {
         let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
-            .env("AKASHA_DATA", d.path())
+            .env("AKASHA_DIR", d.path())
             .env_remove("CORTEX_MODEL")
             .env_remove("ORT_DYLIB_PATH")
             .env_remove("CORTEX_IPADIC")
@@ -898,7 +903,7 @@ fn pinned_memories_are_read_without_a_cue() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[{"op":"pin","id":"rule","pinned":false},{"op":"pin","id":"dry","pinned":true}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"pin","id":"rule","pinned":false},{"op":"pin","id":"dry","pinned":true}]}),
         true,
     );
     assert_eq!(pinned(json!(["id"])), json!([{"id":"dry"}]));
@@ -918,7 +923,7 @@ fn correcting_a_pinned_memory_keeps_it_pinned() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[{"op":"replace","id":"rule","text":"Answer in one line."}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"replace","id":"rule","text":"Answer in one line."}]}),
         true,
     );
     let read = run(d.path(), "inspect", json!({"pinned":true}), true);
@@ -926,7 +931,7 @@ fn correcting_a_pinned_memory_keeps_it_pinned() {
     run(
         d.path(),
         "mutate",
-        json!({"base":2,"changes":[{"op":"replace","id":"rule","text":"Whatever.","pinned":false}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"replace","id":"rule","text":"Whatever.","pinned":false}]}),
         true,
     );
     let read = run(d.path(), "inspect", json!({"pinned":true}), true);
@@ -949,7 +954,7 @@ fn only_a_current_memory_can_be_pinned() {
         let failed = run(
             d.path(),
             "mutate",
-            json!({"base":1,"changes":[{"op":"pin","id":id,"pinned":true}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"pin","id":id,"pinned":true}]}),
             false,
         );
         assert_eq!(failed["error"]["code"], "missing_memory");
@@ -998,12 +1003,12 @@ fn rewording_a_memory_keeps_its_source_pin_and_links() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[{"op":"reword","id":"dry","text":"Reed stock needs overnight drying."}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"reword","id":"dry","text":"Reed stock needs overnight drying."}]}),
         true,
     );
     assert_eq!(
         run(d.path(), "inspect", json!({"id":"dry"}), true)["items"],
-        json!([{"id":"dry","rev":2,"type":"memory","source":"s1","pinned":true,
+        json!([{"id":"dry","type":"memory","source":"s1","pinned":true,
  "text":"Reed stock needs overnight drying."}])
     );
     assert_eq!(links(), before);
@@ -1029,7 +1034,7 @@ fn merging_a_duplicate_moves_its_links_to_the_memory_that_stays() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
         true,
     );
     assert_eq!(
@@ -1045,8 +1050,8 @@ fn merging_a_duplicate_moves_its_links_to_the_memory_that_stays() {
     assert_eq!(
         run(d.path(), "inspect", json!({"type":"link"}), true)["items"],
         json!([
- {"id":"in","rev":2,"type":"link","from":"show","to":"dry","kind":"related","weight":0.5},
- {"id":"out","rev":2,"type":"link","from":"dry","to":"ship","kind":"affects","weight":1.0}])
+ {"id":"in","type":"link","from":"show","to":"dry","kind":"related","weight":0.5},
+ {"id":"out","type":"link","from":"dry","to":"ship","kind":"affects","weight":1.0}])
     );
 }
 
@@ -1069,7 +1074,7 @@ fn merging_keeps_the_stronger_of_two_equal_links() {
         run(
             d.path(),
             "mutate",
-            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
             true,
         );
         let links = run(
@@ -1110,7 +1115,7 @@ fn merging_keeps_the_sources_of_both_memories() {
         run(
             d.path(),
             "mutate",
-            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"copy","into":"dry"}]}),
             true,
         );
         let entry = run(d.path(), "inspect", json!({"id":"dry"}), true)["items"][0].clone();
@@ -1140,7 +1145,7 @@ fn a_link_that_stands_for_two_is_found_from_the_source_of_either() {
         run(
             d.path(),
             "mutate",
-            json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"keep"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"copy","into":"keep"}]}),
             true,
         );
         for scope in ["s1", "s2"] {
@@ -1175,7 +1180,12 @@ fn several_duplicates_can_be_merged_in_one_batch() {
  {"op":"link","id":"lb","from":"show","to":"b","weight":0.9}]}),
             true,
         );
-        run(d.path(), "mutate", json!({"base":1,"changes":merges}), true);
+        run(
+            d.path(),
+            "mutate",
+            json!({"base":now(d.path()),"changes":merges}),
+            true,
+        );
         assert_eq!(
             run(
                 d.path(),
@@ -1202,7 +1212,7 @@ fn merging_never_loses_a_pin() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[{"op":"merge","id":"copy","into":"rule"}]}),
+        json!({"base":now(d.path()),"changes":[{"op":"merge","id":"copy","into":"rule"}]}),
         true,
     );
     let pinned = run(d.path(), "inspect", json!({"pinned":true}), true);
@@ -1225,7 +1235,7 @@ fn the_memory_that_stays_can_take_in_what_the_duplicate_knew() {
     run(
         d.path(),
         "mutate",
-        json!({"base":1,"changes":[
+        json!({"base":now(d.path()),"changes":[
  {"op":"reword","id":"dry","text":"Reed dries overnight once coated."},
  {"op":"merge","id":"copy","into":"dry"}]}),
         true,
@@ -1260,36 +1270,36 @@ fn reword_and_merge_refuse_what_they_cannot_do_safely() {
             "base_required",
         ),
         (
-            json!({"base":1,"changes":[{"op":"reword","id":"a","text":" "}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"reword","id":"a","text":" "}]}),
             "empty_text",
         ),
         (
-            json!({"base":1,"changes":[{"op":"reword","id":"l","text":"Ink"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"reword","id":"l","text":"Ink"}]}),
             "missing_memory",
         ),
         (
-            json!({"base":1,"changes":[{"op":"merge","id":"l","into":"a"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"l","into":"a"}]}),
             "missing_memory",
         ),
         (
-            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"l"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"a","into":"l"}]}),
             "missing_memory",
         ),
         (
-            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"gone"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"a","into":"gone"}]}),
             "missing_memory",
         ),
         (
-            json!({"base":1,"changes":[{"op":"merge","id":"a","into":"a"}]}),
+            json!({"base":now(d.path()),"changes":[{"op":"merge","id":"a","into":"a"}]}),
             "conflicting_changes",
         ),
         (
-            json!({"base":1,"changes":[
+            json!({"base":now(d.path()),"changes":[
  {"op":"weight","id":"l","weight":0.5},{"op":"merge","id":"a","into":"b"}]}),
             "conflicting_changes",
         ),
         (
-            json!({"base":1,"changes":[
+            json!({"base":now(d.path()),"changes":[
  {"op":"reword","id":"a","text":"Ink"},{"op":"merge","id":"a","into":"b"}]}),
             "invalid_id",
         ),
@@ -1298,5 +1308,5 @@ fn reword_and_merge_refuse_what_they_cannot_do_safely() {
         assert_eq!(failed["error"]["code"], code, "{request}");
     }
     let count = run(d.path(), "inspect", json!({"aggregate":"count"}), true);
-    assert_eq!(count, json!({"version":1,"count":3}));
+    assert_eq!(count, json!({"version":now(d.path()),"count":3}));
 }

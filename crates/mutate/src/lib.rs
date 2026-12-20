@@ -7,9 +7,7 @@ use std::collections::BTreeSet;
 #[serde(deny_unknown_fields)]
 pub struct Batch {
     pub key: Option<String>,
-    pub base: Option<i64>,
-    /// The record the batch is for. The caller knows which one is its own.
-    pub record: Option<String>,
+    pub base: Option<String>,
     pub changes: Vec<Change>,
 }
 
@@ -73,27 +71,31 @@ impl Change {
 }
 
 impl Batch {
-    /// Every ID the batch names, changed or only referred to.
-    pub fn ids(&self) -> impl Iterator<Item = &str> {
-        self.changes.iter().flat_map(|change| {
-            let ends = match change {
-                Change::Link { from, to, .. } => [Some(from), Some(to)],
-                Change::Merge { into, .. } => [Some(into), None],
-                _ => [None, None],
-            };
-            std::iter::once(change.id()).chain(ends.into_iter().flatten().map(String::as_str))
-        })
-    }
-
-    /// Each retired duplicate with the memory that stands for it, in order.
-    pub fn merges(&self) -> Vec<(String, String)> {
-        self.changes
+    /// Whether the batch only adds memories and the links that lead from them.
+    /// Such a batch says everything about itself, so it can be repeated.
+    pub fn stands_alone(&self) -> bool {
+        let added: BTreeSet<&str> = self
+            .changes
             .iter()
             .filter_map(|change| match change {
-                Change::Merge { id, into } => Some((id.clone(), into.clone())),
+                Change::Add { id, .. } => Some(id.as_str()),
                 _ => None,
             })
-            .collect()
+            .collect();
+        !added.is_empty()
+            && self.changes.iter().all(|change| match change {
+                Change::Add { .. } => true,
+                Change::Link { from, .. } => added.contains(from.as_str()),
+                _ => false,
+            })
+    }
+
+    /// Leave only the memories that are not known yet, with their links.
+    pub fn keep_unknown(&mut self, known: impl Fn(&str) -> bool) {
+        self.changes.retain(|change| match change {
+            Change::Link { from, .. } => !known(from),
+            change => !known(change.id()),
+        });
     }
 }
 
@@ -107,14 +109,14 @@ fn checked_weight(weight: f64) -> Result<f64, &'static str> {
 fn retire_links(
     g: &mut Graph,
     id: &str,
-    rev: i64,
+    edited: &BTreeSet<String>,
     retired: &mut BTreeSet<String>,
 ) -> Result<(), &'static str> {
-    for (key, link) in g.entries.extract_if(
+    for (key, _) in g.entries.extract_if(
         ..,
         |_, e| matches!(&e.data, Data::Link {from,to,..} if from == id || to == id),
     ) {
-        if link.rev == rev {
+        if edited.contains(&key) {
             return Err("conflicting_changes");
         }
         retired.insert(key);
@@ -152,7 +154,6 @@ fn merge(
     g: &mut Graph,
     id: &str,
     into: &str,
-    rev: i64,
     edited: &BTreeSet<String>,
     retired: &mut BTreeSet<String>,
 ) -> Result<(), &'static str> {
@@ -161,12 +162,8 @@ fn merge(
     }
     let duplicate = memory(g, id)?.clone();
     let kept = memory(g, into)?;
-    let before = kept.clone();
     kept.pinned |= duplicate.pinned;
     take_sources(kept, &duplicate);
-    if *kept != before {
-        kept.rev = rev;
-    }
     g.entries.remove(id);
     let own: Vec<String> = g.incident(into).map(|(key, _)| key.to_owned()).collect();
     let links: Vec<String> = g.incident(id).map(|(key, _)| key.to_owned()).collect();
@@ -191,8 +188,8 @@ fn merge(
                 into.clone_into(end);
             }
         }
-        // `next` is the order of blocks in a document, which the memory that
-        // stays has no place in.
+        // `next` is the order of a document, which the memory that stays has no
+        // place in.
         if from == to || kind == "next" {
             retired.insert(key);
             continue;
@@ -212,11 +209,7 @@ fn merge(
         let strongest = equal.iter().max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((stronger, _)) = strongest.filter(|(_, own)| own >= weight) {
             let kept = g.entries.get_mut(*stronger).unwrap();
-            let before = kept.clone();
             take_sources(kept, &link);
-            if *kept != before {
-                kept.rev = rev;
-            }
             retired.insert(key);
             continue;
         }
@@ -227,7 +220,6 @@ fn merge(
             take_sources(&mut link, &g.entries.remove(weaker).unwrap());
             retired.insert(weaker.clone());
         }
-        link.rev = rev;
         g.entries.insert(key, link);
     }
     Ok(())
@@ -237,16 +229,26 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
     if batch.changes.is_empty() {
         return Err("empty_batch");
     }
-    if batch.base.is_some_and(|v| v != g.version) {
+    if batch.base.as_ref().is_some_and(|v| *v != g.version) {
         return Err("stale_version");
     }
     let mut retired = BTreeSet::new();
-    let rev = g.version.checked_add(1).ok_or("version_exhausted")?;
     let mut touched = BTreeSet::new();
     for change in batch.changes {
         let id = change.id();
         if id.trim().is_empty() || !touched.insert(id.to_owned()) {
             return Err("invalid_id");
+        }
+        let foreign = |id: &str| id.contains('/');
+        match &change {
+            Change::Add { id, .. } | Change::Link { id, .. } if foreign(id) => {
+                return Err("invalid_id");
+            }
+            Change::Link { from: id, .. } | Change::Merge { into: id, .. } if foreign(id) => {
+                return Err("foreign_record");
+            }
+            _ if foreign(id) => return Err("foreign_record"),
+            _ => (),
         }
         if matches!(change, Change::Add { .. } | Change::Link { .. }) {
             if g.entries.contains_key(id) || retired.contains(id) {
@@ -280,7 +282,7 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                     ) {
                         return Err("missing_memory");
                     }
-                    retire_links(&mut g, &id, rev, &mut retired)?;
+                    retire_links(&mut g, &id, &touched, &mut retired)?;
                 }
                 // A correction that says nothing about the pin keeps it: a
                 // rule must not drop out of every session by being reworded.
@@ -323,42 +325,35 @@ pub fn prepare(mut g: Graph, batch: Batch) -> Result<Graph, &'static str> {
                     return Err("missing_link");
                 };
                 *current = checked_weight(weight)?;
-                entry.rev = rev;
                 continue;
             }
             Change::Pin { id, pinned } => {
-                let entry = memory(&mut g, &id)?;
-                entry.pinned = pinned;
-                entry.rev = rev;
+                memory(&mut g, &id)?.pinned = pinned;
                 continue;
             }
             Change::Reword { id, text } => {
                 if text.trim().is_empty() {
                     return Err("empty_text");
                 }
-                let entry = memory(&mut g, &id)?;
-                entry.data = Data::Memory { text };
-                entry.rev = rev;
+                memory(&mut g, &id)?.data = Data::Memory { text };
                 continue;
             }
             Change::Merge { id, into } => {
-                merge(&mut g, &id, &into, rev, &touched, &mut retired)?;
+                merge(&mut g, &id, &into, &touched, &mut retired)?;
                 continue;
             }
             Change::Remove { id } => {
                 g.entries.remove(&id).ok_or("missing_entry")?;
-                retire_links(&mut g, &id, rev, &mut retired)?;
+                retire_links(&mut g, &id, &touched, &mut retired)?;
                 continue;
             }
         };
         g.entries.insert(
             id,
             Entry {
-                rev,
                 source,
-                data,
-                sources: vec![],
                 pinned: pin,
+                ..Entry::new(data)
             },
         );
     }
@@ -392,37 +387,38 @@ mod tests {
     #[test]
     fn replacing_an_endpoint_retires_old_links() {
         let mut g = change(&Graph::default(), CREATE).unwrap();
-        g.version = 1;
+        g.version = "v".into();
         assert_eq!(
-            change(&g, r#"{"base":0,"changes":[{"op":"remove","id":"a"}]}"#),
+            change(
+                &g,
+                r#"{"base":"other","changes":[{"op":"remove","id":"a"}]}"#
+            ),
             Err("stale_version")
         );
         let next = change(
             &g,
-            r#"{"base":1,"changes":[{"op":"replace","id":"a","text":"Spring"}]}"#,
+            r#"{"base":"v","changes":[{"op":"replace","id":"a","text":"Spring"}]}"#,
         )
         .unwrap();
         assert_eq!(
             change(
                 &g,
-                r#"{"base":1,"changes":[{"op":"replace","id":"a","text":"Spring"},{"op":"add","id":"ab","text":"New"}]}"#
+                r#"{"base":"v","changes":[{"op":"replace","id":"a","text":"Spring"},{"op":"add","id":"ab","text":"New"}]}"#
             ),
             Err("duplicate_id")
         );
         assert_eq!(next.entries.len(), 2);
-        assert_eq!(next.entries["a"].rev, 2);
-        assert_eq!(next.entries["b"].rev, 1);
     }
     #[test]
     fn change_weight_without_editing_the_memory() {
         let mut g = change(&Graph::default(), CREATE).unwrap();
-        g.version = 1;
+        g.version = "v".into();
         let snapshot = g.clone();
         let address = snapshot.entries.keys().next().unwrap().as_ptr();
         let next = prepare(
             snapshot,
             serde_json::from_str(
-                r#"{"base":1,"changes":[{"op":"weight","id":"ba","weight":0.8}]}"#,
+                r#"{"base":"v","changes":[{"op":"weight","id":"ba","weight":0.8}]}"#,
             )
             .unwrap(),
         )
@@ -436,7 +432,7 @@ mod tests {
         assert_eq!(
             change(
                 &g,
-                r#"{"base":1,"changes":[{"op":"weight","id":"ba","weight":-1}]}"#
+                r#"{"base":"v","changes":[{"op":"weight","id":"ba","weight":-1}]}"#
             ),
             Err("invalid_weight")
         );

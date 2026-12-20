@@ -1,6 +1,7 @@
 # Keep what is read from another record apart
 
-Status: Accepted
+Status: Superseded by
+[keep each memory in a file of its own](20261220-keep-each-memory-in-a-file-of-its-own.md).
 
 ## Context
 

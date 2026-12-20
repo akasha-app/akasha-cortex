@@ -15,7 +15,7 @@ fn skills_are_self_contained_repeatable_and_preserve_edits() {
             .arg("skills")
             .arg(&dir)
             .current_dir(temp.path())
-            .env("AKASHA_DATA", "relative")
+            .env("AKASHA_DIR", "relative")
             .output()
             .unwrap()
     };
@@ -39,7 +39,9 @@ fn skills_are_self_contained_repeatable_and_preserve_edits() {
 #[test]
 fn model_install_rejects_corruption_without_downloading_or_overwriting() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("cortex/models/multilingual-e5-small-int8");
+    let path = temp
+        .path()
+        .join("cortex/cache/models/multilingual-e5-small-int8");
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
@@ -55,7 +57,7 @@ fn model_install_rejects_corruption_without_downloading_or_overwriting() {
     fs::write(&file, "bad").unwrap();
     let out = cli()
         .arg("model")
-        .env("AKASHA_DATA", temp.path())
+        .env("AKASHA_DIR", temp.path())
         .env("PATH", "")
         .output()
         .unwrap();
@@ -74,12 +76,14 @@ fn model_installs_without_external_commands() {
     let temp = tempfile::tempdir().unwrap();
     let out = cli()
         .arg("model")
-        .env("AKASHA_DATA", temp.path())
+        .env("AKASHA_DIR", temp.path())
         .env("PATH", temp.path())
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    let dir = temp.path().join("cortex/models/multilingual-e5-small-int8");
+    let dir = temp
+        .path()
+        .join("cortex/cache/models/multilingual-e5-small-int8");
     assert!(dir.join("model.onnx").is_file());
     assert!(dir.join("tokenizer.json").is_file());
 }
