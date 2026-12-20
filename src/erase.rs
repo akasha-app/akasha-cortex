@@ -1,4 +1,5 @@
-use crate::{Result, records, root, storage_error};
+use crate::{Result, root, storage_error};
+use akasha_cortex_store::Access;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -8,45 +9,40 @@ use std::collections::BTreeSet;
 pub struct Request {
     ids: Option<BTreeSet<String>>,
     find: Option<String>,
-    record: Option<String>,
 }
 
 pub fn run(request: Request) -> Result<Value> {
-    records::refuse_foreign(
-        request.record.as_deref(),
-        request.ids.iter().flatten().map(String::as_str),
-    )?;
     match request {
         Request {
             ids: Some(ids),
             find: None,
-            ..
         } if !ids.is_empty() => {
-            let (mut store, _) = root::open()?;
+            if ids.iter().any(|id| id.contains('/')) {
+                return Err("foreign_record");
+            }
+            let mut store = root::open(Access::Write)?;
+            // First, since the texts are needed to find their vectors, also when
+            // this fails and is tried again.
+            let _texts = store.texts(&ids).map_err(storage_error)?;
+            #[cfg(feature = "local-search")]
+            akasha_cortex_language::forget(&root::cache()?, &_texts)
+                .map_err(|_| "storage_error")?;
             store.erase(&ids).map_err(storage_error)?;
-            root::scrub(&mut store, &root::directory()?)?;
-            store.publish().map_err(storage_error)?;
-            Ok(json!({
-                "version": store.version().map_err(storage_error)?,
-                "shared_files_left": store.shared_files_left(&ids).map_err(storage_error)?,
-            }))
+            Ok(json!({"version":store.version()}))
         }
         Request {
             ids: None,
             find: Some(text),
-            ..
         } if !text.trim().is_empty() => {
-            let (store, _) = root::open()?;
+            let store = root::open(Access::Read)?;
             let items: Vec<Value> = store
                 .find(&text)
-                .map_err(storage_error)?
                 .into_iter()
                 .map(|(id, current)| json!({"id":id,"current":current}))
                 .collect();
-            Ok(json!({
-                "version": store.version().map_err(storage_error)?,
-                "items": items,
-            }))
+            let mut answer = json!({"version":store.version(),"items":items});
+            crate::report(&store, &mut answer);
+            Ok(answer)
         }
         _ => Err("malformed_request"),
     }

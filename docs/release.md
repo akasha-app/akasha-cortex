@@ -2,7 +2,7 @@
 
 From the root of a clean checkout, enter `nix develop` and run `just ci`.
 This builds a test archive in `dist/`, extracts it, checks the version and
-skills, then imports and recalls a fictional note in a temporary store.
+skills, then stores and recalls a fictional memory in a temporary store.
 The test archive uses the development toolchain. Never upload it.
 
 Keep the workspace version at `0.0.0`. Choose a new tag such as `v0.1.0`

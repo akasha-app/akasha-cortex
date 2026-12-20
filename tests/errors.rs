@@ -12,7 +12,7 @@ fn failure(root: &Path, args: &[&str], input: &str) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
         .args(args)
         .current_dir(root)
-        .env("AKASHA_DATA", root)
+        .env("AKASHA_DIR", root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -32,16 +32,22 @@ fn failure(root: &Path, args: &[&str], input: &str) -> Value {
 fn every_command_answers_a_failure_with_a_code_and_a_sentence_without_the_input() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
-    std::fs::write(p.join("Frostbloom.md"), "").unwrap();
     std::fs::create_dir_all(p.join("skills/akasha-cortex")).unwrap();
     std::fs::write(p.join("skills/akasha-cortex/SKILL.md"), SECRET).unwrap();
 
+    let output = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
+        .args(["explore"])
+        .env("AKASHA_DIR", p)
+        .output()
+        .unwrap();
+    let version = serde_json::from_slice::<Value>(&output.stdout).unwrap()["version"].clone();
     let add = json!({"changes":[{"op":"add","id":SECRET,"text":" "}]}).to_string();
-    let weight = json!({"base":0,"changes":[{"op":"weight","id":SECRET,"weight":0.5}]}).to_string();
+    let weight =
+        json!({"base":version,"changes":[{"op":"weight","id":SECRET,"weight":0.5}]}).to_string();
     let link = json!({"changes":[{"op":"link","id":"l","from":SECRET,"to":SECRET}]}).to_string();
     let unknown = json!({SECRET:SECRET}).to_string();
     let follow = json!({"from":SECRET}).to_string();
-    let stale = json!({"cue":SECRET,"version":9}).to_string();
+    let stale = json!({"cue":SECRET,"version":SECRET}).to_string();
     let limit = json!({"contains":SECRET,"limit":0}).to_string();
     let cases: &[(&[&str], &str, &str)] = &[
         (&[], "", "invalid_command"),
@@ -59,9 +65,7 @@ fn every_command_answers_a_failure_with_a_code_and_a_sentence_without_the_input(
         (&["mutate"], &add, "empty_text"),
         (&["mutate"], &weight, "missing_link"),
         (&["mutate"], &link, "missing_endpoint"),
-        (&["mutate", "--connect", SECRET], "", "malformed_request"),
-        (&["fragment", "Frostbloom.md"], "", "empty_document"),
-        (&["fragment", SECRET], "", "input_error"),
+        (&["mutate", SECRET], "", "invalid_command"),
         (&["install", SECRET], "", "malformed_request"),
         (&["install", "skills", "skills"], "", "skill_conflict"),
     ];
@@ -80,7 +84,7 @@ fn a_recall_stream_answers_the_failing_request_in_its_place() {
     let out = {
         let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
             .arg("recall")
-            .env("AKASHA_DATA", d.path())
+            .env("AKASHA_DIR", d.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -98,4 +102,25 @@ fn a_recall_stream_answers_the_failing_request_in_its_place() {
     assert_eq!(answers.len(), 2);
     assert_eq!(answers[0]["items"], json!([]));
     assert_eq!(answers[1]["error"]["code"], "missing_memory");
+}
+
+#[test]
+fn a_wrong_setting_stops_every_command_without_being_quoted() {
+    let d = tempfile::tempdir().unwrap();
+    // Cortex makes its folder by itself.
+    failure(d.path(), &["recall"], r#"{"from":"none"}"#);
+    let settings = format!("data = \"/{SECRET}\"\n");
+    std::fs::write(d.path().join("cortex/config.toml"), settings).unwrap();
+    let add = json!({"changes":[{"op":"add","id":"a","text":"Frost"}]}).to_string();
+    for (args, input) in [
+        (&["recall"][..], r#"{"cue":"Frost"}"#),
+        (&["inspect"], "{}"),
+        (&["explore"], ""),
+        (&["mutate"], &add),
+        (&["erase"], r#"{"ids":["a"]}"#),
+    ] {
+        let error = failure(d.path(), args, input);
+        assert_eq!(error["code"], "invalid_configuration", "{args:?}");
+        assert!(!error.to_string().contains(SECRET), "{error}");
+    }
 }

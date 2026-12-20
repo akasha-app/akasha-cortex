@@ -45,7 +45,7 @@ pub fn run(args: &[OsString]) -> Result<Value> {
 
 #[cfg(feature = "local-search")]
 fn model() -> Result<Value> {
-    let dest = akasha_cortex_language::default_model(crate::root::database()?.parent().unwrap());
+    let dest = akasha_cortex_language::default_model(&crate::root::cache()?);
     let parent = dest.parent().unwrap();
     if parent.is_symlink() || dest.is_symlink() {
         return Err("invalid_configuration");

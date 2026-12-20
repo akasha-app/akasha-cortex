@@ -26,15 +26,15 @@ A conflicting installation is left untouched. Unset `CORTEX_MODEL` to
 use the default. Dictionary analysis is independent.
 
 To test the encoder in a fresh store, set `CORTEX_MODEL` to the installed
-directory before switching data roots.
+directory before switching directories.
 
 ```sh
 (
   set -eu
-  export CORTEX_MODEL="${CORTEX_MODEL:-${AKASHA_DATA:-$HOME/.local/share/akasha}/cortex/models/multilingual-e5-small-int8}"
+  export CORTEX_MODEL="${CORTEX_MODEL:-${AKASHA_DIR:-$HOME/.local/share/akasha}/cortex/cache/models/multilingual-e5-small-int8}"
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
-  export AKASHA_DATA="$scratch"
+  export AKASHA_DIR="$scratch"
   echo '{"changes":[{"op":"add","id":"a","text":"Reduce parcel delivery costs."}]}' | akasha-cortex mutate
   echo '{"cue":"送料を抑えたい"}' | akasha-cortex recall
 )
@@ -45,8 +45,8 @@ The result should include `a`. This checks wiring only.
 ### Select an encoder
 
 For semantic search the default directory is
-`$AKASHA_DATA/cortex/models/multilingual-e5-small-int8`, where the data
-root defaults to `~/.local/share/akasha`. For manual installation, save the
+`$AKASHA_DIR/cortex/cache/models/multilingual-e5-small-int8`, where
+`AKASHA_DIR` defaults to `~/.local/share/akasha`. For manual installation, save the
 [INT8 export](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_int8.onnx)
 as `model.onnx` alongside its
 [tokenizer.json](https://huggingface.co/Xenova/multilingual-e5-small/blob/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json).
@@ -106,7 +106,6 @@ and `CORTEX_MODEL` to the dictionary file and encoder directory.
 ```sh
 cargo test --release --locked -p akasha-cortex-language -- --include-ignored
 cargo test --release --locked --features local-search --test cli recall_with_local_resources -- --ignored --nocapture
-cargo test --release --locked --features local-search --test records -- --ignored
 ```
 
 To test first-time installation separately, run the following in
@@ -133,8 +132,10 @@ cargo test --locked --features local-search --test install model_installs_withou
   No generated text, approximate index or persistent semantic link is involved.
 - The local SQLite cache keys passage vectors by the text, model and
   tokenizer hashes, encoder settings and pooling policy version. Unchanged texts can reuse
-  vectors across revisions. Queries are never cached on disk. Old vectors
-  can remain after edits or retirement. An [erasure](../spec/memory.md#erase-a-memory-for-good) empties the cache. Vectors of another record are cached beside the copy of that record. Protect the cache like the graph.
+  vectors across revisions. Queries are never cached on disk. A recall drops the
+  vectors of texts that no memory has any more, unless something could not be
+  read. An [erasure](../spec/memory.md#erase-a-memory-for-good) drops those of
+  the erased texts at once. Protect the cache like the graph.
   With all readers stopped it can be discarded and regenerated. Model
   loading, fingerprinting and query encoding still cost time on a warm run.
 - Semantic recall combines text and vector lists by summing [reciprocal ranks](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf)

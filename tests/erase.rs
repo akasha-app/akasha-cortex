@@ -18,7 +18,7 @@ impl Computer {
     fn command(&self, args: &[&str], input: &[u8]) -> Vec<Value> {
         let mut child = Command::new(env!("CARGO_BIN_EXE_akasha-cortex"))
             .args(args)
-            .env("AKASHA_DATA", &self.0)
+            .env("AKASHA_DIR", &self.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -48,9 +48,8 @@ impl Computer {
         self.ok("mutate", json!({"base":base,"changes":changes}));
     }
 
-    fn share(&self, dir: &Path) {
-        let answer = self.command(&["share", dir.to_str().unwrap()], b"");
-        assert!(answer[0].get("error").is_none(), "{answer:?}");
+    fn version(&self) -> Value {
+        self.ok("inspect", json!({}))["version"].clone()
     }
 
     fn ids(&self) -> Vec<String> {
@@ -101,7 +100,7 @@ fn an_erased_memory_leaves_no_trace_in_the_data_root() {
     home.edit(json!([{"op":"reword","id":"leak","text":format!("Code: {SECRET}")}]));
     assert!(!traces(d.path()).is_empty());
     let answer = home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(answer, json!({"version":3,"shared_files_left":0}));
+    assert_eq!(answer, json!({"version":home.version()}));
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
     assert_eq!(home.ids(), ["door", "kept", "show"]);
 }
@@ -128,98 +127,6 @@ fn a_secret_can_be_swapped_for_a_clean_memory_that_keeps_the_links() {
     home.ok("erase", json!({"ids":["leak"]}));
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
     assert_eq!(home.ids(), ["clean", "door", "kept", "l", "show"]);
-}
-
-#[test]
-fn the_copy_kept_of_an_imported_block_is_erased_too() {
-    for merged in [false, true] {
-        let d = tempfile::tempdir().unwrap();
-        let home = Computer::new(d.path(), "home");
-        let import = |text: &str| {
-            let doc = d.path().join("a.md");
-            fs::write(&doc, text).unwrap();
-            let batch = home.command(&["fragment", doc.to_str().unwrap()], b"");
-            fs::remove_file(&doc).unwrap();
-            home.ok("mutate", batch[0].clone());
-        };
-        import(&format!("Ink\n\nCode {SECRET}"));
-        let find = json!({"contains":SECRET});
-        let leak = home.ok("inspect", find)["items"][0]["id"].clone();
-        if merged {
-            home.edit(json!([
-                {"op":"add","id":"clean","text":"The code is in the safe."},
-                {"op":"merge","id":leak,"into":"clean"}]));
-        }
-        home.ok("erase", json!({"ids":[leak]}));
-        assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
-        import("Ink\n\nTea");
-        let items = home.ok("inspect", json!({"type":"memory"}))["items"].clone();
-        let texts: Vec<_> = items
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| &e["text"])
-            .collect();
-        assert!(texts.contains(&&json!("Ink")) && texts.contains(&&json!("Tea")));
-    }
-}
-
-#[test]
-fn erasing_a_memory_with_the_same_text_leaves_a_merged_block_alone() {
-    let d = tempfile::tempdir().unwrap();
-    let home = Computer::new(d.path(), "home");
-    let import = |text: &str| {
-        let doc = d.path().join("a.md");
-        fs::write(&doc, text).unwrap();
-        let batch = home.command(&["fragment", doc.to_str().unwrap()], b"");
-        home.ok("mutate", batch[0].clone());
-    };
-    import("Reed dries.");
-    let block = home.ok("inspect", json!({"contains":"Reed"}))["items"][0]["id"].clone();
-    home.edit(json!([
-        {"op":"add","id":"other","text":"Reed dries."},
-        {"op":"add","id":"clean","text":"Stock needs time."},
-        {"op":"merge","id":block,"into":"clean"}]));
-    home.ok("erase", json!({"ids":["other"]}));
-    for text in ["Reed dries.\n\nInk", "Reed dries.\n\nTea"] {
-        import(text);
-        assert_eq!(
-            home.ok("inspect", json!({"contains":"Reed"}))["items"],
-            json!([])
-        );
-    }
-    home.ok("erase", json!({"ids":[block]}));
-    assert_eq!(home.ok("erase", json!({"find":"Reed"}))["items"], json!([]));
-}
-
-#[test]
-fn a_file_with_a_line_that_cannot_be_read_does_not_count_as_clean() {
-    let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
-    let home = Computer::new(d.path(), "home");
-    let work = Computer::new(d.path(), "work");
-    home.share(&shared);
-    seed(&home);
-    let before: Vec<_> = fs::read_dir(&shared)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    work.share(&shared);
-    let file = fs::read_dir(&shared)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .find(|path| !before.contains(path))
-        .unwrap();
-    let cut = format!("{{\"at\":1,\"by\":\"w\",\"entry\":{{\"text\":\"{SECRET}");
-    fs::write(file, cut).unwrap();
-    let answer = home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(answer["shared_files_left"], 1);
-    work.ids();
-    let answer = home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(answer["shared_files_left"], 0);
-    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
 }
 
 #[test]
@@ -280,137 +187,152 @@ fn find_names_every_entry_that_holds_a_text_now_or_held_it_before() {
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
 }
 
-#[test]
-fn every_computer_that_shares_the_memory_erases_it() {
-    let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
-    let home = Computer::new(d.path(), "home");
-    let work = Computer::new(d.path(), "work");
-    home.share(&shared);
-    work.share(&shared);
-    seed(&home);
-    work.edit(json!([{"op":"reword","id":"leak","text":format!("Code: {SECRET}")}]));
-    let answer = home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(answer["shared_files_left"], 1);
-    assert_eq!(traces(&home.0), Vec::<PathBuf>::new());
-    assert_eq!(work.ids(), ["door", "kept", "show"]);
-    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
-    let answer = home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(answer["shared_files_left"], 0);
-    assert_eq!(home.ids(), work.ids());
+/// What a service that synchronizes a folder leaves when two computers changed
+/// the same file apart.
+fn second_version(computer: &Computer, text: &str) -> PathBuf {
+    let data = computer.0.join("cortex/data");
+    let file = data.join("leak 2.json");
+    let mut version: Value = json!({"id":"leak","created":"2026-01-01T00:00:00Z"});
+    version["updated"] = version["created"].clone();
+    version["text"] = json!(text);
+    fs::write(&file, version.to_string()).unwrap();
+    file
 }
 
 #[test]
-fn an_edit_made_apart_does_not_bring_an_erased_memory_back() {
+fn a_version_that_arrives_from_elsewhere_does_not_bring_an_erased_memory_back() {
     let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
     let home = Computer::new(d.path(), "home");
-    let work = Computer::new(d.path(), "work");
-    home.share(&shared);
     seed(&home);
-    work.share(&shared);
-    work.command(&["share", "--stop"], b"");
     home.ok("erase", json!({"ids":["leak"]}));
-    std::thread::sleep(std::time::Duration::from_millis(5));
-    work.edit(json!([
-        {"op":"reword","id":"leak","text":format!("Later: {SECRET}")},
-        {"op":"link","id":"late","from":"show","to":"leak"}]));
-    work.share(&shared);
-    for computer in [&home, &work, &home] {
-        assert_eq!(computer.ids(), ["door", "kept", "show"]);
-    }
+    let late = second_version(&home, SECRET);
+    assert_eq!(home.ids(), ["door", "kept", "show"]);
+    let found = home.ok("recall", json!({"cue":SECRET}));
+    assert_eq!(found["items"], json!([]));
+    home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
+    assert!(!late.exists());
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
 }
 
 #[test]
-fn a_memory_erased_before_sharing_is_erased_where_it_was_known() {
+fn a_late_version_does_not_bring_back_a_link_to_an_erased_memory() {
     let d = tempfile::tempdir().unwrap();
-    let (old, new) = (d.path().join("old"), d.path().join("new"));
     let home = Computer::new(d.path(), "home");
-    let work = Computer::new(d.path(), "work");
-    home.share(&old);
     seed(&home);
-    work.share(&old);
-    for computer in [&home, &work] {
-        computer.command(&["share", "--stop"], b"");
-    }
+    let says = json!([{"op":"link","id":"why","from":"door","to":"leak","source":SECRET}]);
+    home.edit(says);
+    let data = home.0.join("cortex/data");
+    let before = fs::read(data.join("door.json")).unwrap();
     home.ok("erase", json!({"ids":["leak"]}));
-    home.share(&new);
-    assert_eq!(traces(&new), Vec::<PathBuf>::new());
-    work.share(&new);
-    assert_eq!(work.ids(), ["door", "kept", "show"]);
-    assert_eq!(traces(&work.0), Vec::<PathBuf>::new());
-    home.share(&old);
-    assert_eq!(traces(&old), Vec::<PathBuf>::new());
-}
-
-#[test]
-fn an_erasure_that_could_not_reach_the_shared_folder_is_finished_later() {
-    let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
-    let away = d.path().join("away");
-    let home = Computer::new(d.path(), "home");
-    home.share(&shared);
-    seed(&home);
-    home.command(&["share", "--stop"], b"");
-    fs::rename(&shared, &away).unwrap();
-    home.ok("erase", json!({"ids":["leak"]}));
-    assert_eq!(traces(&home.0), Vec::<PathBuf>::new());
-    assert!(!traces(&away).is_empty());
-    fs::rename(&away, &shared).unwrap();
-    home.share(&shared);
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+    let late = data.join("door 2.json");
+    fs::write(&late, before).unwrap();
+    assert_eq!(home.ok("erase", json!({"find":SECRET}))["items"], json!([]));
+    home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+    let shown = home.ok("inspect", json!({"ids":["door 2"]}));
+    assert_eq!(shown["items"][0]["copy_of"], "door");
+    assert!(late.exists());
 }
 
 #[test]
-fn a_shared_line_that_was_cut_short_is_erased_too() {
+fn an_erasure_wins_also_when_its_mark_is_the_second_version() {
     let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
     let home = Computer::new(d.path(), "home");
-    home.share(&shared);
     seed(&home);
-    let journal = fs::read_dir(&shared)
-        .unwrap()
-        .flatten()
-        .next()
-        .unwrap()
-        .path();
-    fs::OpenOptions::new()
-        .append(true)
-        .open(journal)
-        .unwrap()
-        .write_all(format!("{{\"id\":\"leak\",\"entry\":{{\"text\":\"{SECRET}").as_bytes())
-        .unwrap();
+    let data = home.0.join("cortex/data");
+    let mark = json!({"id":"leak","erased":"2026-01-01T00:00:00Z"});
+    fs::write(data.join("leak 2.json"), mark.to_string()).unwrap();
+    assert_eq!(home.ids(), ["door", "kept", "show"]);
+    home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+    assert!(!data.join("leak 2.json").exists());
+    let again = json!({"changes":[{"op":"add","id":"leak","text":"Clean"}]});
+    assert_eq!(home.ask("mutate", again)["error"]["code"], "retired_id");
+}
+
+#[test]
+fn erasing_a_memory_takes_its_second_versions_along() {
+    let d = tempfile::tempdir().unwrap();
+    let home = Computer::new(d.path(), "home");
+    seed(&home);
+    second_version(&home, &format!("{SECRET} once more"));
     home.ok("erase", json!({"ids":["leak"]}));
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
 }
 
 #[test]
-fn a_version_that_knows_no_erasure_reads_it_as_a_retirement() {
+fn a_secret_in_a_link_goes_with_the_link() {
     let d = tempfile::tempdir().unwrap();
-    let shared = d.path().join("shared");
     let home = Computer::new(d.path(), "home");
-    home.share(&shared);
-    seed(&home);
-    home.ok("erase", json!({"ids":["leak"]}));
-    let journal = fs::read_dir(&shared)
-        .unwrap()
-        .flatten()
-        .next()
-        .unwrap()
-        .path();
-    let lines: Vec<Value> = fs::read_to_string(journal)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .filter(|line: &Value| line["id"] == "leak")
-        .collect();
-    let [mark] = lines.as_slice() else {
-        panic!("{lines:?}")
-    };
-    assert_eq!(
-        (&mark["entry"], &mark["erased"]),
-        (&Value::Null, &json!(true))
+    home.ok(
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"a","text":"Ink"},
+ {"op":"add","id":"b","text":"Reed"},
+ {"op":"link","id":"l","from":"a","to":"b","source":SECRET}]}),
     );
-    assert!(mark["at"].is_i64() && mark["by"].is_string());
+    let found = home.ok("erase", json!({"find":SECRET}));
+    assert_eq!(found["items"], json!([{"id":"l","current":true}]));
+    home.ok("erase", json!({"ids":["l"]}));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+    assert_eq!(home.ids(), ["a", "b"]);
+    let again = json!([{"op":"link","id":"l","from":"a","to":"b"}]);
+    let base = home.version();
+    let again = home.ask("mutate", json!({"base":base,"changes":again}));
+    assert_eq!(again["error"]["code"], "retired_id");
+}
+
+#[test]
+fn a_late_version_does_not_bring_back_an_erased_link() {
+    let d = tempfile::tempdir().unwrap();
+    let home = Computer::new(d.path(), "home");
+    seed(&home);
+    home.edit(json!([{"op":"link","id":"why","from":"door","to":"show","source":SECRET}]));
+    let data = home.0.join("cortex/data");
+    let before = fs::read(data.join("door.json")).unwrap();
+    home.ok("erase", json!({"ids":["why"]}));
+    fs::write(data.join("door 2.json"), before).unwrap();
+    let found = home.ok("erase", json!({"find":SECRET}));
+    let ids: Vec<_> = found["items"].as_array().unwrap().iter().collect();
+    assert_eq!(ids, [&json!({"id":"leak","current":true})]);
+    home.ok("erase", json!({"ids":["leak"]}));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_link_erased_after_a_merge_does_not_come_back_with_an_older_version() {
+    let d = tempfile::tempdir().unwrap();
+    let home = Computer::new(d.path(), "home");
+    let add = json!({"changes":[
+ {"op":"add","id":"a","text":"Ink"},
+ {"op":"add","id":"b","text":"Reed"},
+ {"op":"add","id":"c","text":"Frost"},
+ {"op":"link","id":"l","from":"a","to":"c","source":SECRET}]});
+    home.ok("mutate", add);
+    let data = home.0.join("cortex/data");
+    let before = fs::read(data.join("a.json")).unwrap();
+    home.edit(json!([{"op":"merge","id":"a","into":"b"}]));
+    home.ok("erase", json!({"ids":["l"]}));
+    fs::write(data.join("a 2.json"), before).unwrap();
+    assert_eq!(home.ok("erase", json!({"find":SECRET}))["items"], json!([]));
+    home.edit(json!([{"op":"reword","id":"c","text":"Frost show"}]));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_erasure_reaches_a_file_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let home = Computer::new(d.path(), "home");
+    seed(&home);
+    let data = home.0.join("cortex/data");
+    fs::set_permissions(data.join("leak.json"), fs::Permissions::from_mode(0o000)).unwrap();
+    let mark = json!({"id":"leak","erased":"2026-01-01T00:00:00Z"});
+    fs::write(data.join("leak 2.json"), mark.to_string()).unwrap();
+    home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
+    assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
+    assert!(!data.join("leak 2.json").exists());
+    assert_eq!(home.ids(), ["door", "kept", "show"]);
 }

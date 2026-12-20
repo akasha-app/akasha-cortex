@@ -1,312 +1,198 @@
-use crate::{
-    Result, limit,
-    records::{self, Records, Scope},
-    storage_error,
-};
-use akasha_cortex_store::{Selection, Store};
+use crate::{Result, limit, mark, report, storage_error};
+use akasha_cortex_graph::{Data, Entry, Graph, place};
+use akasha_cortex_store::Store;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::io::Write;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Write,
+};
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 pub struct Query {
     id: Option<String>,
-    ids: Option<Vec<String>>,
-    sources: Option<Vec<String>>,
+    ids: Option<BTreeSet<String>>,
+    sources: Option<BTreeSet<String>>,
     #[serde(rename = "type")]
     kind: Option<String>,
-    since: Option<i64>,
     contains: Option<String>,
     pinned: Option<bool>,
-    changes: bool,
-    fields: Option<Vec<String>>,
+    fields: Option<BTreeSet<String>>,
     aggregate: Option<String>,
     group_by: Option<String>,
     stream: bool,
     incident: Option<String>,
-    history: Option<String>,
     after: Option<String>,
-    after_rev: Option<i64>,
-    version: Option<i64>,
+    version: Option<String>,
     limit: Option<usize>,
-    record: Option<String>,
 }
+
+const FIELDS: &[&str] = &[
+    "bytes", "copy_of", "created", "from", "id", "kind", "outgoing", "pinned", "record", "source",
+    "sources", "text", "to", "type", "updated", "weight",
+];
 
 impl Query {
-    /// IDs, versions and measures mean something in one record only.
-    fn scope(&self) -> Scope<'_> {
-        if let Some(name) = &self.record {
-            Scope::Named(name)
-        } else if self.id.is_some()
-            || self.ids.is_some()
-            || self.incident.is_some()
-            || self.history.is_some()
-            || self.since.is_some()
-            || self.aggregate.is_some()
-        {
-            Scope::Own
-        } else {
-            Scope::All
-        }
+    fn selects(&self, id: &str, entry: &Entry) -> bool {
+        let text = match &entry.data {
+            Data::Memory { text } => Some(text),
+            Data::Link { .. } => None,
+        };
+        self.id.as_ref().is_none_or(|wanted| wanted == id)
+            && self.ids.as_ref().is_none_or(|ids| ids.contains(id))
+            && self.sources.as_ref().is_none_or(|keys| entry.from(keys))
+            && self.kind.as_ref().is_none_or(|k| k == kind(entry))
+            && self
+                .contains
+                .as_ref()
+                .is_none_or(|part| text.is_some_and(|text| text.contains(part)))
+            && self
+                .pinned
+                .is_none_or(|pinned| text.is_some() && entry.pinned == pinned)
+            && self.incident.as_ref().is_none_or(
+                |end| matches!(&entry.data, Data::Link { from, to, .. } if from == end || to == end),
+            )
+            && self
+                .after
+                .as_ref()
+                .is_none_or(|after| place(id) > place(after))
     }
-}
 
-fn project(mut item: Value, fields: &Option<Vec<String>>) -> Value {
-    if let Some(fields) = fields {
-        if let Some(text) = item["text"].as_str() {
+    fn wants(&self, field: &str) -> bool {
+        self.fields.as_ref().is_some_and(|f| f.contains(field))
+    }
+
+    fn item(&self, id: &str, entry: &Entry, outgoing: &BTreeMap<&str, usize>) -> Value {
+        let mut item = json!(entry);
+        item["id"] = json!(id);
+        mark(id, &mut item);
+        let Some(fields) = &self.fields else {
+            return item;
+        };
+        if let Data::Memory { text } = &entry.data {
             item["bytes"] = json!(text.len());
+            for (name, time) in [("created", &entry.created), ("updated", &entry.updated)] {
+                if !time.is_empty() {
+                    item[name] = json!(time);
+                }
+            }
         }
+        item["outgoing"] = json!(outgoing.get(id).copied().unwrap_or(0));
         item.as_object_mut()
             .unwrap()
             .retain(|k, _| fields.contains(k));
+        item
     }
-    item
 }
 
-pub fn inspect(own: &Store, records: &Records, q: Query, out: &mut impl Write) -> Result<Value> {
-    let scope = q.scope();
-    let sources = records.select(own, scope)?;
-    let store = sources[0].store;
-    if q.aggregate.as_deref() == Some("structure") {
-        if q.id.is_some()
-            || q.ids.is_some()
-            || q.kind.is_some()
-            || q.since.is_some()
-            || q.contains.is_some()
-            || q.pinned.is_some()
-            || q.changes
-            || q.fields.is_some()
-            || q.group_by.is_some()
-            || q.stream
-            || q.incident.is_some()
-            || q.history.is_some()
-            || q.after.is_some()
-            || q.after_rev.is_some()
-            || q.limit.is_some()
-        {
-            return Err("malformed_request");
-        }
-        let mut graph = store.load().map_err(storage_error)?;
-        crate::check_version(&graph, q.version)?;
+fn kind(entry: &Entry) -> &'static str {
+    match entry.data {
+        Data::Memory { .. } => "memory",
+        Data::Link { .. } => "link",
+    }
+}
+
+/// What can accompany a selector that answers about the store in its own way.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Structure {
+    #[serde(rename = "aggregate")]
+    _aggregate: String,
+    sources: Option<BTreeSet<String>>,
+    version: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct History {
+    history: String,
+}
+
+pub fn run(store: &Store, request: &Value, out: &mut impl Write) -> Result<Value> {
+    if request["aggregate"] == "structure" {
+        let q = Structure::deserialize(request).map_err(|_| "malformed_request")?;
+        let mut graph = store.own();
+        crate::check_version(&graph, q.version.as_deref())?;
         if let Some(keys) = q.sources {
-            graph.restrict(&keys.into_iter().collect());
+            graph.restrict(&keys);
         }
         return Ok(crate::structure::measure(&graph));
     }
-    let n = limit(q.limit)?;
-    if let Some(id) = q.history {
-        if q.id.is_some()
-            || q.ids.is_some()
-            || q.sources.is_some()
-            || q.incident.is_some()
-            || q.after.is_some()
-            || q.version.is_some()
-            || q.since.is_some()
-            || q.contains.is_some()
-            || q.pinned.is_some()
-            || q.kind.is_some()
-            || q.fields.is_some()
-            || q.aggregate.is_some()
-            || q.group_by.is_some()
-            || q.stream
-            || q.changes
-        {
-            return Err("malformed_request");
-        }
-        let mut rows = store
-            .history(&id, q.after_rev.unwrap_or(0), (n + 1) as u32)
-            .map_err(storage_error)?;
-        let next = (rows.len() > n).then(|| rows[n - 1].0);
-        rows.truncate(n);
-        let items: Vec<_> = rows
-            .into_iter()
-            .map(|(rev, entry)| json!({"rev":rev,"entry":entry}))
-            .collect();
-        return Ok(json!({"items":items,"next_rev":next}));
+    if request.get("history").is_some() {
+        let q = History::deserialize(request).map_err(|_| "malformed_request")?;
+        return store.history(&q.history).map_err(storage_error);
     }
+    let q = Query::deserialize(request).map_err(|_| "malformed_request")?;
+    let n = limit(q.limit)?;
     let count = q.aggregate.is_some();
-    if q.after_rev.is_some()
-        || (q.after.is_some() && q.version.is_none())
+    if (q.after.is_some() && q.version.is_none())
         || q.id.is_some() && (q.ids.is_some() || q.incident.is_some())
         || q.aggregate.as_deref().is_some_and(|a| a != "count")
         || q.group_by.as_deref().is_some_and(|g| !count || g != "type")
         || count && (q.fields.is_some() || q.after.is_some() || q.limit.is_some() || q.stream)
-        || q.changes && q.since.is_none()
         || q.kind
             .as_deref()
-            .is_some_and(|v| !matches!(v, "memory" | "link" | "retired"))
-        || q.fields.as_ref().is_some_and(|f| {
-            f.is_empty()
-                || f.iter().any(|k| {
-                    !matches!(
-                        k.as_str(),
-                        "id" | "type"
-                            | "source"
-                            | "sources"
-                            | "rev"
-                            | "bytes"
-                            | "text"
-                            | "from"
-                            | "to"
-                            | "weight"
-                            | "kind"
-                            | "outgoing"
-                            | "pinned"
-                            | "record"
-                    )
-                })
-        })
+            .is_some_and(|v| !matches!(v, "memory" | "link"))
+        || q.fields
+            .as_ref()
+            .is_some_and(|f| f.is_empty() || f.iter().any(|k| !FIELDS.contains(&k.as_str())))
     {
         return Err("malformed_request");
     }
-    // The record and the ID that the page before ended with.
-    let after = q
-        .after
-        .as_deref()
-        .map(|after| match records.resolve(after) {
-            (None, id) => (sources[0].name, id),
-            place => place,
-        });
-    let mut filter = Selection {
-        ids: q.ids.clone().or_else(|| q.id.clone().map(|id| vec![id])),
-        sources: q.sources.clone(),
-        kind: q.kind.clone(),
-        since: q.since,
-        contains: q.contains.clone(),
-        pinned: q.pinned,
-        after: None,
-        incident: q.incident.clone(),
-        changes: q.changes,
-        degree: q
-            .fields
-            .as_ref()
-            .is_some_and(|f| f.iter().any(|k| k == "outgoing")),
-    };
-    let page = |version: i64, items: Vec<Value>, next: Value| {
-        let mut result = json!({"version":version});
-        result["items"] = Value::Array(items);
-        result["next"] = next;
-        records.report(scope, &mut result);
-        result
-    };
-    let mut items = Vec::new();
-    let mut last = Value::Null;
-    let mut next = Value::Null;
-    let mut groups = std::collections::BTreeMap::new();
-    let mut total = 0usize;
-    let mut written = Ok(());
-    // Every page carries the version of the first record, also when an earlier
-    // page already went past it.
-    let mut first = None;
-    for source in &sources {
-        filter.after = match after {
-            // Records are read in the order of their names, the own one first.
-            Some((name, _)) if source.name < name => {
-                if first.is_none() {
-                    let version = source.store.version().map_err(storage_error)?;
-                    if q.version.is_some_and(|expected| expected != version) {
-                        return Err("stale_version");
-                    }
-                    first = Some(version);
-                }
-                continue;
-            }
-            Some((name, id)) if source.name == name => Some(id.to_owned()),
-            _ => None,
-        };
-        let expected = q.version.filter(|_| first.is_none());
-        let mut more = true;
-        let version = source
-            .store
-            .scan(&filter, expected, |version, mut item| {
-                if count {
-                    total += 1;
-                    *groups
-                        .entry(item["type"].as_str().unwrap_or("unknown").to_owned())
-                        .or_insert(0usize) += 1;
-                    return Ok(true);
-                }
-                if items.len() == n {
-                    if !q.stream {
-                        next = last.take();
-                        more = false;
-                        return Ok(false);
-                    }
-                    let version = first.unwrap_or(version);
-                    let page = page(version, std::mem::take(&mut items), last.take());
-                    if writeln!(out, "{page}").is_err() {
-                        written = Err("output_error");
-                        more = false;
-                        return Ok(false);
-                    }
-                }
-                last = match (source.name, item["id"].as_str()) {
-                    (Some(name), Some(id)) => json!(records::cite(name, id)),
-                    _ => item["id"].clone(),
-                };
-                item = project(item, &q.fields);
-                records::mark(source.name, &mut item);
-                items.push(item);
-                Ok(true)
-            })
-            .map_err(storage_error)?;
-        first.get_or_insert(version);
-        if !more {
-            break;
-        }
-    }
-    written?;
-    let version = first.unwrap_or_default();
+    let graph = store.all();
+    crate::check_version(&graph, q.version.as_deref())?;
+    let mut found: Vec<_> = graph
+        .entries
+        .iter()
+        .filter(|(id, entry)| q.selects(id, entry))
+        .collect();
     if count {
-        let mut result = json!({"version":version,"count":total});
+        let mut result = json!({"version":graph.version,"count":found.len()});
         if q.group_by.is_some() {
+            let mut groups = BTreeMap::<_, usize>::new();
+            for (_, entry) in found {
+                *groups.entry(kind(entry)).or_default() += 1;
+            }
             result["groups"] = json!(groups);
         }
+        report(store, &mut result);
         return Ok(result);
     }
-    Ok(page(version, items, next))
+    found.sort_by_key(|(id, _)| place(id));
+    let outgoing = if q.wants("outgoing") {
+        outgoing(&graph)
+    } else {
+        BTreeMap::new()
+    };
+    let mut pages = found.chunks(n).peekable();
+    loop {
+        let page = pages.next().unwrap_or_default();
+        let items: Vec<_> = page
+            .iter()
+            .map(|(id, entry)| q.item(id, entry, &outgoing))
+            .collect();
+        let next = pages.peek().and(page.last()).map(|(id, _)| id);
+        let mut answer = json!({"version":graph.version,"items":items,"next":next});
+        report(store, &mut answer);
+        if !q.stream || next.is_none() {
+            return Ok(answer);
+        }
+        writeln!(out, "{answer}").map_err(|_| "output_error")?;
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use akasha_cortex_graph::{Data, Entry, Graph};
-    use std::{io, path::Path};
-
-    struct Closed;
-
-    impl Write for Closed {
-        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            Err(io::ErrorKind::BrokenPipe.into())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
+fn outgoing(graph: &Graph) -> BTreeMap<&str, usize> {
+    let mut degree = BTreeMap::new();
+    for entry in graph.entries.values() {
+        if let Data::Link {
+            kind, from, weight, ..
+        } = &entry.data
+            && kind != "next"
+            && *weight > 0.0
+        {
+            *degree.entry(from.as_str()).or_default() += 1;
         }
     }
-
-    #[test]
-    fn a_page_that_cannot_be_written_is_not_a_failure_of_the_store() {
-        let mut store = Store::open(Path::new(":memory:")).unwrap();
-        let mut batch = Graph::default();
-        for id in ["a", "b"] {
-            batch.entries.insert(
-                id.into(),
-                Entry {
-                    rev: 1,
-                    source: None,
-                    sources: vec![],
-                    pinned: false,
-                    data: Data::Memory { text: id.into() },
-                },
-            );
-        }
-        store.append("key", "digest", &batch).unwrap();
-        let query = serde_json::from_value(json!({"stream":true,"limit":1})).unwrap();
-
-        assert_eq!(
-            inspect(&store, &Records::default(), query, &mut Closed),
-            Err("output_error")
-        );
-    }
+    degree
 }

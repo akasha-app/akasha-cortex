@@ -52,24 +52,19 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let root = std::env::current_dir().unwrap().join("data");
     assert_eq!(
-        std::env::var_os("AKASHA_DATA").as_deref(),
+        std::env::var_os("AKASHA_DIR").as_deref(),
         Some(root.as_os_str())
     );
     if args.first().is_some_and(|s| s == "init") || args == ["batch"] {
         assert!(args.len() <= 2);
-        let method = args.get(1).map(String::as_str).unwrap_or("lexical");
-        assert!(matches!(method, "none" | "lexical"));
-        let options = ["mutate", "--connect", method];
+        assert!(args.len() == 1 || args[1] == "none");
         assert!(args == ["batch"] || !root.exists());
         let text = io::read_to_string(io::stdin()).unwrap();
-        let doc = akasha_cortex_fragment::fragment("year", &text).unwrap();
-        let changes: Vec<_> = doc["changes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|v| v["op"] == "add")
+        let changes: Vec<_> = text
+            .trim()
+            .split("\n\n")
             .enumerate()
-            .map(|(i, x)| json!({"op":"add","id":format!("m{i}"),"text":x["text"]}))
+            .map(|(i, x)| json!({"op":"add","id":format!("m{i}"),"text":x}))
             .collect();
         assert_eq!(changes.len(), 128);
         let batch = json!({"changes":changes}).to_string();
@@ -77,7 +72,7 @@ fn main() {
             println!("{batch}");
             return;
         }
-        for line in cli(&options, &batch) {
+        for line in cli(&["mutate"], &batch) {
             println!("{line}");
         }
         return;
@@ -115,10 +110,10 @@ fn main() {
             Some(batch) => batch[i].clone(),
             None => cli(&["explore", "--seed", &n.to_string()], "").remove(0),
         };
-        let version = v["version"].as_u64().unwrap();
-        assert_eq!(*base.get_or_insert(version), version);
+        let version = v["version"].as_str().unwrap().to_owned();
+        assert_eq!(*base.get_or_insert(version.clone()), version);
         if args.len() > 1 {
-            assert_eq!(version, args[1].parse::<u64>().unwrap());
+            assert_eq!(version, args[1]);
             if args[i + 2] != "-" {
                 let op = edit(&v, &args[i + 2], n);
                 assert!(
@@ -312,7 +307,7 @@ fn review(args: &[String]) {
         }
         return;
     }
-    assert_eq!(args[1].parse::<i64>().unwrap(), graph.version);
+    assert_eq!(args[1], graph.version);
     let changes = joint(
         &visible,
         &links,

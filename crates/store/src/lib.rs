@@ -1,428 +1,406 @@
-//! Append only changed records. A null body retires an ID.
-mod documents;
-mod erase;
-mod share;
-use akasha_cortex_graph::{Data, Entry, Graph};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use std::path::Path;
+//! One JSON file for every memory. The files are the only truth: nothing is
+//! kept beside them that could say something else.
+mod clock;
+mod folder;
 
-#[derive(Debug)]
+use akasha_cortex_graph::{Data, Entry, Graph};
+use folder::{Batch, File, Folder, Link, Past};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
+
+pub use folder::encode;
+
+#[derive(Debug, PartialEq)]
 pub enum Error {
-    Stale,
-    ReusedId,
+    InvalidId,
     KeyReused,
     Missing,
-    Sharing,
+    ReusedId,
     Storage,
+    Unreadable,
 }
-impl From<rusqlite::Error> for Error {
-    fn from(_: rusqlite::Error) -> Self {
-        Self::Storage
-    }
-}
-impl From<serde_json::Error> for Error {
-    fn from(_: serde_json::Error) -> Self {
+
+impl From<std::io::Error> for Error {
+    fn from(_: std::io::Error) -> Self {
         Self::Storage
     }
 }
 
-#[derive(Default)]
-pub struct Selection {
-    pub ids: Option<Vec<String>>,
-    pub sources: Option<Vec<String>>,
-    pub kind: Option<String>,
-    pub incident: Option<String>,
-    pub after: Option<String>,
-    pub since: Option<i64>,
-    pub contains: Option<String>,
-    pub pinned: Option<bool>,
-    pub changes: bool,
-    pub degree: bool,
+pub struct Store {
+    own: Folder,
+    references: Vec<(String, Option<Folder>)>,
+    /// Whether every reference was there.
+    present: bool,
+    /// Held as long as the store: what was read must still be true when it is
+    /// written.
+    _locks: Vec<fs::File>,
+}
+
+/// Whether the caller is going to change something.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Access {
+    Read,
+    Write,
 }
 
 impl Store {
-    /// The transaction pins a single generation even when the consumer streams pages.
-    pub fn scan(
-        &self,
-        s: &Selection,
-        expected: Option<i64>,
-        mut visit: impl FnMut(i64, serde_json::Value) -> Result<bool, Error>,
-    ) -> Result<i64, Error> {
-        let tx = self.0.unchecked_transaction()?;
-        let v = version(&tx)?;
-        if expected.is_some_and(|n| n != v) {
-            return Err(Error::Stale);
+    pub fn open(
+        data: &Path,
+        cache: &Path,
+        references: &BTreeMap<String, PathBuf>,
+        access: Access,
+    ) -> Result<Self, Error> {
+        let lock = fs::File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(cache.join("lock"))?;
+        let hold = |file: &fs::File| match access {
+            Access::Read => file.lock_shared(),
+            Access::Write => file.lock(),
+        };
+        hold(&lock)?;
+        let mut locks = vec![lock];
+        // The settings of another `AKASHA_DIR` can name the same memories. Not
+        // every system can lock a folder.
+        locks.extend(fs::File::open(data).ok().filter(|data| hold(data).is_ok()));
+        let mut own = Folder::read(data)?;
+        if access == Access::Write {
+            own.finish_erasures()?;
         }
-        let mut degree = std::collections::HashMap::<String, usize>::new();
-        if s.degree {
-            let mut stmt = tx.prepare(CURRENT)?;
-            let mut rows = stmt.query([])?;
-            while let Some(row) = rows.next()? {
-                let entry: Entry =
-                    serde_json::from_str(row.get_ref(1)?.as_str().map_err(|_| Error::Storage)?)?;
-                if let Data::Link {
-                    kind, from, weight, ..
-                } = entry.data
-                    && kind != "next"
-                    && weight > 0.0
-                {
-                    *degree.entry(from).or_default() += 1;
+        // One that is not there says nothing, like a disk left at home.
+        let there: Vec<_> = references
+            .iter()
+            .filter(|(_, path)| path.try_exists().unwrap_or(true))
+            .map(|(name, path)| (name.clone(), Folder::read(path).ok()))
+            .collect();
+        Ok(Self {
+            own,
+            present: there.len() == references.len(),
+            references: there,
+            _locks: locks,
+        })
+    }
+
+    pub fn version(&self) -> &str {
+        &self.own.version
+    }
+
+    /// The memories that can be changed.
+    pub fn own(&self) -> Graph {
+        let mut graph = Graph {
+            version: self.own.version.clone(),
+            entries: BTreeMap::new(),
+        };
+        self.own.enter("", &mut graph);
+        graph
+    }
+
+    /// Every memory, also those of the references.
+    pub fn all(&self) -> Graph {
+        let mut graph = self.own();
+        for (name, folder) in &self.references {
+            if let Some(folder) = folder {
+                folder.enter(&format!("{name}/"), &mut graph);
+            }
+        }
+        graph
+    }
+
+    /// The memories whose file says nothing, and the references that cannot be
+    /// listed at all.
+    pub fn unreadable(&self) -> Vec<String> {
+        let mut found: Vec<_> = self.own.unreadable.keys().cloned().collect();
+        for (name, folder) in &self.references {
+            match folder {
+                Some(folder) => {
+                    found.extend(folder.unreadable.keys().map(|id| format!("{name}/{id}")))
                 }
+                None => found.push(name.clone()),
             }
         }
-        let mut stmt = tx.prepare(
-            "SELECT id, rev, body FROM revisions r
- WHERE rev=(SELECT max(rev) FROM revisions WHERE id=r.id)
- AND (body IS NOT NULL OR ?1)
- AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))
- AND (?3 IS NULL OR json_extract(body,'$.source') IN (SELECT value FROM json_each(?3)) OR EXISTS(SELECT 1 FROM json_each(body,'$.sources') WHERE value IN (SELECT value FROM json_each(?3))))
- AND (?4 IS NULL OR coalesce(json_extract(body,'$.type'),'retired')=?4)
- AND (?5 IS NULL OR json_extract(body,'$.from')=?5 OR json_extract(body,'$.to')=?5)
- AND (?6 IS NULL OR id>?6) AND (?7 IS NULL OR rev>?7)
- AND (?8 IS NULL OR instr(json_extract(body,'$.text'),?8)>0)
- AND (?9 IS NULL OR (json_extract(body,'$.type')='memory' AND coalesce(json_extract(body,'$.pinned'),0)=?9))
- ORDER BY id",
-        )?;
-        let mut rows = stmt.query(params![
-            s.changes,
-            s.ids.as_ref().map(serde_json::to_string).transpose()?,
-            s.sources.as_ref().map(serde_json::to_string).transpose()?,
-            s.kind,
-            s.incident,
-            s.after,
-            s.since,
-            s.contains,
-            s.pinned
-        ])?;
-        while let Some(row) = rows.next()? {
-            let id: String = row.get(0)?;
-            let body = row
-                .get_ref(2)?
-                .as_str_or_null()
-                .map_err(|_| Error::Storage)?;
-            let mut item = match body {
-                Some(body) => serde_json::from_str(body)?,
-                None => serde_json::json!({"rev":row.get::<_,i64>(1)?,"type":"retired"}),
-            };
-            if s.degree {
-                item["outgoing"] = serde_json::json!(degree.get(&id).copied().unwrap_or(0));
+        found
+    }
+
+    /// Whether `all` holds everything there is. Only then is something that it
+    /// lacks known to be gone.
+    pub fn complete(&self) -> bool {
+        self.present && self.unreadable().is_empty()
+    }
+
+    /// What a memory said before, oldest first.
+    pub fn history(&self, id: &str) -> Result<Value, Error> {
+        let (reference, id) = akasha_cortex_graph::place(id);
+        let folder = if reference.is_empty() {
+            Some(&self.own)
+        } else {
+            let named = self.references.iter().find(|(name, _)| name == reference);
+            named.and_then(|(_, folder)| folder.as_ref())
+        };
+        let file = folder
+            .and_then(|folder| folder.files.get(id))
+            .filter(|file| file.erased.is_none())
+            .ok_or(Error::Missing)?;
+        let mut answer = json!({"created":file.created,"updated":file.updated,"text":file.text,"items":file.history});
+        if let Some(retired) = &file.retired {
+            answer["retired"] = json!(retired);
+        }
+        Ok(answer)
+    }
+
+    /// Whether a batch of this key was begun before. A crash can leave some of
+    /// its memories unwritten.
+    pub fn begun(&self, key: &str, digest: &str) -> Result<bool, Error> {
+        let mut batches = self.own.files.values().filter_map(|f| f.batch.as_ref());
+        match batches.find(|batch| batch.key == key) {
+            Some(batch) if batch.digest != digest => Err(Error::KeyReused),
+            found => Ok(found.is_some()),
+        }
+    }
+
+    pub fn knows(&self, id: &str) -> bool {
+        self.own.files.contains_key(id) || self.own.unreadable.contains_key(id)
+    }
+
+    /// Make the files say what `next` says. Entries of references are ignored.
+    /// `batch` is the key and the digest that new memories remember.
+    pub fn commit(&mut self, next: &Graph, batch: Option<(&str, &str)>) -> Result<(), Error> {
+        let now = clock::now();
+        let mut links = BTreeMap::<&str, Vec<Link>>::new();
+        for (id, entry) in &next.entries {
+            if let Data::Link {
+                from,
+                to,
+                kind,
+                weight,
+            } = &entry.data
+                && !id.contains('/')
+            {
+                links.entry(from).or_default().push(Link {
+                    id: id.clone(),
+                    to: to.clone(),
+                    kind: kind.clone(),
+                    weight: *weight,
+                    source: entry.source.clone(),
+                    sources: entry.sources.clone(),
+                });
             }
-            item["id"] = id.into();
-            if !visit(v, item)? {
-                break;
-            }
         }
-        Ok(v)
-    }
-}
-
-pub struct Store(Connection);
-const CURRENT: &str = "SELECT id, body FROM revisions r
-    WHERE rev=(SELECT max(rev) FROM revisions WHERE id=r.id)
-    AND body IS NOT NULL";
-
-impl Store {
-    pub fn open(path: &Path) -> Result<Self, Error> {
-        let mut db = Connection::open(path)?;
-        db.execute_batch("PRAGMA secure_delete=ON;")?;
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let schema = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
-        match schema {
-            0 => tx.execute_batch(
-                "CREATE TABLE revisions (
- id TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT,
- PRIMARY KEY (id, rev)
- ) WITHOUT ROWID;
- CREATE INDEX by_version ON revisions(rev);
- PRAGMA user_version = 1;",
-            )?,
-            1..=5 => (),
-            _ => return Err(Error::Storage),
-        }
-        if schema < 2 {
-            tx.execute_batch(
-                "CREATE TABLE receipts (key TEXT PRIMARY KEY, digest TEXT NOT NULL);
-                              PRAGMA user_version = 2;",
-            )?;
-        }
-        if schema < 3 {
-            documents::migrate(&tx)?;
-        }
-        if schema < 4 {
-            share::migrate(&tx)?;
-        }
-        if schema < 5 {
-            erase::migrate(&tx)?;
-        }
-        tx.commit()?;
-        Ok(Self(db))
-    }
-
-    /// Insert a self-contained graph once. The boolean reports new work.
-    pub fn append(&mut self, key: &str, digest: &str, batch: &Graph) -> Result<(i64, bool), Error> {
-        self.append_with_initialization(key, digest, batch, false)
-    }
-
-    /// Queue origins with the receipt so a retry only drains unfinished work.
-    pub fn append_with_initialization(
-        &mut self,
-        key: &str,
-        digest: &str,
-        batch: &Graph,
-        initialize: bool,
-    ) -> Result<(i64, bool), Error> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let current = version(&tx)?;
-        let prior: Option<String> = tx
-            .query_row("SELECT digest FROM receipts WHERE key=?1", [key], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if let Some(prior) = prior {
-            return if prior == digest {
-                Ok((current, false))
-            } else {
-                Err(Error::KeyReused)
-            };
-        }
-        let next = current.checked_add(1).ok_or(Error::Storage)?;
-        {
-            let mut exists = tx.prepare("SELECT 1 FROM revisions WHERE id=?1")?;
-            let mut insert = tx.prepare("INSERT INTO revisions VALUES (?1,?2,?3)")?;
-            for (id, entry) in &batch.entries {
-                if exists.exists([id])? {
+        let (mut new, mut changed, mut retired) = (vec![], vec![], vec![]);
+        for (id, entry) in &next.entries {
+            let Data::Memory { text } = &entry.data else {
+                // A link may take the place of nothing that was ever a memory.
+                if !id.contains('/') && self.knows(id) {
                     return Err(Error::ReusedId);
                 }
-                let mut entry = entry.clone();
-                entry.rev = next;
-                insert.execute(params![id, next, serde_json::to_string(&entry)?])?;
-                if initialize && matches!(entry.data, Data::Memory { .. }) {
-                    tx.execute("INSERT INTO pending VALUES(?)", [id])?;
-                }
-            }
-        }
-        tx.execute(
-            "INSERT INTO receipts(key,digest) VALUES (?1,?2)",
-            [key, digest],
-        )?;
-        tx.commit()?;
-        Ok((next, true))
-    }
-
-    pub fn version(&self) -> Result<i64, Error> {
-        version(&self.0)
-    }
-    pub fn load(&self) -> Result<Graph, Error> {
-        let tx = self.0.unchecked_transaction()?;
-        let version = version(&tx)?;
-        let mut graph = Graph {
-            version,
-            ..Graph::default()
-        };
-        let mut stmt = tx.prepare(CURRENT)?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            graph.entries.insert(
-                row.get(0)?,
-                serde_json::from_str(row.get_ref(1)?.as_str().map_err(|_| Error::Storage)?)?,
-            );
-        }
-        Ok(graph)
-    }
-
-    pub fn history(
-        &self,
-        id: &str,
-        after: i64,
-        limit: u32,
-    ) -> Result<Vec<(i64, Option<Entry>)>, Error> {
-        let mut statement = self.0.prepare(
-            "SELECT rev,body FROM revisions
-            WHERE id=?1 AND rev>?2 ORDER BY rev LIMIT ?3",
-        )?;
-        let mut rows = statement.query(params![id, after, limit])?;
-        let mut history = Vec::new();
-        while let Some(row) = rows.next()? {
-            let body = row
-                .get_ref(1)?
-                .as_str_or_null()
-                .map_err(|_| Error::Storage)?;
-            history.push((row.get(0)?, body.map(serde_json::from_str).transpose()?));
-        }
-        Ok(history)
-    }
-
-    /// The input carries its base version. Edited entries carry base + 1.
-    pub fn commit(&mut self, graph: &Graph) -> Result<(), Error> {
-        self.commit_with_initialization(graph, false, &[])
-    }
-    pub fn commit_with_initialization(
-        &mut self,
-        graph: &Graph,
-        initialize: bool,
-        merges: &[(String, String)],
-    ) -> Result<(), Error> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if version(&tx)? != graph.version {
-            return Err(Error::Stale);
-        }
-        let next = graph.version + 1;
-        let mut active = tx
-            .prepare(CURRENT)?
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
-        let mut edited = std::collections::BTreeSet::new();
-        for (id, entry) in &graph.entries {
-            let existing = active.remove(id);
-            if entry.rev != next {
+                continue;
+            };
+            if id.contains('/') {
                 continue;
             }
-            if !existing
-                && tx
-                    .prepare("SELECT 1 FROM revisions WHERE id=?1")?
-                    .exists([id])?
-            {
+            let links = links.remove(id.as_str()).unwrap_or_default();
+            let old = self.own.files.get(id);
+            if old.is_some_and(|f| !f.current()) {
                 return Err(Error::ReusedId);
             }
-            match &entry.data {
-                Data::Memory { .. } if !existing && initialize => {
-                    tx.execute("INSERT INTO pending VALUES(?)", [id])?;
-                }
-                Data::Memory { .. } => {
-                    // A pin says nothing about what the memory relates to.
-                    let only_pinned = documents::current(&tx, id)?.is_some_and(|before| {
-                        before
-                            == Entry {
-                                rev: before.rev,
-                                pinned: before.pinned,
-                                ..entry.clone()
-                            }
-                    });
-                    if !only_pinned {
-                        edited.insert(id.clone());
-                    }
-                }
-                Data::Link { from, .. } => {
-                    edited.insert(from.clone());
-                }
+            if self.own.unreadable.contains_key(id) {
+                return Err(Error::Unreadable);
             }
-            tx.execute(
-                "INSERT INTO revisions VALUES (?1,?2,?3)",
-                params![id, next, serde_json::to_string(entry)?],
-            )?;
-        }
-        for id in active {
-            edited.insert(id.clone());
-            if let Some(Entry {
-                data: Data::Link { from, .. },
-                ..
-            }) = documents::current(&tx, &id)?
+            let mut file = old.cloned().unwrap_or_else(|| File {
+                id: id.clone(),
+                created: now.clone(),
+                updated: now.clone(),
+                batch: batch.map(|(key, digest)| Batch {
+                    key: key.into(),
+                    digest: digest.into(),
+                }),
+                ..File::default()
+            });
+            if let Some(old) = old
+                && (old.text != *text || old.source != entry.source)
             {
-                edited.insert(from);
+                file.history.push(Past {
+                    until: now.clone(),
+                    text: old.text.clone(),
+                    source: old.source.clone(),
+                });
+                file.updated.clone_from(&now);
             }
-            tx.execute(
-                "INSERT INTO revisions VALUES (?1,?2,NULL)",
-                params![id, next],
-            )?;
+            file.text.clone_from(text);
+            file.source.clone_from(&entry.source);
+            file.sources.clone_from(&entry.sources);
+            file.pinned = entry.pinned;
+            if links.iter().any(|l| file.erased_links.contains(&l.id)) {
+                return Err(Error::ReusedId);
+            }
+            file.links = links;
+            match old {
+                None => new.push(file),
+                Some(old) if *old != file => changed.push(file),
+                Some(_) => (),
+            }
         }
-        for id in edited {
-            tx.execute("DELETE FROM pending WHERE id=?", [id])?;
+        for (id, old) in &self.own.files {
+            if old.current() && !next.entries.contains_key(id) {
+                let mut file = old.clone();
+                file.retired = Some(now.clone());
+                file.links.clear();
+                retired.push(file);
+            }
         }
-        for (id, into) in merges {
-            documents::follow(&tx, id, into)?;
+        for file in &new {
+            if encode(&file.id).len() > folder::LONGEST {
+                return Err(Error::InvalidId);
+            }
         }
-        tx.commit()?;
-        Ok(())
+        for file in new.iter().chain(&changed).chain(&retired) {
+            self.own.free(&file.id)?;
+        }
+        // In this order a batch that is cut short leaves something twice, and
+        // never loses what a merge moves.
+        for file in new.into_iter().chain(changed).chain(retired) {
+            self.own.write(file)?;
+        }
+        self.own.refresh()
+    }
+
+    /// Every entry that holds a text, with whether it still says so.
+    pub fn find(&self, text: &str) -> Vec<(String, bool)> {
+        let holds = |s: &str| s.contains(text);
+        let sourced = |source: &Option<String>, sources: &[String]| {
+            source.iter().chain(sources).any(|s| holds(s))
+        };
+        let mut found = vec![];
+        for (id, file) in &self.own.files {
+            let now = holds(&file.text) || sourced(&file.source, &file.sources);
+            let before = file
+                .history
+                .iter()
+                .any(|past| holds(&past.text) || sourced(&past.source, &[]));
+            if now || before {
+                found.push((id.clone(), now && file.current()));
+            }
+            for link in &file.links {
+                if holds(&link.kind) || sourced(&link.source, &link.sources) {
+                    found.push((link.id.clone(), true));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// What every version of these memories says and said.
+    pub fn texts(&self, ids: &BTreeSet<String>) -> Result<Vec<String>, Error> {
+        self.have(ids)?;
+        let mut texts = vec![];
+        for (id, file) in &self.own.files {
+            if ids.contains(id) || self.own.copies.get(id).is_some_and(|id| ids.contains(id)) {
+                texts.push(file.text.clone());
+                texts.extend(file.history.iter().map(|past| past.text.clone()));
+            }
+        }
+        Ok(texts)
+    }
+
+    /// Leave nothing of these memories and links but their IDs.
+    pub fn erase(&mut self, ids: &BTreeSet<String>) -> Result<(), Error> {
+        let links = self.have(ids)?;
+        for id in ids.difference(&links) {
+            self.own.write(File::erased(id, clock::now()))?;
+        }
+        let others: Vec<_> = self
+            .own
+            .files
+            .values()
+            .filter(|f| f.links.iter().any(|l| ids.contains(&l.id)))
+            .cloned()
+            .collect();
+        for mut file in others {
+            let (gone, kept): (Vec<_>, _) =
+                file.links.into_iter().partition(|l| ids.contains(&l.id));
+            file.links = kept;
+            file.erased_links.extend(gone.into_iter().map(|l| l.id));
+            self.own.write(file)?;
+        }
+        self.own.refresh()?;
+        self.own.finish_erasures()
+    }
+
+    /// The IDs of the links, when there is something for each of `ids`.
+    fn have(&self, ids: &BTreeSet<String>) -> Result<BTreeSet<String>, Error> {
+        let files = self.own.files.values();
+        let links: BTreeSet<_> = files
+            .flat_map(|f| f.links.iter().map(|l| l.id.clone()))
+            .collect();
+        match ids.iter().all(|id| self.knows(id) || links.contains(id)) {
+            true => Ok(links),
+            false => Err(Error::Missing),
+        }
     }
 }
-fn version(db: &Connection) -> Result<i64, Error> {
-    Ok(
-        db.query_row("SELECT max(coalesce((SELECT max(rev) FROM revisions),0), coalesce((SELECT max(generation) FROM receipts),0))", [], |r| {
-            r.get(0)
-        })?,
-    )
-}
 
-#[cfg(test)]
-mod append_tests {
-    use super::*;
-    #[test]
-    fn receipt_survives_later_edits_and_conflict_does_not_reserve_key() {
-        let mut store = Store::open(Path::new(":memory:")).unwrap();
-        let mut batch = Graph::default();
-        batch.entries.insert(
-            "m".into(),
-            Entry {
-                sources: vec![],
-                pinned: false,
-                rev: 1,
-                source: None,
-                data: Data::Memory {
-                    text: "Paper".into(),
+/// How the files become entries of a graph.
+impl Folder {
+    fn enter(&self, prefix: &str, graph: &mut Graph) {
+        let named = |id: &str| format!("{prefix}{id}");
+        for (id, file) in self.files.iter().filter(|(_, file)| file.current()) {
+            graph.entries.insert(
+                named(id),
+                Entry {
+                    created: file.created.clone(),
+                    updated: file.updated.clone(),
+                    copy_of: self.copies.get(id).map(|id| named(id)),
+                    source: file.source.clone(),
+                    sources: file.sources.clone(),
+                    pinned: file.pinned,
+                    data: Data::Memory {
+                        text: file.text.clone(),
+                    },
                 },
-            },
-        );
-        assert_eq!(store.append("a", "digest", &batch).unwrap(), (1, true));
-        assert!(matches!(
-            store.append("b", "other", &batch),
-            Err(Error::ReusedId)
-        ));
-        let mut g = store.load().unwrap();
-        g.entries.clear();
-        store.commit(&g).unwrap();
-        assert_eq!(store.append("a", "digest", &batch).unwrap(), (2, false));
-        assert!(store.load().unwrap().entries.is_empty());
-        assert!(matches!(
-            store.append("a", "changed", &batch),
-            Err(Error::KeyReused)
-        ));
-        let entry = batch.entries.remove("m").unwrap();
-        batch.entries.insert("new".into(), entry);
-        assert_eq!(store.append("b", "other", &batch).unwrap(), (3, true));
-        assert_eq!(store.load().unwrap().entries["new"].rev, 3);
+            );
+            for link in &file.links {
+                graph.entries.insert(
+                    named(&link.id),
+                    Entry {
+                        source: link.source.clone(),
+                        sources: link.sources.clone(),
+                        ..Entry::new(Data::Link {
+                            from: named(id),
+                            to: named(&link.to),
+                            kind: link.kind.clone(),
+                            weight: link.weight,
+                        })
+                    },
+                );
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn stale_writers_cannot_overwrite_committed_graphs() {
+    fn the_texts_of_a_memory_are_those_of_every_version() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("graph.db");
-        let mut a = Store::open(&path).unwrap();
-        let mut b = Store::open(&path).unwrap();
-        let mut graph = a.load().unwrap();
-        assert_eq!(graph.version, 0);
-        graph.entries.insert(
-            "a".into(),
-            Entry {
-                sources: vec![],
-                pinned: false,
-                rev: 1,
-                source: None,
-                data: Data::Memory { text: "ink".into() },
-            },
-        );
-        a.commit(&graph).unwrap();
-        assert!(matches!(b.commit(&graph), Err(Error::Stale)));
-        let saved = Store::open(&path).unwrap().load().unwrap();
-        assert_eq!(saved.version, 1);
-        assert_eq!(graph.entries, saved.entries);
-        let mut retired = saved;
-        retired.entries.clear();
-        b.commit(&retired).unwrap();
-        assert!(a.load().unwrap().entries.is_empty());
-        assert_eq!(
-            a.history("a", 0, 10).unwrap(),
-            vec![(1, Some(graph.entries["a"].clone())), (2, None)]
-        );
-        graph.version = 2;
-        graph.entries.get_mut("a").unwrap().rev = 3;
-        assert!(matches!(a.commit(&graph), Err(Error::ReusedId)));
+        let data = dir.path().join("data");
+        fs::create_dir(&data).unwrap();
+        let version = |name: &str, text: &str, before: &str| {
+            let past = json!([{"until":"2026-01-02T00:00:00Z","text":before}]);
+            let file = json!({"id":"ink","text":text,"history":past});
+            fs::write(data.join(name), file.to_string()).unwrap();
+        };
+        version("ink.json", "Dry ink", "Wet ink");
+        version("ink 2.json", "Old ink", "New ink");
+        let store = Store::open(&data, dir.path(), &BTreeMap::new(), Access::Write).unwrap();
+        let mut texts = store.texts(&BTreeSet::from(["ink".into()])).unwrap();
+        texts.sort();
+        assert_eq!(texts, ["Dry ink", "New ink", "Old ink", "Wet ink"]);
     }
 }

@@ -55,9 +55,9 @@ root=$(mktemp -d)
 for arm in A B C D E F; do
   mkdir "$root/$arm"
   cp target/release/akasha-cortex target/release/examples/{round,score} "$root/$arm/"
-  (cd "$root/$arm" && AKASHA_DATA="$PWD/data" ./round init none) \
+  (cd "$root/$arm" && AKASHA_DIR="$PWD/data" ./round init none) \
     < evaluation/bilingual/memories.md
-  (cd "$root/$arm" && AKASHA_DATA="$PWD/data" ./score --bilingual replay) \
+  (cd "$root/$arm" && AKASHA_DIR="$PWD/data" ./score --bilingual replay) \
     < "evaluation/bilingual/$arm.jsonl" > "$root/$arm.scores"
   test "$(wc -l < "$root/$arm.scores")" -eq 12
 done
@@ -233,7 +233,7 @@ local model settings. On a separate fresh import, use `./score --bilingual repla
 to recover all checkpoints. Replayed final snapshots matched the originals.
 
 ```sh
-export AKASHA_DATA="$PWD/data"
+export AKASHA_DIR="$PWD/data"
 ./round init none < "$fixture/memories.md"
 ./round prepare coverage > views.json
 ./round schedule batch < "$fixture/proposals.jsonl" > trace.jsonl
@@ -318,7 +318,7 @@ with the score tool returned the same final graph.
 
 For a new review, use a fresh unlinked import, run
 `./round prepare coverage > views.json` with the local encoder and set
-`AKASHA_DATA="$PWD/data"`. Keep the judge and reports separate. Show
+`AKASHA_DIR="$PWD/data"`. Keep the judge and reports separate. Show
 the reviewer only the output of `./round review 1` and the following
 instructions, then repeat for starts 11, 21 through 91.
 

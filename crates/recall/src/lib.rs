@@ -1,7 +1,7 @@
 //! Read-only reference retrieval over a single graph snapshot.
 use akasha_cortex_graph::{Data, Entry, Graph};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Debug, Serialize)]
 pub struct Results<'a> {
@@ -11,9 +11,6 @@ pub struct Results<'a> {
 
 #[derive(Debug, Serialize)]
 pub struct Hit<'a> {
-    /// The position of its graph among those that were searched.
-    #[serde(skip)]
-    pub graph: usize,
     pub id: &'a str,
     #[serde(flatten)]
     pub entry: &'a Entry,
@@ -29,6 +26,11 @@ pub enum Via<'a> {
 }
 
 pub mod search;
+use search::Corpus;
+
+/// The kind of a link from a memory to the one it corrects.
+pub const CORRECTS: &str = "corrects";
+
 pub fn tokens(text: &str) -> Vec<String> {
     let mut words = vec![];
     for word in text
@@ -60,7 +62,7 @@ enum Rank {
 }
 
 pub fn follow<'a>(
-    g: &'a Graph,
+    docs: &Corpus<'a>,
     id: &str,
     exclude: &[&str],
     limit: usize,
@@ -68,6 +70,7 @@ pub fn follow<'a>(
     if limit == 0 {
         return Err("invalid_limit");
     }
+    let g = docs.graph;
     let Some((
         key,
         Entry {
@@ -97,7 +100,7 @@ pub fn follow<'a>(
             found.insert(id, (r, Some(via)));
         }
     };
-    for (link, entry) in g.incident(from) {
+    for (link, entry) in docs.incident(from) {
         if let Data::Link {
             from: src,
             to,
@@ -105,9 +108,14 @@ pub fn follow<'a>(
             kind,
         } = &entry.data
             && !kind.starts_with("suggested:")
-            && src == from
-            && to != from
+            && to != src
             && *weight > 0.
+            // What corrects a memory is the next thing to know about it.
+            && let Some(to) = match kind.as_str() {
+                CORRECTS if to == from => Some(src),
+                _ if src == from => Some(to),
+                _ => None,
+            }
             && matches!(
                 g.entries.get(to).map(|e| &e.data),
                 Some(Data::Memory { .. })
@@ -141,17 +149,17 @@ pub fn follow<'a>(
         .collect();
     ranked.sort_by_key(|(_, (r, _))| std::cmp::Reverse(*r));
     let limited = ranked.len() > limit;
-    let items = ranked
-        .into_iter()
-        .take(limit)
-        .map(|(id, (_, via))| Hit {
-            graph: 0,
-            id,
-            entry: &g.entries[id],
-            via,
-        })
-        .collect();
-    Ok(Results { items, limited })
+    ranked.truncate(limit);
+    let mut order = vec![];
+    let mut paths = HashMap::new();
+    for (id, (_, via)) in ranked {
+        let i = docs.position(id).ok_or("missing_memory")?;
+        order.push(i);
+        paths.extend(via.map(|via| (i, via)));
+    }
+    // Whoever asks has read the memory they start from.
+    let read: Vec<_> = exclude.iter().copied().chain([from]).collect();
+    Ok(docs.present(order, paths, &read, limit, limited))
 }
 
 #[cfg(test)]
@@ -168,16 +176,8 @@ mod tests {
             ("e", "海外出張"),
             ("f", "dispatch"),
         ] {
-            g.entries.insert(
-                id.into(),
-                Entry {
-                    sources: vec![],
-                    pinned: false,
-                    rev: 1,
-                    source: None,
-                    data: Data::Memory { text: text.into() },
-                },
-            );
+            g.entries
+                .insert(id.into(), Entry::new(Data::Memory { text: text.into() }));
         }
         for (id, from, to, weight) in [
             ("ac", "a", "c", 0.4),
@@ -187,18 +187,12 @@ mod tests {
         ] {
             g.entries.insert(
                 id.into(),
-                Entry {
-                    sources: vec![],
-                    pinned: false,
-                    rev: 1,
-                    source: None,
-                    data: Data::Link {
-                        from: from.into(),
-                        to: to.into(),
-                        kind: "related".into(),
-                        weight,
-                    },
-                },
+                Entry::new(Data::Link {
+                    from: from.into(),
+                    to: to.into(),
+                    kind: "related".into(),
+                    weight,
+                }),
             );
         }
         g
@@ -206,7 +200,7 @@ mod tests {
     #[test]
     fn following_an_id_explains_shared_terms() {
         let g = sample();
-        let hits = follow(&g, "b", &[], 10).unwrap();
+        let hits = follow(&Corpus::new(&g), "b", &[], 10).unwrap();
         assert_eq!(
             hits.items.iter().map(|h| h.id).collect::<Vec<_>>(),
             ["c", "a"]
@@ -220,21 +214,26 @@ mod tests {
     #[test]
     fn directed_parallel_links_keep_the_strongest_path() {
         let g = sample();
-        let hits = follow(&g, "a", &[], 1).unwrap();
+        let hits = follow(&Corpus::new(&g), "a", &[], 1).unwrap();
         assert!(hits.limited);
         assert!(matches!(
             hits.items[0].via,
             Some(Via::Link { link: "af", .. })
         ));
-        assert!(follow(&g, "c", &[], 10).unwrap().items.is_empty());
-        let more = follow(&g, "a", &["f", "b"], 10).unwrap();
+        assert!(
+            follow(&Corpus::new(&g), "c", &[], 10)
+                .unwrap()
+                .items
+                .is_empty()
+        );
+        let more = follow(&Corpus::new(&g), "a", &["f", "b"], 10).unwrap();
         assert_eq!(more.items.len(), 1);
         assert_eq!(more.items[0].id, "c");
     }
     #[test]
     fn japanese_cues_work_without_whitespace() {
         let g = sample();
-        let hits = follow(&g, "e", &[], 10).unwrap();
+        let hits = follow(&Corpus::new(&g), "e", &[], 10).unwrap();
         assert_eq!(hits.items.iter().map(|h| h.id).collect::<Vec<_>>(), ["d"]);
     }
 }

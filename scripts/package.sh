@@ -36,12 +36,12 @@ COPYFILE_DISABLE=1 tar -czf "$archive" -C "$work" "$name"
 mkdir "$work/check"
 tar -xzf "$archive" -C "$work/check"
 cd "$work/check/$name"
-export AKASHA_DATA="$work/data"
+export AKASHA_DIR="$work/data"
 unset CORTEX_MODEL ORT_DYLIB_PATH CORTEX_IPADIC
 test "$(./akasha-cortex --version)" = "akasha-cortex ${tag#v}"
 ./akasha-cortex install skills "$work/skills-check"
 for name in akasha-cortex akasha-cortex-dream; do
   cmp "skills/$name/SKILL.md" "$work/skills-check/$name/SKILL.md"
 done
-printf 'Frost uses reed stock.\n' | ./akasha-cortex fragment - | ./akasha-cortex mutate
+echo '{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}' | ./akasha-cortex mutate
 echo '{"cue":"Frost"}' | ./akasha-cortex recall | grep -F 'Frost uses reed stock.'

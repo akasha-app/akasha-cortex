@@ -1,16 +1,27 @@
 //! Stable graph vocabulary shared by independent policies.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Graph {
-    pub version: i64,
+    /// What the own files say, as one opaque word.
+    pub version: String,
     pub entries: BTreeMap<String, Entry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
-    pub rev: i64,
+    /// When a memory was first written and when it last said something else.
+    /// Only the store fills these in.
+    #[serde(skip)]
+    pub created: String,
+    #[serde(skip)]
+    pub updated: String,
+    /// The memory this one is a second version of, made by two computers that
+    /// changed it apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -35,12 +46,42 @@ pub enum Data {
     },
 }
 
+impl Entry {
+    pub fn new(data: Data) -> Self {
+        Self {
+            created: String::new(),
+            updated: String::new(),
+            copy_of: None,
+            source: None,
+            sources: vec![],
+            pinned: false,
+            data,
+        }
+    }
+
+    /// Whether one of these is a source of it.
+    pub fn from(&self, sources: &BTreeSet<String>) -> bool {
+        let mut own = self.source.iter().chain(&self.sources);
+        own.any(|source| sources.contains(source))
+    }
+}
+
+/// The reference an ID comes from, if any, and its ID there. Own IDs sort
+/// before those of every reference.
+pub fn place(id: &str) -> (&str, &str) {
+    id.split_once('/').unwrap_or(("", id))
+}
+
+pub fn fingerprint(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl Graph {
-    pub fn restrict(&mut self, scope: &std::collections::BTreeSet<String>) {
-        self.entries.retain(|_, e| {
-            e.source.as_ref().is_some_and(|s| scope.contains(s))
-                || e.sources.iter().any(|s| scope.contains(s))
-        });
+    pub fn restrict(&mut self, scope: &BTreeSet<String>) {
+        self.entries.retain(|_, e| e.from(scope));
     }
     pub fn incident(&self, id: &str) -> impl Iterator<Item = (&str, &Entry)> {
         self.entries
@@ -68,18 +109,12 @@ mod tests {
         ] {
             g.entries.insert(
                 id.into(),
-                Entry {
-                    sources: vec![],
-                    pinned: false,
-                    rev: 1,
-                    source: None,
-                    data: Data::Link {
-                        from: from.into(),
-                        to: to.into(),
-                        kind: "related".into(),
-                        weight: 1.,
-                    },
-                },
+                Entry::new(Data::Link {
+                    from: from.into(),
+                    to: to.into(),
+                    kind: "related".into(),
+                    weight: 1.,
+                }),
             );
         }
         assert_eq!(

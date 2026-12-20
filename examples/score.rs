@@ -58,10 +58,10 @@ fn measure(c: &Case, hits: &[usize]) -> [f64; 5] {
 fn main() {
     let root = std::env::current_dir().unwrap().join("data");
     assert_eq!(
-        std::env::var_os("AKASHA_DATA").as_deref(),
+        std::env::var_os("AKASHA_DIR").as_deref(),
         Some(root.as_os_str())
     );
-    assert!(root.join("cortex/graph.sqlite3").is_file());
+    assert!(root.join("cortex/data").is_dir());
     let mut args = std::env::args().skip(1).peekable();
     let bilingual = args.next_if(|arg| arg == "--bilingual").is_some();
     let args: Vec<_> = args.collect();
@@ -71,41 +71,40 @@ fn main() {
         return;
     }
     if args == ["labeled"] {
-        assert_eq!(
-            cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"],
-            2
-        );
         score(Some(0));
         let changes: Vec<_> = cases(bilingual).iter().flat_map(labeled_routes).collect();
         cli(
             &["mutate"],
-            &json!({"base":2,"changes":changes}).to_string(),
+            &json!({"base":version(),"changes":changes}).to_string(),
         );
         score(None);
         return;
     }
     assert_eq!(args, ["replay"]);
     let input = std::io::read_to_string(std::io::stdin()).unwrap();
-    let batches: Vec<serde_json::Value> = input
+    let mut batches: Vec<serde_json::Value> = input
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
-    let initial = cli(&["inspect"], r#"{"aggregate":"structure"}"#)[0]["version"]
-        .as_u64()
-        .unwrap();
-    assert!(matches!(initial, 1 | 2));
-    validate(&batches, initial);
+    validate(&batches);
     score(Some(0));
-    for (i, batch) in batches.iter().enumerate() {
+    for (i, batch) in batches.iter_mut().enumerate() {
         if !batch["changes"].as_array().unwrap().is_empty() {
+            // The traces count versions. Only their order still means something.
+            batch["base"] = version();
             cli(&["mutate"], &batch.to_string());
         }
         score(Some(10 * (i + 1)));
     }
 }
 
-fn validate(batches: &[serde_json::Value], mut expected: u64) {
+fn version() -> serde_json::Value {
+    cli(&["inspect"], r#"{"ids":[]}"#)[0]["version"].clone()
+}
+
+fn validate(batches: &[serde_json::Value]) {
     assert!(!batches.is_empty());
+    let mut expected = batches[0]["base"].as_u64().unwrap();
 
     for batch in batches {
         assert_eq!(batch["base"], expected);
@@ -124,20 +123,17 @@ fn validate(batches: &[serde_json::Value], mut expected: u64) {
 
 #[test]
 fn skips_are_not_generations() {
-    validate(
-        &[
-            json!({"base":2,"changes":[]}),
-            json!({"base":2,"changes":[{"op":"weight"}]}),
-            json!({"base":3,"changes":[]}),
-        ],
-        2,
-    );
-    validate(&[json!({"base":1,"changes":[]})], 1);
+    validate(&[
+        json!({"base":2,"changes":[]}),
+        json!({"base":2,"changes":[{"op":"weight"}]}),
+        json!({"base":3,"changes":[]}),
+    ]);
+    validate(&[json!({"base":1,"changes":[]})]);
 }
 #[test]
 #[should_panic]
-fn cannot_replay_a_fragment_edit() {
-    validate(&[json!({"base":2,"changes":[{"op":"remove"}]})], 2);
+fn cannot_replay_another_edit() {
+    validate(&[json!({"base":2,"changes":[{"op":"remove"}]})]);
 }
 
 fn cases(bilingual: bool) -> Vec<Case> {
