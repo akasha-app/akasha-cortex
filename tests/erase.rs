@@ -207,7 +207,7 @@ fn a_version_that_arrives_from_elsewhere_does_not_bring_an_erased_memory_back() 
     home.ok("erase", json!({"ids":["leak"]}));
     let late = second_version(&home, SECRET);
     assert_eq!(home.ids(), ["door", "kept", "show"]);
-    let found = home.ok("recall", json!({"cue":SECRET}));
+    let found = home.ok("recall", json!({"query":SECRET}));
     assert_eq!(found["items"], json!([]));
     home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
     assert!(!late.exists());

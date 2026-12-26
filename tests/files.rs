@@ -206,7 +206,7 @@ fn two_versions_of_one_memory_are_both_kept_until_they_are_merged() {
     let mut other = cortex.file("dry.json");
     other["text"] = json!("Reed dries in two nights");
     fs::write(cortex.data().join("dry 2.json"), other.to_string()).unwrap();
-    let found = cortex.ok("recall", json!({"cue":"dries","exclude":["show"]}));
+    let found = cortex.ok("recall", json!({"query":"dries","exclude":["show"]}));
     assert_eq!(ids(&found), ["dry", "dry 2"]);
     assert_eq!(found["items"][1]["copy_of"], "dry");
     let links = cortex.ok("inspect", json!({"type":"link","fields":["id","from"]}));
@@ -238,7 +238,7 @@ fn a_file_that_cannot_be_read_is_named_and_never_overwritten() {
     newer["from_a_newer_version"] = json!(1);
     for content in [newer.to_string().as_str(), "{", ""] {
         fs::write(&file, content).unwrap();
-        let found = cortex.ok("recall", json!({"cue":"Frost"}));
+        let found = cortex.ok("recall", json!({"query":"Frost"}));
         assert_eq!(ids(&found), ["b"]);
         assert_eq!(found["unreadable"], json!(["a"]));
         let again = json!([{"op":"add","id":"a","text":"Reed"}]);
@@ -336,7 +336,7 @@ fn own_and_referenced_memories_are_found_together() {
     work.add(json!([
         {"op":"add","id":"same","text":"Frost dries overnight"},
         {"op":"add","id":"zinc","text":"Use zinc plates","pinned":true}]));
-    let found = work.ok("recall", json!({"cue":"Frost gallery"}));
+    let found = work.ok("recall", json!({"query":"Frost gallery"}));
     assert_eq!(
         ids(&found),
         ["private/best", "private/paper", "same", "private/same"]
@@ -409,13 +409,13 @@ fn a_correction_is_read_directly_before_what_it_corrects() {
     work.add(json!([
         {"op":"add","id":"dry","text":"Now it takes two nights"},
         {"op":"link","id":"c","from":"dry","to":"private/dry","kind":"corrects"}]));
-    let found = work.ok("recall", json!({"cue":"Frost proofs dry"}));
+    let found = work.ok("recall", json!({"query":"Frost proofs dry"}));
     assert_eq!(ids(&found), ["dry", "private/dry", "private/frost"]);
     assert_eq!(
         found["items"][0]["via"],
         json!({"from":"private/dry","link":"c"})
     );
-    let one = work.ok("recall", json!({"cue":"Frost proofs dry","limit":1}));
+    let one = work.ok("recall", json!({"query":"Frost proofs dry","limit":1}));
     assert_eq!(ids(&one), ["dry"]);
     assert_eq!(one["limited"], true);
     let next = work.ok("recall", json!({"from":"private/dry"}));
@@ -430,11 +430,11 @@ fn a_correction_is_read_directly_before_what_it_corrects() {
     let back = work.ok("recall", json!({"from":"dry","exclude":["private/frost"]}));
     assert_eq!(ids(&back), ["private/dry"]);
     work.edit(json!([{"op":"weight","id":"c","weight":0}]));
-    let without = work.ok("recall", json!({"cue":"Frost proofs dry"}));
+    let without = work.ok("recall", json!({"query":"Frost proofs dry"}));
     assert_eq!(ids(&without), ["private/dry", "private/frost"]);
     work.edit(json!([{"op":"weight","id":"c","weight":1}]));
     // Finding the correction does not bring back what was wrong.
-    let new = work.ok("recall", json!({"cue":"two nights","limit":5}));
+    let new = work.ok("recall", json!({"query":"two nights","limit":5}));
     assert_eq!(ids(&new), ["dry"]);
 }
 
@@ -448,7 +448,7 @@ fn a_reference_that_is_away_takes_nothing_along() {
         {"op":"link","id":"l","from":"w","to":"private/a"}]));
     let away = d.path().join("away");
     fs::rename(&home.0, &away).unwrap();
-    let found = work.ok("recall", json!({"cue":"Frost"}));
+    let found = work.ok("recall", json!({"query":"Frost"}));
     assert_eq!(ids(&found), ["w"]);
     assert_eq!(found.get("unreadable"), None);
     work.edit(json!([{"op":"reword","id":"w","text":"Frost show"}]));
@@ -456,7 +456,7 @@ fn a_reference_that_is_away_takes_nothing_along() {
     let next = work.ok("recall", json!({"from":"w"}));
     assert_eq!(next["items"][0]["via"]["link"], "l");
     fs::write(home.data().join("a.json"), "{").unwrap();
-    let found = work.ok("recall", json!({"cue":"Frost"}));
+    let found = work.ok("recall", json!({"query":"Frost"}));
     assert_eq!(ids(&found), ["w"]);
     assert_eq!(found["unreadable"], json!(["private/a"]));
 }

@@ -44,4 +44,4 @@ for name in akasha-cortex akasha-cortex-dream; do
   cmp "skills/$name/SKILL.md" "$work/skills-check/$name/SKILL.md"
 done
 echo '{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}' | ./akasha-cortex mutate
-echo '{"cue":"Frost"}' | ./akasha-cortex recall | grep -F 'Frost uses reed stock.'
+echo '{"query":"Frost"}' | ./akasha-cortex recall | grep -F 'Frost uses reed stock.'

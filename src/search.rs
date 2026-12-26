@@ -1,4 +1,4 @@
-use crate::{Result, check_version, limit, mark, report};
+use crate::{Answer, Result, check_version, limit, mark, report, request};
 use akasha_cortex_graph::Graph;
 #[cfg(feature = "local-search")]
 use akasha_cortex_language::{Centering, Encoder, Japanese};
@@ -15,7 +15,7 @@ pub struct Recall {
     #[serde(default)]
     ids_only: bool,
     baseline: Option<Vec<String>>,
-    cue: Option<String>,
+    query: Option<String>,
     from: Option<String>,
     version: Option<String>,
     #[serde(default)]
@@ -76,8 +76,8 @@ impl<'a> Search<'a> {
             encoder: None,
         }
     }
-    fn rank(&mut self, cue: &str) -> Result<Vec<usize>> {
-        if cue.trim().is_empty() {
+    fn rank(&mut self, query: &str) -> Result<Vec<usize>> {
+        if query.trim().is_empty() {
             return Err("empty_cue");
         }
         #[cfg(feature = "local-search")]
@@ -95,7 +95,7 @@ impl<'a> Search<'a> {
         let lexical = self
             .lexical
             .get_or_insert_with(|| Index::new(texts, analyze))
-            .rank(analyze(cue));
+            .rank(analyze(query));
         #[cfg(feature = "local-search")]
         if has_model()? {
             if self.semantic.is_none() {
@@ -112,7 +112,7 @@ impl<'a> Search<'a> {
             let (vectors, calibration) = self.semantic.as_ref().unwrap();
             let encoder = self.encoder.as_mut().unwrap();
             let q = encoder
-                .query(cue, calibration)
+                .query(query, calibration)
                 .map_err(|_| "embedding_error")?;
             return Ok(akasha_cortex_recall::search::fuse(
                 &lexical,
@@ -122,17 +122,22 @@ impl<'a> Search<'a> {
         }
         Ok(lexical)
     }
-    pub fn run(&mut self, q: &Recall) -> Result<Value> {
+    pub fn run(&mut self, q: &Recall) -> Answer<Value> {
         check_version(self.graph, q.version.as_deref())?;
         let n = limit(q.limit)?;
         let exclude: Vec<_> = q.exclude.iter().map(String::as_str).collect();
-        let hits = match (q.cue.as_deref(), q.from.as_deref()) {
+        let hits = match (q.query.as_deref(), q.from.as_deref()) {
             (None, Some(id)) => akasha_cortex_recall::follow(&self.docs, id, &exclude, n)?,
-            (Some(cue), None) => {
-                let ranked = self.rank(cue)?;
+            (Some(query), None) => {
+                let ranked = self.rank(query)?;
                 self.docs.results(ranked, &exclude, n)
             }
-            _ => return Err("malformed_request"),
+            (None, None) => {
+                return Err(request::neither(request::RECALL, ["query", "from"]));
+            }
+            (Some(_), Some(_)) => {
+                return Err(request::conflicting(request::RECALL, ["query", "from"]));
+            }
         };
         let ids: Vec<_> = hits.items.iter().map(|h| h.id).collect();
         let mut out = if q.ids_only {

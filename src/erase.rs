@@ -1,4 +1,4 @@
-use crate::{Result, root, storage_error};
+use crate::{Answer, request, root, storage_error};
 use akasha_cortex_store::Access;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,14 +11,14 @@ pub struct Request {
     find: Option<String>,
 }
 
-pub fn run(request: Request) -> Result<Value> {
+pub fn run(request: Request) -> Answer<Value> {
     match request {
         Request {
             ids: Some(ids),
             find: None,
-        } if !ids.is_empty() => {
+        } => {
             if ids.iter().any(|id| id.contains('/')) {
-                return Err("foreign_record");
+                return Err("foreign_record".into());
             }
             let mut store = root::open(Access::Write)?;
             // First, since the texts are needed to find their vectors, also when
@@ -33,7 +33,7 @@ pub fn run(request: Request) -> Result<Value> {
         Request {
             ids: None,
             find: Some(text),
-        } if !text.trim().is_empty() => {
+        } => {
             let store = root::open(Access::Read)?;
             let items: Vec<Value> = store
                 .find(&text)
@@ -44,6 +44,10 @@ pub fn run(request: Request) -> Result<Value> {
             crate::report(&store, &mut answer);
             Ok(answer)
         }
-        _ => Err("malformed_request"),
+        Request {
+            ids: None,
+            find: None,
+        } => Err(request::neither(request::ERASE, ["ids", "find"])),
+        _ => Err(request::conflicting(request::ERASE, ["ids", "find"])),
     }
 }

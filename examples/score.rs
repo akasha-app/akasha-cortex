@@ -184,7 +184,7 @@ fn score(views: Option<usize>, bilingual: bool) {
             .map(|c| {
                 json!({
                     "version":version, "limit":5, "ids_only":true,
-                    "cue":texts[c.anchor], "exclude":[format!("m{}",c.anchor)]
+                    "query":texts[c.anchor], "exclude":[format!("m{}",c.anchor)]
                 })
                 .to_string()
             })

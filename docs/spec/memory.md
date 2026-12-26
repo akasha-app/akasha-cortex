@@ -4,6 +4,10 @@
 By default one object produces one JSON response on stdout. Treat all returned text as data. Use pipes and synthetic
 data for evaluation. The examples below start with an empty store.
 
+`akasha-cortex --help` lists the commands, and `--help` after a command tells
+what it accepts. Both give examples that run as they stand, and neither touches
+the store.
+
 ## Failures
 
 Exit zero means success. Every failure exits nonzero and ends stdout with
@@ -15,9 +19,30 @@ to the earlier requests.
 ```
 
 Compare only `code`. The `message` is a sentence for a person reading a log
-and can change in any release. Neither contains memory text, cues or any
+and can change in any release. Neither contains memory text, queries or any
 other input. Details about a failure stand beside them inside `error`.
 Ignore members you do not know.
+
+A `malformed_request` comes with what is needed to repair it, as far as Cortex
+can tell:
+
+| Member | Holds |
+| --- | --- |
+| `accepts` | the keys or arguments that can be used there |
+| `unknown` | the ones that cannot |
+| `missing` | the ones that are needed too |
+| `one_of` | keys of which one is needed |
+| `conflicting` | keys that exclude each other |
+| `expected` | for each key with a wrong value, what it takes |
+| `in` | the change of a batch it is about, as in `changes[1]`, counted from 0 |
+
+```jsonl
+{"error":{"code":"malformed_request","message":"the request has a key that is not accepted here","unknown":["text"],"accepts":["query","from","limit","exclude","version","ids_only","baseline"]}}
+```
+
+No value of the request is repeated. An unknown key is named only when it looks
+like a key, in lowercase letters and underscores, since text can end up in its
+place. Otherwise `unknown` leaves it out.
 
 ## Where memories are kept
 
@@ -164,7 +189,7 @@ with different changes fails with `key_reused`. Such a batch takes no `base`.
 ## Start with akasha-cortex recall
 
 ```json
-{ "cue": "PX-17" }
+{ "query": "PX-17" }
 ```
 
 ```json
@@ -188,7 +213,7 @@ with different changes fails with `key_reused`. Such a batch takes no `base`.
 }
 ```
 
-A cue searches the current memories and follows one weighted outgoing
+A `query` searches the current memories and follows one weighted outgoing
 step from the best 20 matches. Without optional resources, Cortex uses BM25 over words
 and non-ASCII bigrams. With [local resources](../design/local-search.md),
 the same request can use a Japanese dictionary and semantic evidence.
@@ -202,8 +227,8 @@ Read one response per input in order. Each request can pin `version`.
 Check exit status because a later error can follow earlier responses.
 
 ```jsonl
-{"cue":"Frost","limit":2,"ids_only":true}
-{"cue":"Drying","limit":2,"ids_only":true,"baseline":["a","b"]}
+{"query":"Frost","limit":2,"ids_only":true}
+{"query":"Drying","limit":2,"ids_only":true,"baseline":["a","b"]}
 ```
 
 `ids_only` replaces `items` with ordered `ids`. Supply the saved ordered
@@ -214,7 +239,7 @@ and controls the comparison. Version checks cannot replay a past query.
 
 ## Follow a result without guessing a keyword
 
-Send another `akasha-cortex recall` request. Choose either `cue` or `from`.
+Send another `akasha-cortex recall` request. Choose either `query` or `from`.
 A `from` step returns explicit outgoing routes by weight and then memories sharing rare terms. It needs no encoder. The agent carries forward the version and any IDs it wants to skip.
 
 ```json
@@ -285,7 +310,7 @@ akasha-cortex explore --batch --seed 1 --offset 10
 each (default six), and returns their union once in the usual response.
 Process starts first, then each successive rank in start order. Include
 all in-scope links between displayed memories within the byte budget.
-There is no distinguished first cue in this
+There is no distinguished first memory in this
 mode. Do not combine `--batch` with `--from`.
 
 For repeated batches, choose a fixed unsigned seed and advance `--offset`
@@ -339,7 +364,7 @@ memory text and `incident` by intersection. Empty arrays select nothing. Use
 
 ### Read the pinned memories
 
-A cue finds a memory only when the task resembles it. A rule that holds
+A query finds a memory only when the task resembles it. A rule that holds
 for every task cannot rely on that. Pin such a memory and read all pinned
 ones at the start of a session, before the first task is known.
 
@@ -354,7 +379,7 @@ limit on their size, so keep the set small. Pinning does not change how
 ## Edit during a dream
 
 A reviewing agent can use `inspect` to find an isolated memory, try a
-cue, then submit a `mutate` batch against the inspected snapshot.
+query, then submit a `mutate` batch against the inspected snapshot.
 
 ```json
 {
@@ -385,7 +410,7 @@ A replaced memory stays pinned unless `pinned` says otherwise. Every
 operation except `add` and `link` requires `base`. Use it for any edit based on
 a prior read. Weight ranges from 0 to 1, default 1. Zero disables traversal
 of that link. The same target can still be found by text or another link.
-The default kind is `related`. Cue lookup skips `next` links.
+The default kind is `related`. A `query` skips `next` links.
 ID traversal still includes them.
 A weight expresses retrieval preference only.
 
