@@ -2,27 +2,36 @@
 set -euo pipefail
 umask 022
 tag=${1:?expected a vX.Y.Z tag}
+host=$(rustc -vV | awk '/^host:/ {print $2}')
+target=${2:-$host}
 [[ $tag == v* ]] || { echo "Expected a v-prefixed tag" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R Cargo.toml Cargo.lock crates src skills "$work/"
 perl scripts/stamp-version.pl "${tag#v}" "$work"
 
-target=$(rustc -vV | awk '/^host:/ {print $2}')
 name=akasha-cortex-$tag-$target
 if [[ -z ${ORT_LIB_PATH:-} ]]; then
-  ORT_LIB_PATH=$(bash scripts/fetch-runtime.sh)
+  ORT_LIB_PATH=$(bash scripts/fetch-runtime.sh "$target")
 fi
 export ORT_LIB_PATH ORT_PREFER_DYNAMIC_LINK=0
-cargo build --release --locked --features local-search --bin akasha-cortex \
+build=(build)
+otool=otool
+out=target/release
+if [[ $target != "$host" ]]; then
+  otool=llvm-otool
+  build=(zigbuild --target "$target")
+  out=target/$target/release
+fi
+cargo "${build[@]}" --release --locked --features local-search --bin akasha-cortex \
   --manifest-path "$work/Cargo.toml" --target-dir "$PWD/target"
 dir=$work/$name
 mkdir -p "$dir/onnxruntime" dist
 cp notices/* "$ORT_LIB_PATH"/{LICENSE,ThirdPartyNotices.txt} "$dir/onnxruntime/"
-cp target/release/akasha-cortex LICENSE README.md "$dir/"
+cp "$out/akasha-cortex" LICENSE README.md "$dir/"
 cp -R skills docs "$dir/"
 case "$target" in
-  *-apple-darwin) deps=$(otool -L "$dir/akasha-cortex") ;;
+  *-apple-darwin) deps=$("$otool" -L "$dir/akasha-cortex") ;;
   *-linux-gnu) deps=$(readelf -d "$dir/akasha-cortex") ;;
   *) exit 1 ;;
 esac
@@ -30,18 +39,26 @@ if grep -qi 'libonnxruntime' <<<"$deps"; then
   echo "Unexpected shared ONNX Runtime dependency" >&2
   exit 1
 fi
+# Nothing starts a cross-built binary here, so see at least that it links only
+# what every Mac has, not a library of the shell it was built in, and that it
+# starts on every version of macOS a natively built one does: cargo-zigbuild
+# before 0.24 ignores MACOSX_DEPLOYMENT_TARGET.
+if [[ $target != "$host" ]]; then
+  if tail -n +2 <<<"$deps" | grep -Ev '^[[:space:]]+(/usr/lib|/System/Library)/'; then
+    echo "Unexpected library outside macOS" >&2
+    exit 1
+  fi
+  minos=$(llvm-otool -l "$dir/akasha-cortex" | awk '$1 == "minos" {print $2}')
+  if [[ $minos != "$MACOSX_DEPLOYMENT_TARGET" ]]; then
+    echo "Expected macOS $MACOSX_DEPLOYMENT_TARGET as the oldest, not $minos" >&2
+    exit 1
+  fi
+fi
 archive=dist/$name.tar.gz
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$work" "$name"
 
-mkdir "$work/check"
-tar -xzf "$archive" -C "$work/check"
-cd "$work/check/$name"
-export AKASHA_DIR="$work/data"
-unset CORTEX_MODEL ORT_DYLIB_PATH CORTEX_IPADIC
-test "$(./akasha-cortex --version)" = "akasha-cortex ${tag#v}"
-./akasha-cortex install skills "$work/skills-check"
-for name in akasha-cortex akasha-cortex-dream; do
-  cmp "skills/$name/SKILL.md" "$work/skills-check/$name/SKILL.md"
-done
-echo '{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}' | ./akasha-cortex mutate
-echo '{"query":"Frost"}' | ./akasha-cortex recall | grep -F 'Frost uses reed stock.'
+# A machine of another kind cannot start it: scripts/check-package.sh has to run
+# on one that can before the archive is published.
+if [[ $target == "$host" ]]; then
+  bash scripts/check-package.sh "$archive" "$tag"
+fi

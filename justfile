@@ -25,4 +25,11 @@ test:
 package:
     bash scripts/package.sh v0.0.0-ci
 
+# Build everything for macOS and pack its release archive without a Mac. Run it
+# in `nix develop .#cross`. It starts nothing: the tests for macOS are run by
+# `just ci` on a Mac.
+darwin:
+    cargo zigbuild --locked --workspace --all-targets --all-features --target aarch64-apple-darwin
+    bash scripts/package.sh v0.0.0-ci aarch64-apple-darwin
+
 ci: fmt-check lint test package

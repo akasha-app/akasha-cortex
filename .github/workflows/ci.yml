@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Routine CI stays on Linux, where hosted runners do not queue. macOS
-        # is checked locally with `just ci` and built and signed on release.
+        # CI stays on Linux, where hosted runners do not queue. The tests for
+        # macOS run locally with `just ci`; the darwin job only builds them.
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
@@ -41,6 +41,36 @@ jobs:
           key: ${{ matrix.os }}-${{ hashFiles('flake.lock', 'scripts/runtime.json') }}
           save-if: ${{ github.event_name == 'push' }}
       - run: just ci
+
+  # Everything is compiled and linked for macOS without a Mac, and packed as
+  # the release packs it. Only a Mac can start the result: `just ci` there, and
+  # the release before it publishes.
+  darwin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - uses: nicknovitski/nix-develop@v1.2.1
+        with:
+          arguments: .#cross
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: darwin-cross-${{ hashFiles('flake.nix', 'flake.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: just darwin
+      # To try on a Mac with scripts/check-package.sh, before a release does.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
   # The package `nix profile install github:akasha-app/akasha-cortex` installs,
   # built from the archive GitHub serves, through the same reusable workflow
