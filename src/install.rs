@@ -1,8 +1,8 @@
-use crate::Result;
+use crate::{Answer, error::Failure, request};
 use serde_json::{Value, json};
 use std::{ffi::OsString, fs, io::Write, path::Path};
 
-pub fn run(args: &[OsString]) -> Result<Value> {
+pub fn run(args: &[OsString]) -> Answer<Value> {
     match args {
         [cmd, dir] if cmd == "skills" => {
             for (name, body) in [
@@ -18,11 +18,11 @@ pub fn run(args: &[OsString]) -> Result<Value> {
                 let folder = Path::new(dir).join(name);
                 let file = folder.join("SKILL.md");
                 if folder.is_symlink() || file.is_symlink() {
-                    return Err("skill_conflict");
+                    return Err("skill_conflict".into());
                 }
                 if file.exists() {
                     if fs::read(&file).map_err(|_| "install_error")? != body.as_bytes() {
-                        return Err("skill_conflict");
+                        return Err("skill_conflict".into());
                     }
                     continue;
                 }
@@ -38,17 +38,20 @@ pub fn run(args: &[OsString]) -> Result<Value> {
         #[cfg(feature = "local-search")]
         [cmd] if cmd == "model" => model(),
         #[cfg(not(feature = "local-search"))]
-        [cmd] if cmd == "model" => Err("local_search_disabled"),
-        _ => Err("malformed_request"),
+        [cmd] if cmd == "model" => Err("local_search_disabled".into()),
+        _ => Err(
+            Failure::malformed("the arguments are not of the expected form")
+                .with("accepts", request::arguments("install")),
+        ),
     }
 }
 
 #[cfg(feature = "local-search")]
-fn model() -> Result<Value> {
+fn model() -> Answer<Value> {
     let dest = akasha_cortex_language::default_model(&crate::root::cache()?);
     let parent = dest.parent().unwrap();
     if parent.is_symlink() || dest.is_symlink() {
-        return Err("invalid_configuration");
+        return Err("invalid_configuration".into());
     }
     fs::create_dir_all(parent).map_err(|_| "install_error")?;
     let stage = if dest.try_exists().map_err(|_| "install_error")? {
@@ -85,7 +88,7 @@ fn model() -> Result<Value> {
                 .map_err(|_| "download_error")?;
         }
         if path.is_symlink() || !path.is_file() {
-            return Err("invalid_model");
+            return Err("invalid_model".into());
         }
         let digest = akasha_cortex_language::file_hash(&path).map_err(|_| "invalid_model")?;
         if digest
@@ -94,7 +97,7 @@ fn model() -> Result<Value> {
             .collect::<String>()
             != expected
         {
-            return Err("invalid_model");
+            return Err("invalid_model".into());
         }
     }
     if let Some(dir) = stage {

@@ -14,7 +14,7 @@ fn compare_rank_changes_without_disclosing_text() {
         json!({"changes":[{"op":"add","id":"a","text":"reef reef"},{"op":"add","id":"b","text":"reef dive ocean"},{"op":"add","id":"c","text":"dry"},{"op":"link","id":"l","from":"a","to":"c"}]}),
         true,
     );
-    let q = json!({"cue":"reef","limit":2,"ids_only":true,"baseline":["b","a"]});
+    let q = json!({"query":"reef","limit":2,"ids_only":true,"baseline":["b","a"]});
     let r = run(d.path(), "recall", q, true);
     assert_eq!(r["ids"], json!(["a", "c"]));
     assert_eq!(r["removed"], json!(["b"]));
@@ -70,7 +70,7 @@ fn dream_can_scan_every_record_and_repair_a_miss() {
         true,
     );
     assert_eq!(rest["items"][0]["id"], "c");
-    let q = json!({"cue":"frost"});
+    let q = json!({"query":"frost"});
     assert_eq!(
         run(path, "recall", q.clone(), true)["items"]
             .as_array()
@@ -409,9 +409,9 @@ fn stream_pages_and_compare_associations() {
         p,
         "recall",
         vec![
-            json!({"cue":"Frost","ids_only":true}),
-            json!({"cue":"Frost"}),
-            json!({"cue":"Frost","exclude":["a"],"ids_only":true}),
+            json!({"query":"Frost","ids_only":true}),
+            json!({"query":"Frost"}),
+            json!({"query":"Frost","exclude":["a"],"ids_only":true}),
         ],
     );
     assert_eq!(rs[0]["ids"], json!(["a", "c", "b"]));
@@ -452,7 +452,7 @@ fn recall_with_local_resources() {
     assert_eq!(neighbors["items"][0]["id"], "shipping");
     assert!(neighbors["items"].as_array().unwrap().len() > 1);
     let qs = ["送料を抑えたい", "PX-17 Frost", "lower shipping expenses"]
-        .map(|cue| json!({"cue":cue,"limit":2,"ids_only":true}));
+        .map(|cue| json!({"query":cue,"limit":2,"ids_only":true}));
     let rs = lines(p, "recall", qs.into());
     assert_eq!(rs[0]["ids"][0], "shipping");
     assert_eq!(rs[1]["ids"], json!(["job", "dry"]));
@@ -630,7 +630,7 @@ fn dream_checkpoints_surface_both_recoveries_and_regressions() {
     let evaluate = || {
         let requests = cases
             .iter()
-            .map(|(cue, _)| json!({"cue":cue,"limit":2,"ids_only":true}))
+            .map(|(cue, _)| json!({"query":cue,"limit":2,"ids_only":true}))
             .collect();
         let rows = lines(p, "recall", requests);
         assert_eq!(rows.len(), cases.len());
@@ -813,7 +813,12 @@ fn retrieval_names_and_exploration_options_are_unambiguous() {
     );
     for profile in ["classic", "lexical_graph", "semantic", "dense", "graph"] {
         assert_eq!(
-            run(p, "recall", json!({"cue":"reef","profile":profile}), false)["error"]["code"],
+            run(
+                p,
+                "recall",
+                json!({"query":"reef","profile":profile}),
+                false
+            )["error"]["code"],
             "malformed_request"
         );
     }
@@ -861,7 +866,7 @@ fn installed_model_is_detected_without_a_runtime_path() {
             .stdin
             .take()
             .unwrap()
-            .write_all(br#"{"cue":"Frost"}"#)
+            .write_all(br#"{"query":"Frost"}"#)
             .unwrap();
         child.wait_with_output().unwrap()
     };

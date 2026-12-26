@@ -1,7 +1,7 @@
 # Akasha Cortex
 
 Akasha Cortex is a local memory graph for Claude Code and Codex. Agents
-can record a fact, recall it from a cue and follow weighted links to
+can record a fact, find it again with a query and follow weighted links to
 related memories. An external agent can review and edit the graph in
 short passes called dreams. Cortex runs as a Rust CLI with no server.
 
@@ -75,7 +75,7 @@ temporary one.
   trap 'rm -rf "$scratch"' EXIT
   export AKASHA_DIR="$scratch"
   echo '{"changes":[{"op":"add","id":"a","text":"Frost uses reed stock."}]}' | akasha-cortex mutate
-  echo '{"cue":"Frost"}' | akasha-cortex recall
+  echo '{"query":"Frost"}' | akasha-cortex recall
 )
 ```
 
@@ -97,15 +97,19 @@ and optional Japanese tokenization.
 | Command    | Purpose                                       | Input                               |
 | ---------- | --------------------------------------------- | ----------------------------------- |
 | `install`  | Install built-in skills or the optional model | `skills DIR` or `model`             |
-| `recall`   | Find relevant memories or follow one          | `{"cue":"Frost"}` or `{"from":"a"}` |
+| `recall`   | Find relevant memories or follow one          | `{"query":"Frost"}` or `{"from":"a"}` |
 | `mutate`   | Apply a batch of changes                      | JSON or JSON Lines                  |
 | `inspect`  | Read memories, history or counts              | `{}` for the first page             |
 | `explore`  | Sample a neighborhood for review              | Options only                        |
 | `erase`    | Remove a memory and its history for good      | `{"ids":["a"]}` or `{"find":"…"}`   |
 
+Run `akasha-cortex --help`, or `akasha-cortex recall --help` for one command, to
+see what it accepts with an example that runs as it stands.
+
 A failed command exits nonzero and answers on stdout, for example
-`{"error":{"code":"empty_cue","message":"the cue is blank"}}`.
-Compare the code. The message is for people. See [failures](docs/spec/memory.md#failures).
+`{"error":{"code":"empty_cue","message":"the query is blank"}}`.
+Compare the code. The message is for people. A malformed request also names the keys
+that are wrong and those the command accepts. See [failures](docs/spec/memory.md#failures).
 
 ## Several computers, and memories to read besides
 

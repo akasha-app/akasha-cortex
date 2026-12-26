@@ -36,7 +36,7 @@ directory before switching directories.
   trap 'rm -rf "$scratch"' EXIT
   export AKASHA_DIR="$scratch"
   echo '{"changes":[{"op":"add","id":"a","text":"Reduce parcel delivery costs."}]}' | akasha-cortex mutate
-  echo '{"cue":"送料を抑えたい"}' | akasha-cortex recall
+  echo '{"query":"送料を抑えたい"}' | akasha-cortex recall
 )
 ```
 
@@ -142,7 +142,7 @@ cargo test --locked --features local-search --test install model_installs_withou
   with constant 60 for the first 1,000 results of each list. Ties use ID.
   The result is a candidate ranking, not a probability. The window can
   truncate the candidate pool even if `limited` is false.
-- For cue recall take the top 20 direct seeds independently of
+- For recall with a `query` take the top 20 direct seeds independently of
   response size. Follow positive outgoing links except self-links and
   document order. Keep the strongest weight divided by one-based seed
   rank per destination. Sort destinations by that value, then ID. Divide

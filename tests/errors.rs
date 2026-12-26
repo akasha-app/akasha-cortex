@@ -47,14 +47,14 @@ fn every_command_answers_a_failure_with_a_code_and_a_sentence_without_the_input(
     let link = json!({"changes":[{"op":"link","id":"l","from":SECRET,"to":SECRET}]}).to_string();
     let unknown = json!({SECRET:SECRET}).to_string();
     let follow = json!({"from":SECRET}).to_string();
-    let stale = json!({"cue":SECRET,"version":SECRET}).to_string();
+    let stale = json!({"query":SECRET,"version":SECRET}).to_string();
     let limit = json!({"contains":SECRET,"limit":0}).to_string();
     let cases: &[(&[&str], &str, &str)] = &[
         (&[], "", "invalid_command"),
         (&[SECRET], SECRET, "invalid_command"),
         (&["recall", SECRET], "", "invalid_command"),
         (&["recall"], SECRET, "malformed_request"),
-        (&["recall"], r#"{"cue":" "}"#, "empty_cue"),
+        (&["recall"], r#"{"query":" "}"#, "empty_cue"),
         (&["recall"], &follow, "missing_memory"),
         (&["recall"], &stale, "stale_version"),
         (&["inspect"], &unknown, "malformed_request"),
@@ -89,7 +89,7 @@ fn a_recall_stream_answers_the_failing_request_in_its_place() {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let input = b"{\"cue\":\"Frost\"}\n{\"from\":\"none\"}\n{\"cue\":\"Frost\"}\n";
+        let input = b"{\"query\":\"Frost\"}\n{\"from\":\"none\"}\n{\"query\":\"Frost\"}\n";
         child.stdin.take().unwrap().write_all(input).unwrap();
         child.wait_with_output().unwrap()
     };
@@ -113,7 +113,7 @@ fn a_wrong_setting_stops_every_command_without_being_quoted() {
     std::fs::write(d.path().join("cortex/config.toml"), settings).unwrap();
     let add = json!({"changes":[{"op":"add","id":"a","text":"Frost"}]}).to_string();
     for (args, input) in [
-        (&["recall"][..], r#"{"cue":"Frost"}"#),
+        (&["recall"][..], r#"{"query":"Frost"}"#),
         (&["inspect"], "{}"),
         (&["explore"], ""),
         (&["mutate"], &add),

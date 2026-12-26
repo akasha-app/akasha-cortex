@@ -1,4 +1,5 @@
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 /// Messages are fixed sentences: one built from the request or the store could
 /// carry the person's text into a log.
@@ -25,7 +26,7 @@ const MESSAGES: &[(&str, &str)] = &[
         "the local model could not embed the text",
     ),
     ("empty_batch", "the batch holds no changes"),
-    ("empty_cue", "the cue is blank"),
+    ("empty_cue", "the query is blank"),
     ("empty_text", "the text of a memory is blank"),
     (
         "foreign_record",
@@ -46,7 +47,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "invalid_command",
-        "the command or its arguments are not known",
+        "the command or its arguments are not known; see akasha-cortex --help",
     ),
     (
         "invalid_configuration",
@@ -106,7 +107,48 @@ const MESSAGES: &[(&str, &str)] = &[
     ("storage_error", "the store cannot be read or written"),
 ];
 
-pub fn response(code: &str) -> Value {
+/// Why a command failed. What the message leaves out for being one of the
+/// request's own words can stand in the details, where `request::plain` allows.
+#[derive(Debug)]
+pub struct Failure {
+    code: &'static str,
+    message: Option<&'static str>,
+    details: Box<Map<String, Value>>,
+}
+
+impl From<&'static str> for Failure {
+    fn from(code: &'static str) -> Self {
+        Self {
+            code,
+            message: None,
+            details: Box::default(),
+        }
+    }
+}
+
+impl Failure {
+    pub fn malformed(message: &'static str) -> Self {
+        Self {
+            message: Some(message),
+            ..Self::from("malformed_request")
+        }
+    }
+    pub fn with(mut self, name: &str, detail: impl Serialize) -> Self {
+        self.details.insert(name.to_owned(), json!(detail));
+        self
+    }
+    pub fn response(self) -> Value {
+        let mut answer = response(self.code);
+        let error = answer["error"].as_object_mut().unwrap();
+        if let Some(message) = self.message {
+            error.insert("message".into(), json!(message));
+        }
+        error.extend(*self.details);
+        answer
+    }
+}
+
+fn response(code: &str) -> Value {
     let message = MESSAGES.iter().find(|(known, _)| *known == code);
     debug_assert!(message.is_some(), "{code} has no message");
     let message = message.map_or("the command failed", |(_, message)| message);

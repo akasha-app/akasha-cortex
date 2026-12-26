@@ -1,7 +1,8 @@
-use crate::{Result, limit, mark, report, storage_error};
+use crate::request::{self, HISTORY, INSPECT, Key, STRUCTURE};
+use crate::{Answer, limit, mark, report, storage_error};
 use akasha_cortex_graph::{Data, Entry, Graph, place};
 use akasha_cortex_store::Store;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,11 +28,6 @@ pub struct Query {
     version: Option<String>,
     limit: Option<usize>,
 }
-
-const FIELDS: &[&str] = &[
-    "bytes", "copy_of", "created", "from", "id", "kind", "outgoing", "pinned", "record", "source",
-    "sources", "text", "to", "type", "updated", "weight",
-];
 
 impl Query {
     fn selects(&self, id: &str, entry: &Entry) -> bool {
@@ -105,13 +101,50 @@ pub struct Structure {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct History {
+pub struct History {
     history: String,
 }
 
-pub fn run(store: &Store, request: &Value, out: &mut impl Write) -> Result<Value> {
+fn read<T: DeserializeOwned>(keys: &[Key], request: &Value) -> Answer<T> {
+    request::check(keys, request.as_object().unwrap())?;
+    T::deserialize(request)
+        .map_err(|_| request::malformed("the request does not have the expected form", keys))
+}
+
+/// Refuse what each key alone would allow.
+fn combine(q: &Query) -> Answer<()> {
+    let conflicting = |a, b| Err(request::conflicting(INSPECT, [a, b]));
+    if q.id.is_some() && q.ids.is_some() {
+        return conflicting("id", "ids");
+    }
+    if q.id.is_some() && q.incident.is_some() {
+        return conflicting("id", "incident");
+    }
+    if q.after.is_some() && q.version.is_none() {
+        return Err(request::missing(INSPECT, "version"));
+    }
+    if q.aggregate.is_none() {
+        return match q.group_by {
+            Some(_) => Err(request::missing(INSPECT, "aggregate")),
+            None => Ok(()),
+        };
+    }
+    for (given, name) in [
+        (q.fields.is_some(), "fields"),
+        (q.after.is_some(), "after"),
+        (q.limit.is_some(), "limit"),
+        (q.stream, "stream"),
+    ] {
+        if given {
+            return conflicting("aggregate", name);
+        }
+    }
+    Ok(())
+}
+
+pub fn run(store: &Store, request: &Value, out: &mut impl Write) -> Answer<Value> {
     if request["aggregate"] == "structure" {
-        let q = Structure::deserialize(request).map_err(|_| "malformed_request")?;
+        let q: Structure = read(STRUCTURE, request)?;
         let mut graph = store.own();
         crate::check_version(&graph, q.version.as_deref())?;
         if let Some(keys) = q.sources {
@@ -120,26 +153,13 @@ pub fn run(store: &Store, request: &Value, out: &mut impl Write) -> Result<Value
         return Ok(crate::structure::measure(&graph));
     }
     if request.get("history").is_some() {
-        let q = History::deserialize(request).map_err(|_| "malformed_request")?;
-        return store.history(&q.history).map_err(storage_error);
+        let q: History = read(HISTORY, request)?;
+        return Ok(store.history(&q.history).map_err(storage_error)?);
     }
-    let q = Query::deserialize(request).map_err(|_| "malformed_request")?;
+    let q: Query = read(INSPECT, request)?;
+    combine(&q)?;
     let n = limit(q.limit)?;
     let count = q.aggregate.is_some();
-    if (q.after.is_some() && q.version.is_none())
-        || q.id.is_some() && (q.ids.is_some() || q.incident.is_some())
-        || q.aggregate.as_deref().is_some_and(|a| a != "count")
-        || q.group_by.as_deref().is_some_and(|g| !count || g != "type")
-        || count && (q.fields.is_some() || q.after.is_some() || q.limit.is_some() || q.stream)
-        || q.kind
-            .as_deref()
-            .is_some_and(|v| !matches!(v, "memory" | "link"))
-        || q.fields
-            .as_ref()
-            .is_some_and(|f| f.is_empty() || f.iter().any(|k| !FIELDS.contains(&k.as_str())))
-    {
-        return Err("malformed_request");
-    }
     let graph = store.all();
     crate::check_version(&graph, q.version.as_deref())?;
     let mut found: Vec<_> = graph

@@ -1,4 +1,4 @@
-use crate::{Result, check_version, limit, report};
+use crate::{Answer, check_version, error::Failure, limit, report, request};
 use akasha_cortex_graph::{Data, fingerprint};
 use akasha_cortex_store::Access;
 use serde_json::{Value, json};
@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeSet, hash_map::RandomState},
     hash::BuildHasher,
 };
-use std::{ffi::OsString, io::Read};
+use std::{ffi::OsString, io::Read, str::FromStr};
 
 #[derive(Default)]
 struct Query {
@@ -19,44 +19,69 @@ struct Query {
     version: Option<String>,
 }
 
-fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
+fn wrong(message: &'static str) -> Failure {
+    Failure::malformed(message).with("accepts", options())
+}
+/// The options without what follows them.
+fn options() -> Vec<&'static str> {
+    request::arguments("explore")
+        .into_iter()
+        .map(|option| option.split(' ').next().unwrap())
+        .collect()
+}
+fn expected(flag: &str, what: &str) -> Failure {
+    wrong("the value of an option is not of the expected form").with("expected", json!({flag:what}))
+}
+fn whole<T: FromStr>(flag: &str, value: &str) -> Answer<T> {
+    value.parse().map_err(|_| expected(flag, "a whole number"))
+}
+
+fn parse(mut args: impl Iterator<Item = OsString>) -> Answer<Query> {
     let mut q = Query::default();
     let mut file = None;
     while let Some(flag) = args.next() {
+        let Some(flag) = options().into_iter().find(|known| flag == *known) else {
+            let shown = flag.to_str().filter(|flag| {
+                flag.strip_prefix("--")
+                    .is_some_and(|name| request::plain(&name.replace('-', "_")))
+            });
+            return Err(wrong("an option is not known").with("unknown", Vec::from_iter(shown)));
+        };
         if flag == "--batch" && !q.batch {
             q.batch = true;
             continue;
         }
-        let value = args.next().ok_or("malformed_request")?;
+        let value = args.next().ok_or_else(|| expected(flag, "a value"))?;
         let string = || {
             value
                 .to_str()
                 .filter(|s| !s.trim().is_empty())
-                .ok_or("malformed_request")
+                .ok_or_else(|| expected(flag, "text that is not blank"))
         };
-        match flag.to_str() {
-            Some("--offset") if q.offset.is_none() => {
-                q.offset = Some(string()?.parse().map_err(|_| "malformed_request")?)
-            }
-            Some("--seed") if q.seed.is_none() => {
-                q.seed = Some(string()?.parse().map_err(|_| "malformed_request")?)
-            }
-            Some("--from") if q.from.is_none() => q.from = Some(string()?.to_owned()),
-            Some("--source") if file.is_none() => {
+        match flag {
+            "--offset" if q.offset.is_none() => q.offset = Some(whole(flag, string()?)?),
+            "--seed" if q.seed.is_none() => q.seed = Some(whole(flag, string()?)?),
+            "--from" if q.from.is_none() => q.from = Some(string()?.to_owned()),
+            "--source" if file.is_none() => {
                 q.sources
                     .get_or_insert_with(BTreeSet::new)
                     .insert(string()?.to_owned());
             }
-            Some("--sources-from") if q.sources.is_none() && file.is_none() => file = Some(value),
-            Some("--limit") if q.limit.is_none() => {
+            "--sources-from" if q.sources.is_none() && file.is_none() => file = Some(value),
+            "--limit" if q.limit.is_none() => {
                 q.limit = Some(string()?.parse().map_err(|_| "invalid_limit")?)
             }
-            Some("--version") if q.version.is_none() => q.version = Some(string()?.to_owned()),
-            _ => return Err("malformed_request"),
+            "--version" if q.version.is_none() => q.version = Some(string()?.to_owned()),
+            _ => return Err(wrong("an option is given twice, or with one it excludes")),
         }
     }
-    if (q.batch && q.from.is_some()) || (q.offset.is_some() && (!q.batch || q.seed.is_none())) {
-        return Err("malformed_request");
+    if q.batch && q.from.is_some() {
+        return Err(
+            wrong("two options exclude each other").with("conflicting", ["--batch", "--from"])
+        );
+    }
+    if q.offset.is_some() && (!q.batch || q.seed.is_none()) {
+        return Err(wrong("--offset needs both --batch and --seed"));
     }
     if let Some(path) = file {
         let mut bytes = Vec::new();
@@ -66,9 +91,12 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Query> {
             .read_to_end(&mut bytes)
             .map_err(|_| "input_error")?;
         if bytes.len() > 1_048_576 {
-            return Err("input_too_large");
+            return Err("input_too_large".into());
         }
-        q.sources = Some(serde_json::from_slice(&bytes).map_err(|_| "malformed_request")?);
+        q.sources = Some(
+            serde_json::from_slice(&bytes)
+                .map_err(|_| expected("--sources-from", "a file with a JSON array of texts"))?,
+        );
     }
     Ok(q)
 }
@@ -92,7 +120,7 @@ fn starts(size: usize, seed: u64, offset: usize) -> Vec<usize> {
         .collect()
 }
 
-pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
+pub fn read(args: impl Iterator<Item = OsString>) -> Answer<Value> {
     let q = parse(args)?;
     let n = limit(q.limit.or(Some(6)))?;
     let store = crate::root::open(Access::Read)?;
@@ -136,7 +164,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
     let cap = n + 1;
     let mut groups: Vec<_> = if crate::search::has_model()? {
         #[cfg(not(feature = "local-search"))]
-        return Err("local_search_disabled");
+        return Err("local_search_disabled".into());
         #[cfg(feature = "local-search")]
         {
             let (vectors, _) = crate::search::encode(&mut None, &docs)?;
@@ -210,7 +238,7 @@ pub fn read(args: impl Iterator<Item = OsString>) -> Result<Value> {
         }
         if !append(&mut out["items"], item, &mut remaining) {
             if i == 0 {
-                return Err("seed_too_large");
+                return Err("seed_too_large".into());
             }
             out["limited"] = json!(true);
             break;
