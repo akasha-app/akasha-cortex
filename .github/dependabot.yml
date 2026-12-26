@@ -1,8 +1,10 @@
-# Minor and patch bumps are grouped into one pull request per ecosystem so the
+# Minor and patch bumps of the actions are grouped into one pull request so the
 # review cost stays flat; a major bump stays separate because each one needs
 # its own check.
 version: 2
 updates:
+  # Not grouped: Dependabot stops with "No Cargo.toml!" on a grouped update of
+  # this workspace.
   - package-ecosystem: cargo
     directory: /
     schedule:
@@ -13,9 +15,6 @@ updates:
       default-days: 7
     commit-message:
       prefix: deps
-    groups:
-      cargo-minor-and-patch:
-        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
