@@ -14,7 +14,13 @@ does not erase it. [Erasing](docs/spec/memory.md#erase-a-memory-for-good) does. 
 Release targets are macOS on Apple Silicon and Linux on x86_64 or ARM64.
 To [build from source](#development), use Nix or Cargo.
 
-For a published release, download the archive for your platform and the
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install akasha-app/tap/akasha-cortex
+```
+
+Without it, download the archive for your platform and the
 matching `.sha256` file from [GitHub Releases](https://github.com/akasha-app/akasha-cortex/releases).
 In a directory containing only that pair, run
 
