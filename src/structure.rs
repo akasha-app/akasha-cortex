@@ -7,7 +7,7 @@ fn entropy(p: f64) -> f64 {
     if p > 0. { -p * p.log2() } else { 0. }
 }
 fn mean(sum: f64, n: usize) -> Option<f64> {
-    (n > 0).then(|| sum / n as f64)
+    (n > 0).then_some(sum / n as f64)
 }
 
 pub fn measure(g: &Graph) -> Value {
