@@ -2,6 +2,7 @@ mod erase;
 mod error;
 mod explore;
 mod help;
+mod hook;
 mod inspect;
 mod install;
 mod mutate;
@@ -9,6 +10,7 @@ mod request;
 mod root;
 mod search;
 mod structure;
+mod usage;
 
 use akasha_cortex_graph::{Graph, place};
 use akasha_cortex_store::{Access, Store};
@@ -95,6 +97,9 @@ fn query(cmd: &str) -> Answer<Value> {
         let q = Value::Object(q);
         return inspect::run(&root::open(Access::Read)?, &q, &mut io::stdout().lock());
     }
+    if cmd == "hook" {
+        return hook::run(&bytes);
+    }
     if cmd == "erase" {
         return erase::run(read(request::ERASE, &bytes)?);
     }
@@ -111,10 +116,11 @@ fn query(cmd: &str) -> Answer<Value> {
     }
     let store = root::open(Access::Read)?;
     let graph = store.all();
+    let log = usage::Log::open()?;
     let mut search = search::Search::new(&store, &graph);
     let mut iter = queries.iter().peekable();
     while let Some(q) = iter.next() {
-        let v = search.run(q)?;
+        let v = search.run(q, &log)?;
         if iter.peek().is_none() {
             return Ok(v);
         }
@@ -149,7 +155,7 @@ fn main() -> ExitCode {
             println!("akasha-cortex {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
-        Some(cmd @ ("recall" | "inspect" | "erase")) => query(cmd).map(Some),
+        Some(cmd @ ("recall" | "inspect" | "erase" | "hook")) => query(cmd).map(Some),
         _ => Err("invalid_command".into()),
     };
     let (code, response) = match result {

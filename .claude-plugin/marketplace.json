@@ -9,7 +9,7 @@
     {
       "name": "akasha-cortex",
       "source": "./",
-      "description": "Teaches an agent to recall, record and reorganize memories with the akasha-cortex CLI"
+      "description": "Teaches an agent to recall, record and reorganize memories with the akasha-cortex CLI, and reminds it of them"
     }
   ]
 }

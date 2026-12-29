@@ -38,7 +38,10 @@ a self-signed certificate. See [signing and trust](docs/release.md#macos-signing
 ## Install agent skills
 
 This repository is also a plugin marketplace for Claude Code and Codex. Its
-plugin carries the skills. The CLI is installed separately, as above.
+plugin carries the skills, and hooks that
+[remind the agent](docs/spec/memory.md#remind-an-agent-by-itself) of pinned
+memories when a session starts and of the memories a prompt is about. The CLI is
+installed separately, as above.
 
 ### Claude Code
 
@@ -53,10 +56,12 @@ codex plugin marketplace add akasha-app/akasha-cortex
 codex plugin add akasha-cortex@akasha-cortex
 ```
 
+Codex runs the hooks once you have approved them with `/hooks`.
+
 ### Without plugins
 
 The CLI can write the skills it was built with into a directory, for another
-agent or a single project. Use either this or the plugin, or the agent sees
+agent or a single project. It installs no hooks. Use either this or the plugin, or the agent sees
 each skill twice.
 
 ```sh
@@ -108,6 +113,7 @@ and optional Japanese tokenization.
 | `inspect`  | Read memories, history or counts              | `{}` for the first page             |
 | `explore`  | Sample a neighborhood for review              | Options only                        |
 | `erase`    | Remove a memory and its history for good      | `{"ids":["a"]}` or `{"find":"…"}`   |
+| `hook`     | Remind an agent, called by the plugin         | What the agent tells its hooks      |
 
 Run `akasha-cortex --help`, or `akasha-cortex recall --help` for one command, to
 see what it accepts with an example that runs as it stands.
@@ -136,6 +142,13 @@ private = "/Volumes/Home/Akasha/Cortex"
 ```
 
 See [the details](docs/spec/memory.md#where-memories-are-kept).
+
+## See whether it helps
+
+Cortex records on this computer what was recalled and what was found.
+`echo '{"aggregate":"usage"}' | akasha-cortex inspect` shows the numbers, and
+`usage = false` in `config.toml` turns it off. See
+[the details](docs/spec/memory.md#see-whether-the-memories-help).
 
 ## Review associations
 

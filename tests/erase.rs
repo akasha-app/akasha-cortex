@@ -211,6 +211,8 @@ fn a_version_that_arrives_from_elsewhere_does_not_bring_an_erased_memory_back() 
     assert_eq!(found["items"], json!([]));
     home.edit(json!([{"op":"reword","id":"show","text":"Frost show"}]));
     assert!(!late.exists());
+    // To ask for it after the erasure is to say it again.
+    home.ok("erase", json!({"usage":true}));
     assert_eq!(traces(d.path()), Vec::<PathBuf>::new());
 }
 

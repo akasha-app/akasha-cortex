@@ -1,5 +1,5 @@
-use crate::request::{self, HISTORY, INSPECT, Key, STRUCTURE};
-use crate::{Answer, limit, mark, report, storage_error};
+use crate::request::{self, HISTORY, INSPECT, Key, STRUCTURE, USAGE};
+use crate::{Answer, limit, mark, report, storage_error, usage};
 use akasha_cortex_graph::{Data, Entry, Graph, place};
 use akasha_cortex_store::Store;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -151,6 +151,10 @@ pub fn run(store: &Store, request: &Value, out: &mut impl Write) -> Answer<Value
             graph.restrict(&keys);
         }
         return Ok(crate::structure::measure(&graph));
+    }
+    if request["aggregate"] == "usage" {
+        request::check(USAGE, request.as_object().unwrap())?;
+        return Ok(usage::measure()?);
     }
     if request.get("history").is_some() {
         let q: History = read(HISTORY, request)?;

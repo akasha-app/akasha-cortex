@@ -11,6 +11,24 @@ pub struct Corpus<'a> {
     ids: Vec<&'a str>,
     pub texts: Vec<&'a str>,
 }
+/// What a memory has in common with a query.
+#[derive(Clone, Copy, Default)]
+pub struct Held {
+    pub terms: usize,
+    /// From 0 to 1, where a rare term counts for more.
+    pub share: f64,
+}
+/// Whether the other terms already say all of this one. Text without spaces
+/// gives its pairs of characters and the whole run, and the run goes on
+/// differently in almost every other text.
+fn made_of_pairs(term: &str, terms: &BTreeSet<String>) -> bool {
+    let chars: Vec<_> = term.chars().collect();
+    !term.is_ascii()
+        && chars.len() > 2
+        && chars
+            .windows(2)
+            .all(|pair| terms.contains(&pair.iter().collect::<String>()))
+}
 pub struct Index {
     postings: HashMap<String, Vec<(usize, usize)>>,
     lengths: Vec<usize>,
@@ -53,7 +71,7 @@ impl Index {
         let mut scores = vec![0.; n];
         for term in terms.into_iter().collect::<BTreeSet<_>>() {
             if let Some(rows) = self.postings.get(&term) {
-                let idf = ((n as f64 + 1.) / (rows.len() as f64 + 0.5)).ln();
+                let idf = self.rarity(rows.len());
                 for &(i, f) in rows {
                     let f = f as f64;
                     scores[i] += idf * f * 2.2
@@ -62,6 +80,36 @@ impl Index {
             }
         }
         order(&scores)
+    }
+    /// How rare a term is that so many memories hold.
+    fn rarity(&self, rows: usize) -> f64 {
+        ((self.lengths.len() as f64 + 1.) / (rows as f64 + 0.5)).ln()
+    }
+    /// What each memory holds of the terms. Scores of BM25 only compare within
+    /// one query; this also tells that none of the memories is about it.
+    pub fn held(&self, terms: Vec<String>) -> Vec<Held> {
+        let mut held = vec![Held::default(); self.lengths.len()];
+        let mut all = 0.;
+        let terms: BTreeSet<_> = terms.into_iter().collect();
+        for term in &terms {
+            if made_of_pairs(term, &terms) {
+                continue;
+            }
+            let rows = self.postings.get(term).map_or(&[][..], Vec::as_slice);
+            let rarity = self.rarity(rows.len());
+            all += rarity;
+            for &(i, _) in rows {
+                held[i].terms += 1;
+                held[i].share += rarity;
+            }
+        }
+        if all > 0. {
+            for one in &mut held {
+                // Adding up in another order must not make a full match less.
+                one.share = (one.share / all * 1000.).round() / 1000.;
+            }
+        }
+        held
     }
 }
 pub struct Vectors {
@@ -251,6 +299,14 @@ impl<'a> Corpus<'a> {
         self.present(ranked, paths, exclude, limit, limited)
     }
 
+    /// A ranking as it is, without what only a link leads to.
+    pub fn direct(&self, mut ranked: Vec<usize>, exclude: &[&str], limit: usize) -> Results<'a> {
+        ranked.retain(|&i| !exclude.contains(&self.ids[i]));
+        let limited = ranked.len() > limit;
+        ranked.truncate(limit);
+        self.present(ranked, HashMap::new(), exclude, limit, limited)
+    }
+
     pub(crate) fn present(
         &self,
         mut ranked: Vec<usize>,
@@ -272,6 +328,26 @@ impl<'a> Corpus<'a> {
         Results { items, limited }
     }
 
+    /// The memories that correct one, each with the link that says so.
+    pub fn corrections(&self, id: &str) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        let old = self.position(id);
+        self.incident(id).filter_map(move |(link, e)| {
+            let Data::Link {
+                from,
+                to,
+                kind,
+                weight,
+            } = &e.data
+            else {
+                return None;
+            };
+            let i = self.position(from)?;
+            let corrects =
+                kind == CORRECTS && *weight > 0. && self.position(to) == old && Some(i) != old;
+            corrects.then_some((self.ids[i], link))
+        })
+    }
+
     /// Put what corrects a memory directly before it, found or not: whoever
     /// reads the old one has to have read the new one. Tells whether something
     /// had to make room.
@@ -286,24 +362,10 @@ impl<'a> Corpus<'a> {
         let mut led = BTreeSet::new();
         while at < ranked.len() {
             let old = ranked[at];
-            let newer = self.incident(self.ids[old]).find_map(|(link, e)| {
-                let Data::Link {
-                    from,
-                    to,
-                    kind,
-                    weight,
-                } = &e.data
-                else {
-                    return None;
-                };
-                let i = self.position(from)?;
-                let leads = kind == CORRECTS
-                    && *weight > 0.
-                    && to == self.ids[old]
-                    && i != old
-                    && !exclude.contains(&self.ids[i])
-                    && !ranked[..at].contains(&i)
-                    && !led.contains(&i);
+            let newer = self.corrections(self.ids[old]).find_map(|(id, link)| {
+                let i = self.position(id)?;
+                let leads =
+                    !exclude.contains(&id) && !ranked[..at].contains(&i) && !led.contains(&i);
                 leads.then_some((i, link))
             });
             let Some((i, link)) = newer else {

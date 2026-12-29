@@ -1,6 +1,7 @@
 //! What every command accepts. The check of a request, what its error says and
 //! the help are all read from the tables here, so that they cannot disagree.
 use crate::error::Failure;
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 pub enum Kind {
@@ -92,7 +93,7 @@ pub const INSPECT: &[Key] = &[
     key("stream", Kind::Flag, "all pages, one per line"),
     key(
         "aggregate",
-        Kind::One(&["count", "structure"]),
+        Kind::One(&["count", "structure", "usage"]),
         "numbers instead of entries",
     ),
     key("group_by", Kind::One(&["type"]), "split the count"),
@@ -105,6 +106,20 @@ pub const STRUCTURE: &[Key] = &[
     VERSION,
 ];
 
+/// What an agent sends to a hook. It sends more, which is left alone.
+pub const HOOK: &[Key] = &[
+    required(
+        "hook_event_name",
+        Kind::Text,
+        "SessionStart or UserPromptSubmit",
+    ),
+    key("session_id", Kind::Text, "conversation it belongs to"),
+    key("source", Kind::Text, "how the session started"),
+    key("prompt", Kind::Text, "what the person wrote"),
+];
+
+pub const USAGE: &[Key] = &[key("aggregate", Kind::One(&["usage"]), "")];
+
 pub const ERASE: &[Key] = &[
     key("ids", Kind::FilledTexts, "IDs to erase, which is final"),
     key(
@@ -112,6 +127,7 @@ pub const ERASE: &[Key] = &[
         Kind::Filled,
         "name the entries that hold or held this text",
     ),
+    key("usage", Kind::Flag, "erase what was recorded about recalls"),
 ];
 
 pub const MUTATE: &[Key] = &[
@@ -204,6 +220,12 @@ pub const OPERATIONS: &[Operation] = &[
         examples: &[r#"{"find":"Frost"}"#],
     },
     Operation {
+        name: "hook",
+        purpose: "Remind an agent, called by the hooks of the plugin",
+        input: Input::Json(HOOK),
+        examples: &[r#"{"hook_event_name":"SessionStart"}"#],
+    },
+    Operation {
         name: "install",
         purpose: "Install the agent skills or the optional model",
         input: Input::Arguments(&[
@@ -283,14 +305,14 @@ pub fn plain(name: &str) -> bool {
 pub fn malformed(message: &'static str, keys: &[Key]) -> Failure {
     Failure::malformed(message).with("accepts", names(keys))
 }
-pub fn conflicting(keys: &[Key], both: [&str; 2]) -> Failure {
+pub fn conflicting(keys: &[Key], both: impl Serialize) -> Failure {
     malformed("the request has keys that exclude each other", keys).with("conflicting", both)
 }
 pub fn missing(keys: &[Key], name: &str) -> Failure {
     malformed("the request lacks a key", keys).with("missing", [name])
 }
-/// Neither of two keys is there, and either would do.
-pub fn neither(keys: &[Key], either: [&str; 2]) -> Failure {
+/// None of these keys is there, and one of them would do.
+pub fn neither(keys: &[Key], either: impl Serialize) -> Failure {
     malformed("the request lacks a key", keys).with("one_of", either)
 }
 

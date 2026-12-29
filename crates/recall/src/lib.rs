@@ -50,6 +50,10 @@ pub fn tokens(text: &str) -> Vec<String> {
     }
     words
 }
+/// Whether a term is about something. A pair of only hiragana is mostly grammar.
+pub fn telling(term: &str) -> bool {
+    !term.chars().all(|c| ('\u{3040}'..='\u{309f}').contains(&c))
+}
 fn terms(text: &str) -> BTreeSet<String> {
     tokens(text).into_iter().collect()
 }

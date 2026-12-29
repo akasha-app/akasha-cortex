@@ -1,10 +1,10 @@
-use crate::{Answer, Result, check_version, limit, mark, report, request};
+use crate::{Answer, Result, check_version, limit, mark, report, request, usage};
 use akasha_cortex_graph::Graph;
 #[cfg(feature = "local-search")]
 use akasha_cortex_language::{Centering, Encoder, Japanese};
 #[cfg(feature = "local-search")]
 use akasha_cortex_recall::search::Vectors;
-use akasha_cortex_recall::search::{Corpus, Index};
+use akasha_cortex_recall::search::{Corpus, Held, Index};
 use akasha_cortex_store::Store;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -76,7 +76,8 @@ impl<'a> Search<'a> {
             encoder: None,
         }
     }
-    fn rank(&mut self, query: &str) -> Result<Vec<usize>> {
+    /// The memories in their order, and how much of the query each one holds.
+    fn rank(&mut self, query: &str) -> Result<(Vec<usize>, Vec<Held>)> {
         if query.trim().is_empty() {
             return Err("empty_cue");
         }
@@ -92,10 +93,12 @@ impl<'a> Search<'a> {
             akasha_cortex_recall::tokens(text)
         };
         let texts = &self.docs.texts;
-        let lexical = self
+        let index = self
             .lexical
-            .get_or_insert_with(|| Index::new(texts, analyze))
-            .rank(analyze(query));
+            .get_or_insert_with(|| Index::new(texts, analyze));
+        let terms = analyze(query);
+        let held = index.held(terms.clone());
+        let lexical = index.rank(terms);
         #[cfg(feature = "local-search")]
         if has_model()? {
             if self.semantic.is_none() {
@@ -114,22 +117,22 @@ impl<'a> Search<'a> {
             let q = encoder
                 .query(query, calibration)
                 .map_err(|_| "embedding_error")?;
-            return Ok(akasha_cortex_recall::search::fuse(
-                &lexical,
-                &vectors.rank(&q),
-                texts.len(),
-            ));
+            let fused =
+                akasha_cortex_recall::search::fuse(&lexical, &vectors.rank(&q), texts.len());
+            return Ok((fused, held));
         }
-        Ok(lexical)
+        Ok((lexical, held))
     }
-    pub fn run(&mut self, q: &Recall) -> Answer<Value> {
+    pub fn run(&mut self, q: &Recall, log: &usage::Log) -> Answer<Value> {
         check_version(self.graph, q.version.as_deref())?;
         let n = limit(q.limit)?;
         let exclude: Vec<_> = q.exclude.iter().map(String::as_str).collect();
+        let mut coverage = None;
         let hits = match (q.query.as_deref(), q.from.as_deref()) {
             (None, Some(id)) => akasha_cortex_recall::follow(&self.docs, id, &exclude, n)?,
             (Some(query), None) => {
-                let ranked = self.rank(query)?;
+                let (ranked, held) = self.rank(query)?;
+                coverage = Some(held);
                 self.docs.results(ranked, &exclude, n)
             }
             (None, None) => {
@@ -140,15 +143,24 @@ impl<'a> Search<'a> {
             }
         };
         let ids: Vec<_> = hits.items.iter().map(|h| h.id).collect();
+        log.note(match &q.query {
+            Some(query) => json!({"query":query,"ids":ids}),
+            None => json!({"from":q.from,"ids":ids}),
+        });
         let mut out = if q.ids_only {
             json!({"ids":ids,"limited":hits.limited})
         } else {
             let mut out = json!(hits);
             for (i, id) in ids.iter().enumerate() {
-                mark(id, &mut out["items"][i]);
+                let item = &mut out["items"][i];
+                mark(id, item);
+                if let (Some(held), Some(at)) = (&coverage, self.docs.position(id)) {
+                    item["coverage"] = json!(held[at].share);
+                }
             }
             out
         };
+        out["memories"] = json!(self.docs.ids().len());
         out["version"] = json!(self.graph.version);
         report(self.store, &mut out);
         if let Some(old) = &q.baseline {

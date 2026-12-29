@@ -53,6 +53,8 @@ Cortex stores machine-oriented fragments and directed links under the
 [folder of Cortex](spec/memory.md#where-memories-are-kept). The caller decides
 what to admit, checks current evidence, and owns any action. Cortex
 does not watch sessions, run an agent or send data to a model service.
+[Hooks of an agent](spec/memory.md#remind-an-agent-by-itself) can call it when a
+session starts and when the person writes something.
 
 A person can have several secretaries, each with memories of its own. One of
 them can be allowed to [read those](spec/memory.md#references) of another. It
@@ -60,7 +62,9 @@ can never change them, and nothing it knows goes back.
 
 ## What changes with experience
 
-A read never trains the graph. Repeated retrieval is weak evidence of
+A read never trains the graph. What was asked is
+[recorded](spec/memory.md#see-whether-the-memories-help) beside it for the
+person to look at. Repeated retrieval is weak evidence of
 usefulness. A caller can use a result, contribute to a decision and
 still reach the wrong outcome. A correction is stronger evidence than
 another retrieval. An external [dream](../skills/akasha-cortex-dream/SKILL.md)

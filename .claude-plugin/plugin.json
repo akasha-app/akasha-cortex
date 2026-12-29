@@ -1,6 +1,6 @@
 {
   "name": "akasha-cortex",
-  "description": "Teaches an agent to recall, record and reorganize memories with the akasha-cortex CLI",
+  "description": "Teaches an agent to recall, record and reorganize memories with the akasha-cortex CLI, and reminds it of them",
   "author": {
     "name": "akasha-app",
     "url": "https://github.com/akasha-app"
