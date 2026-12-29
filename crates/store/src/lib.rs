@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub use clock::now;
 pub use folder::encode;
 
 #[derive(Debug, PartialEq)]

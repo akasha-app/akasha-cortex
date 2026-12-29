@@ -65,12 +65,15 @@ enough, as the history keeps the text.
 
 1. Look for it with `akasha-cortex erase` and `{"find":"..."}`. Use a short
    part that is not the secret itself when one is distinctive enough. The
-   answer also names entries that held the text only in the past.
+   answer also names entries that held the text only in the past, and `usage`
+   counts the recorded recalls that hold it. Never `recall` with the secret
+   itself, as queries are recorded.
 2. Read the entries found with `akasha-cortex inspect`. Erase only what the
    user asked for. Erasure cannot be undone, so ask when in doubt.
 3. To keep the rest of a memory, `add` a clean one under a new ID and
    `merge` the old one into it in one `akasha-cortex mutate` request.
-4. Send `{"ids":["leak"]}` to `akasha-cortex erase`, then repeat step 1.
+4. Send `{"ids":["leak"]}` to `akasha-cortex erase`, then repeat step 1. When
+   only recorded recalls hold the text, send `{"usage":true}`.
 5. Tell the user what Cortex cannot reach. Backups, the source and this
    conversation can still hold the text. A leaked password has to be changed.
 

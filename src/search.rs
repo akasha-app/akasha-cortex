@@ -1,4 +1,4 @@
-use crate::{Answer, Result, check_version, limit, mark, report, request};
+use crate::{Answer, Result, check_version, limit, mark, report, request, usage};
 use akasha_cortex_graph::Graph;
 #[cfg(feature = "local-search")]
 use akasha_cortex_language::{Centering, Encoder, Japanese};
@@ -123,7 +123,7 @@ impl<'a> Search<'a> {
         }
         Ok((lexical, coverage))
     }
-    pub fn run(&mut self, q: &Recall) -> Answer<Value> {
+    pub fn run(&mut self, q: &Recall, log: &usage::Log) -> Answer<Value> {
         check_version(self.graph, q.version.as_deref())?;
         let n = limit(q.limit)?;
         let exclude: Vec<_> = q.exclude.iter().map(String::as_str).collect();
@@ -143,6 +143,10 @@ impl<'a> Search<'a> {
             }
         };
         let ids: Vec<_> = hits.items.iter().map(|h| h.id).collect();
+        log.note(match &q.query {
+            Some(query) => json!({"query":query,"ids":ids}),
+            None => json!({"from":q.from,"ids":ids}),
+        });
         let mut out = if q.ids_only {
             json!({"ids":ids,"limited":hits.limited})
         } else {

@@ -60,7 +60,9 @@ can never change them, and nothing it knows goes back.
 
 ## What changes with experience
 
-A read never trains the graph. Repeated retrieval is weak evidence of
+A read never trains the graph. What was asked is
+[recorded](spec/memory.md#see-whether-the-memories-help) beside it for the
+person to look at. Repeated retrieval is weak evidence of
 usefulness. A caller can use a result, contribute to a decision and
 still reach the wrong outcome. A correction is stronger evidence than
 another retrieval. An external [dream](../skills/akasha-cortex-dream/SKILL.md)

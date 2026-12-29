@@ -55,6 +55,7 @@ value fails. On Unix the folder must be private.
 | `config.toml` | What the person decides. Cortex never writes it |
 | `data/` | One JSON file for every memory, and nothing else |
 | `cache/` | Vectors and the local model. It can be deleted |
+| `usage.jsonl` | [What was recalled here](#see-whether-the-memories-help). It can be deleted |
 
 The files in `data/` are the only truth. A file holds the text of the memory,
 its links to others, its past, and when it was written. Change them only through
@@ -69,7 +70,10 @@ data = "~/Shared/Akasha/Cortex"
 private = "/Volumes/Home/Akasha/Cortex"
 ```
 
-Both are folders that hold what `data/` holds. A path is absolute or begins with
+`usage = false`, above `[references]`, turns the
+[record of recalls](#see-whether-the-memories-help) off.
+
+`data` and the references are folders that hold what `data/` holds. A path is absolute or begins with
 `~/`. The folder for `data` has to exist. A reference that is not there is
 passed over. Names are of lowercase letters, digits and `-`, and `data` is none.
 No folder may be another one named here, lie in it or hold it, nor meet
@@ -438,14 +442,15 @@ was recorded that must not be kept, such as a password, use
 `akasha-cortex erase`.
 
 `find` names every entry that holds a text or held it once. It does not
-answer the text.
+answer the text. `usage` counts the [recorded recalls](#see-whether-the-memories-help)
+that hold it.
 
 ```json
 { "find": "overnight" }
 ```
 
 ```json
-{ "version": "e02b6d5517a8c934", "items": [{ "id": "c", "current": true }] }
+{ "version": "e02b6d5517a8c934", "items": [{ "id": "c", "current": true }], "usage": 0 }
 ```
 
 `ids` erases the entries it names.
@@ -459,7 +464,9 @@ answer the text.
 ```
 
 Nothing stays of these memories but a file that says the ID was erased, so that
-it is never used again. Their links, the links to them and their vectors go too.
+it is never used again. Their links, the links to them and their vectors go too,
+and so does the whole record of recalls, since a query can say the same in other
+words. `{"usage":true}` erases that record alone.
 It also works on a retired memory, and on a link. An unknown ID fails with
 `missing_entry` and nothing is erased. An erasure cannot be undone and needs no
 `base`.
@@ -476,6 +483,25 @@ Cortex cannot reach backups, snapshots, earlier file versions that a
 synchronizing service keeps, blocks a disk has not overwritten, or the
 transcripts of agents that read the text. Change a leaked password even after
 erasing it.
+
+## See whether the memories help
+
+Cortex records on this computer when it was asked something, the query and the
+IDs it answered. The record never leaves the computer with the memories and
+never changes a ranking. It is kept below a small size by forgetting what is
+oldest. A recall succeeds also when it cannot be recorded.
+
+Send `{"aggregate":"usage"}` to `akasha-cortex inspect` for the numbers:
+
+- `since` is when the record begins, or null when there is none.
+- `recalls` counts the requests to `recall`, and `empty` those that found
+  nothing.
+- `items` tells for each memory that was answered how many `times`, most first.
+
+`usage.jsonl` holds one JSON object for each request, oldest first: `at`, `ids`
+and either `query` or `from`. What was asked in vain shows what is worth
+recording. A memory that is not found for long may lack the words one asks with.
+Whether an answer helped cannot be told from this.
 
 ## Measure associations
 

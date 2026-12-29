@@ -9,6 +9,7 @@ mod request;
 mod root;
 mod search;
 mod structure;
+mod usage;
 
 use akasha_cortex_graph::{Graph, place};
 use akasha_cortex_store::{Access, Store};
@@ -111,10 +112,11 @@ fn query(cmd: &str) -> Answer<Value> {
     }
     let store = root::open(Access::Read)?;
     let graph = store.all();
+    let log = usage::Log::open()?;
     let mut search = search::Search::new(&store, &graph);
     let mut iter = queries.iter().peekable();
     while let Some(q) = iter.next() {
-        let v = search.run(q)?;
+        let v = search.run(q, &log)?;
         if iter.peek().is_none() {
             return Ok(v);
         }

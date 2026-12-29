@@ -66,7 +66,7 @@ fn an_unknown_key_is_named_beside_the_keys_the_command_accepts() {
 
     let error = asked("erase", json!({"id":SECRET}));
     assert_eq!(error["unknown"], json!(["id"]));
-    assert_eq!(error["accepts"], json!(["ids", "find"]));
+    assert_eq!(error["accepts"], json!(["ids", "find", "usage"]));
 
     let error = asked("mutate", json!({"changes":[],"version":SECRET}));
     assert_eq!(error["unknown"], json!(["version"]));
@@ -126,7 +126,10 @@ fn a_missing_key_is_named() {
         asked("recall", json!({"limit":8}))["one_of"],
         json!(["query", "from"])
     );
-    assert_eq!(asked("erase", json!({}))["one_of"], json!(["ids", "find"]));
+    assert_eq!(
+        asked("erase", json!({}))["one_of"],
+        json!(["ids", "find", "usage"])
+    );
     assert_eq!(
         asked("mutate", json!({"base":SECRET}))["missing"],
         json!(["changes"])

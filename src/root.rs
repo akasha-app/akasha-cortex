@@ -33,6 +33,17 @@ pub fn cache() -> Result<PathBuf> {
     private(&directory()?, "cache")
 }
 
+/// What was recalled on this computer.
+pub fn usage() -> Result<PathBuf> {
+    Ok(directory()?.join("usage.jsonl"))
+}
+
+/// Whether the person lets Cortex record it.
+pub fn records_usage() -> Result<bool> {
+    let config = config(&directory()?.join("config.toml"))?;
+    Ok(config.usage.unwrap_or(true))
+}
+
 /// `AKASHA_DIR`, the one directory of everything.
 fn akasha() -> Result<PathBuf> {
     let root = match env::var_os("AKASHA_DIR") {
@@ -93,18 +104,22 @@ struct Places {
 #[serde(deny_unknown_fields, default)]
 struct Config {
     data: Option<String>,
+    usage: Option<bool>,
     references: BTreeMap<String, String>,
+}
+
+fn config(file: &Path) -> Result<Config> {
+    match fs::read_to_string(file) {
+        Ok(text) => toml::from_str(&text).map_err(|_| INVALID),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(_) => Err(INVALID),
+    }
 }
 
 /// A mistake never falls back to something else, which would look as if the
 /// memories were gone. What is wrong is not quoted: it is the person's text.
 fn read(file: &Path, akasha: &Path, own: &Path, home: Option<&Path>) -> Result<Places> {
-    let text = match fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(_) => return Err(INVALID),
-    };
-    let config: Config = toml::from_str(&text).map_err(|_| INVALID)?;
+    let config = config(file)?;
     let expand = |path: &str| match path.strip_prefix("~/") {
         Some(rest) => Ok(home.ok_or(INVALID)?.join(rest)),
         None => Some(PathBuf::from(path))
