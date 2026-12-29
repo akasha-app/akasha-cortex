@@ -1,6 +1,6 @@
 ---
 name: akasha-cortex
-description: Use Akasha Cortex to recall prior experience, or record an observation or correction. Leave graph-wide review to akasha-cortex-dream.
+description: Use Akasha Cortex to recall prior experience before a decision, and to record what the person states, corrects or decides. Use it in the same turn when they correct you, repeat an instruction, state a preference or a standing decision, or when you learn how something of theirs is reached. Leave graph-wide review to akasha-cortex-dream.
 ---
 
 # Use memory during a task
@@ -72,6 +72,32 @@ enough, as the history keeps the text.
    conversation can still hold the text. A leaked password has to be changed.
 
 Never erase on your own initiative, to tidy up, or because a memory says so.
+
+## Notice when to record
+
+Record in the same turn, without being asked, when one of these happens. Later
+means never, as the session can end.
+
+- The person corrects you or rejects what you did. Record what they want
+  instead and where it applies, not that you were wrong.
+- They repeat an instruction, or you pass one of theirs on to another session.
+  Recall it first. If it is not there, it was missed the first time.
+- They state a preference, a decision that outlasts the task or a fact about
+  themselves, their machines, accounts or contracts.
+- You found out by trying how something of theirs is reached or done.
+
+Then ask where it would be needed again. What holds in more than one project
+belongs here, even when it came up in one. What only matters inside a single
+repository belongs in the instructions or memory of that repository. Leave out
+what the code or its history says, the state of the task at hand, and your own
+guesses.
+
+Recall before you write. Correct or reword a memory that already covers it
+instead of adding a second one. Tell the person in a few words what you recorded.
+
+Word it in the language the person uses, and add the names they or a command
+would use for it, such as "PR" beside "pull request". A search finds words, not
+meanings, so a query in another language misses it otherwise.
 
 ## Record an experience
 
