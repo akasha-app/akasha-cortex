@@ -232,7 +232,9 @@ fn help(args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-const COMMANDS: [&str; 6] = ["recall", "mutate", "inspect", "explore", "erase", "install"];
+const COMMANDS: [&str; 7] = [
+    "recall", "mutate", "inspect", "explore", "erase", "install", "hook",
+];
 
 #[test]
 fn help_lists_every_command_and_explains_each() {

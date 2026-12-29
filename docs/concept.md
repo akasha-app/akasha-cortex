@@ -53,6 +53,8 @@ Cortex stores machine-oriented fragments and directed links under the
 [folder of Cortex](spec/memory.md#where-memories-are-kept). The caller decides
 what to admit, checks current evidence, and owns any action. Cortex
 does not watch sessions, run an agent or send data to a model service.
+[Hooks of an agent](spec/memory.md#remind-an-agent-by-itself) can call it when a
+session starts and when the person writes something.
 
 A person can have several secretaries, each with memories of its own. One of
 them can be allowed to [read those](spec/memory.md#references) of another. It

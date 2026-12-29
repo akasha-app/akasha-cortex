@@ -15,7 +15,9 @@ On `malformed_request`, compare the request with `accepts` in the error, or run
 
 ## Recall what might change the decision
 
-Skip lookup when the request is self-contained. Start with an identifier
+The plugin brings memories that share their words with a prompt. That it brought
+none tells nothing: it stays silent when in doubt and does not know what you
+find out on the way. Skip lookup when the request is self-contained. Start with an identifier
 or a short description of what changed. For example, send to `akasha-cortex recall`:
 
 ```json
@@ -45,8 +47,8 @@ or further results add nothing. Restart on `stale_version`.
 
 ## Follow what holds for every task
 
-Pinned memories are the few rules and facts that every session needs. If
-the session did not already start with them, read them before acting by
+Pinned memories are the few rules and facts that every session needs. The
+plugin shows them as a session starts. If this one did not start with them, read them before acting by
 sending to `akasha-cortex inspect`:
 
 ```json

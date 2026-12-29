@@ -106,6 +106,18 @@ pub const STRUCTURE: &[Key] = &[
     VERSION,
 ];
 
+/// What an agent sends to a hook. It sends more, which is left alone.
+pub const HOOK: &[Key] = &[
+    required(
+        "hook_event_name",
+        Kind::Text,
+        "SessionStart or UserPromptSubmit",
+    ),
+    key("session_id", Kind::Text, "conversation it belongs to"),
+    key("source", Kind::Text, "how the session started"),
+    key("prompt", Kind::Text, "what the person wrote"),
+];
+
 pub const USAGE: &[Key] = &[key("aggregate", Kind::One(&["usage"]), "")];
 
 pub const ERASE: &[Key] = &[
@@ -206,6 +218,12 @@ pub const OPERATIONS: &[Operation] = &[
         purpose: "Remove a memory and its history for good",
         input: Input::Json(ERASE),
         examples: &[r#"{"find":"Frost"}"#],
+    },
+    Operation {
+        name: "hook",
+        purpose: "Remind an agent, called by the hooks of the plugin",
+        input: Input::Json(HOOK),
+        examples: &[r#"{"hook_event_name":"SessionStart"}"#],
     },
     Operation {
         name: "install",

@@ -137,20 +137,19 @@ impl Failure {
         self.details.insert(name.to_owned(), json!(detail));
         self
     }
+    pub fn message(&self) -> &'static str {
+        self.message.unwrap_or_else(|| sentence(self.code))
+    }
     pub fn response(self) -> Value {
-        let mut answer = response(self.code);
+        let mut answer = json!({"error":{"code":self.code,"message":self.message()}});
         let error = answer["error"].as_object_mut().unwrap();
-        if let Some(message) = self.message {
-            error.insert("message".into(), json!(message));
-        }
         error.extend(*self.details);
         answer
     }
 }
 
-fn response(code: &str) -> Value {
+fn sentence(code: &str) -> &'static str {
     let message = MESSAGES.iter().find(|(known, _)| *known == code);
     debug_assert!(message.is_some(), "{code} has no message");
-    let message = message.map_or("the command failed", |(_, message)| message);
-    json!({"error":{"code":code,"message":message}})
+    message.map_or("the command failed", |(_, message)| message)
 }

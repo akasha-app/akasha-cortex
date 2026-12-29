@@ -282,6 +282,30 @@ snapshot is used. The caller owns the overall budget and visited set.
 `limited` indicates more ranked results than the output count allows.
 An empty result only describes this step. No read changes graph weights.
 
+## Remind an agent by itself
+
+The plugin for Claude Code and Codex calls `akasha-cortex hook` at two moments.
+It reads what the agent tells its hooks on stdin and answers in the form both
+agents expect, or `{}` when there is nothing to say.
+
+- When a session starts, the agent gets every
+  [pinned memory](#read-the-pinned-memories), with what corrects it even when
+  that is not pinned, and how many memories there are.
+  It is told as well when nothing is pinned or when something could not be read.
+- When the person writes something, the agent gets the few memories that
+  clearly share its words, shortened when they are long. A correction comes
+  before what it corrects. Most prompts bring nothing. A command brings nothing
+  either.
+
+A memory is brought once in a conversation, and again after the agent has
+condensed or cleared it. With `usage = false` Cortex cannot know what it brought
+and can repeat itself. Words are compared, not meanings, also when a local model
+is installed, so an agent still has to recall on its own.
+
+A prompt never waits long for this and never fails by it. When the CLI is
+missing or too old, the agent is told once as the session starts. Codex runs the
+hooks of a plugin only after the person has approved them.
+
 ## Discover a neighborhood with akasha-cortex explore
 
 ```sh
@@ -496,11 +520,14 @@ Send `{"aggregate":"usage"}` to `akasha-cortex inspect` for the numbers:
 - `since` is when the record begins, or null when there is none.
 - `recalls` counts the requests to `recall`, and `empty` those that found
   nothing.
+- `reminders` counts how often a [hook](#remind-an-agent-by-itself) brought
+  memories.
 - `items` tells for each memory that was answered how many `times`, most first.
 
 `usage.jsonl` holds one JSON object for each request, oldest first: `at`, `ids`
-and either `query` or `from`. What was asked in vain shows what is worth
-recording. A memory that is not found for long may lack the words one asks with.
+and either `query` or `from`, or what a hook did. What was asked in vain shows what is worth
+recording. For a reminder the prompt is not recorded, only that it brought
+something, and in which conversation. A memory that is not found for long may lack the words one asks with.
 Whether an answer helped cannot be told from this.
 
 ## Measure associations

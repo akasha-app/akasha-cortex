@@ -13,7 +13,7 @@ fmt-check:
 
 lint:
     actionlint .github/workflows/*.yml
-    for script in scripts/*.sh; do bash -n "$script"; done
+    for script in scripts/*.sh hooks/*.sh; do bash -n "$script"; done
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 

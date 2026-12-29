@@ -44,6 +44,7 @@ release procedure is in `docs/release.md`.
 | `examples/` | evaluation drivers run with `cargo run --example` |
 | `evaluation/` | fictional datasets and recorded evaluation results |
 | `skills/` | the agent skills, carried by the plugin and written by `akasha-cortex install` |
+| `hooks/` | the hooks of the plugin, which call `akasha-cortex hook` |
 | `.claude-plugin/` | the marketplace Claude Code and Codex read, whose one plugin is this repository |
 | `scripts/` | packaging, signing and version stamping used by `just` and the release |
 | `notices/` | third-party notices shipped with release archives |
@@ -77,10 +78,10 @@ Scoped Commits:
 | --- | --- |
 | `graph`, `language`, `mutate`, `recall`, `store` | the crate of that name under `crates/` |
 | `cli` | `src/` as a whole: commands, flags, output |
-| `erase`, `explore`, `inspect`, `install`, `search` | that command in `src/` |
+| `erase`, `explore`, `hook`, `inspect`, `install`, `search`, `usage` | that module in `src/` |
 | `tests` | `tests/` |
 | `evaluation` | `evaluation/`, `examples/` |
-| `skills` | `skills/`, `.claude-plugin/` |
+| `skills` | `skills/`, `hooks/`, `.claude-plugin/` |
 | `docs` | `README.md`, `AGENTS.md`, `docs/` outside ADRs and specs |
 | `adr` | `docs/adr/` |
 | `spec` | `docs/spec/` |

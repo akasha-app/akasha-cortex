@@ -4,7 +4,7 @@ use crate::{Result, root};
 use akasha_cortex_store::now;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -27,6 +27,28 @@ impl Log {
             entry["at"] = json!(now());
             let _ = append(file, &format!("{entry}\n"));
         }
+    }
+    /// The memories a hook brought into a conversation since it last started
+    /// over.
+    pub fn shown(&self, session: &str) -> BTreeSet<String> {
+        let mut shown = BTreeSet::new();
+        for entry in self
+            .0
+            .as_deref()
+            .map(entries)
+            .and_then(io::Result::ok)
+            .unwrap_or_default()
+        {
+            if entry["session"] != session {
+                continue;
+            }
+            if entry["start"] == true {
+                shown.clear();
+            }
+            let ids = entry["ids"].as_array().into_iter().flatten();
+            shown.extend(ids.filter_map(Value::as_str).map(str::to_owned));
+        }
+        shown
     }
 }
 
@@ -104,12 +126,16 @@ pub fn erase() -> Result<()> {
 
 pub fn measure() -> Result<Value> {
     let entries = entries(&root::usage()?).map_err(|_| "storage_error")?;
-    let (mut recalls, mut empty) = (0, 0);
+    let (mut recalls, mut empty, mut reminders) = (0, 0, 0);
     let mut times = BTreeMap::<&str, usize>::new();
     for entry in &entries {
         let ids: Vec<_> = entry["ids"].as_array().into_iter().flatten().collect();
-        recalls += 1;
-        empty += usize::from(ids.is_empty());
+        if entry["reminder"] == true {
+            reminders += 1;
+        } else if entry["start"] != true {
+            recalls += 1;
+            empty += usize::from(ids.is_empty());
+        }
         for id in ids.into_iter().filter_map(Value::as_str) {
             *times.entry(id).or_default() += 1;
         }
@@ -121,5 +147,5 @@ pub fn measure() -> Result<Value> {
         .map(|(id, times)| json!({"id":id,"times":times}))
         .collect();
     let since = entries.first().map(|entry| &entry["at"]);
-    Ok(json!({"since":since,"recalls":recalls,"empty":empty,"items":items}))
+    Ok(json!({"since":since,"recalls":recalls,"empty":empty,"reminders":reminders,"items":items}))
 }

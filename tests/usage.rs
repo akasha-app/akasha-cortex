@@ -78,7 +78,7 @@ fn the_use_is_told_in_numbers() {
     let p = d.path();
     assert_eq!(
         ok(p, "inspect", json!({"aggregate":"usage"})),
-        json!({"since":null,"recalls":0,"empty":0,"items":[]})
+        json!({"since":null,"recalls":0,"empty":0,"reminders":0,"items":[]})
     );
     seed(p);
     for query in ["reed", "drying", "reed", "gallery"] {

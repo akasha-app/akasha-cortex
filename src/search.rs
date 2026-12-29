@@ -4,7 +4,7 @@ use akasha_cortex_graph::Graph;
 use akasha_cortex_language::{Centering, Encoder, Japanese};
 #[cfg(feature = "local-search")]
 use akasha_cortex_recall::search::Vectors;
-use akasha_cortex_recall::search::{Corpus, Index};
+use akasha_cortex_recall::search::{Corpus, Held, Index};
 use akasha_cortex_store::Store;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -77,7 +77,7 @@ impl<'a> Search<'a> {
         }
     }
     /// The memories in their order, and how much of the query each one holds.
-    fn rank(&mut self, query: &str) -> Result<(Vec<usize>, Vec<f64>)> {
+    fn rank(&mut self, query: &str) -> Result<(Vec<usize>, Vec<Held>)> {
         if query.trim().is_empty() {
             return Err("empty_cue");
         }
@@ -97,7 +97,7 @@ impl<'a> Search<'a> {
             .lexical
             .get_or_insert_with(|| Index::new(texts, analyze));
         let terms = analyze(query);
-        let coverage = index.coverage(terms.clone());
+        let held = index.held(terms.clone());
         let lexical = index.rank(terms);
         #[cfg(feature = "local-search")]
         if has_model()? {
@@ -119,9 +119,9 @@ impl<'a> Search<'a> {
                 .map_err(|_| "embedding_error")?;
             let fused =
                 akasha_cortex_recall::search::fuse(&lexical, &vectors.rank(&q), texts.len());
-            return Ok((fused, coverage));
+            return Ok((fused, held));
         }
-        Ok((lexical, coverage))
+        Ok((lexical, held))
     }
     pub fn run(&mut self, q: &Recall, log: &usage::Log) -> Answer<Value> {
         check_version(self.graph, q.version.as_deref())?;
@@ -155,7 +155,7 @@ impl<'a> Search<'a> {
                 let item = &mut out["items"][i];
                 mark(id, item);
                 if let (Some(held), Some(at)) = (&coverage, self.docs.position(id)) {
-                    item["coverage"] = json!(held[at]);
+                    item["coverage"] = json!(held[at].share);
                 }
             }
             out
