@@ -11,6 +11,17 @@ pub struct Corpus<'a> {
     ids: Vec<&'a str>,
     pub texts: Vec<&'a str>,
 }
+/// Whether the other terms already say all of this one. Text without spaces
+/// gives its pairs of characters and the whole run, and the run goes on
+/// differently in almost every other text.
+fn made_of_pairs(term: &str, terms: &BTreeSet<String>) -> bool {
+    let chars: Vec<_> = term.chars().collect();
+    !term.is_ascii()
+        && chars.len() > 2
+        && chars
+            .windows(2)
+            .all(|pair| terms.contains(&pair.iter().collect::<String>()))
+}
 pub struct Index {
     postings: HashMap<String, Vec<(usize, usize)>>,
     lengths: Vec<usize>,
@@ -53,7 +64,7 @@ impl Index {
         let mut scores = vec![0.; n];
         for term in terms.into_iter().collect::<BTreeSet<_>>() {
             if let Some(rows) = self.postings.get(&term) {
-                let idf = ((n as f64 + 1.) / (rows.len() as f64 + 0.5)).ln();
+                let idf = self.rarity(rows.len());
                 for &(i, f) in rows {
                     let f = f as f64;
                     scores[i] += idf * f * 2.2
@@ -62,6 +73,36 @@ impl Index {
             }
         }
         order(&scores)
+    }
+    /// How rare a term is that so many memories hold.
+    fn rarity(&self, rows: usize) -> f64 {
+        ((self.lengths.len() as f64 + 1.) / (rows as f64 + 0.5)).ln()
+    }
+    /// The share of the terms that each memory holds, from 0 to 1, where a rare
+    /// term counts for more. Scores of BM25 only compare within one query; this
+    /// also tells that none of the memories is about it.
+    pub fn coverage(&self, terms: Vec<String>) -> Vec<f64> {
+        let mut held = vec![0.; self.lengths.len()];
+        let mut all = 0.;
+        let terms: BTreeSet<_> = terms.into_iter().collect();
+        for term in &terms {
+            if made_of_pairs(term, &terms) {
+                continue;
+            }
+            let rows = self.postings.get(term).map_or(&[][..], Vec::as_slice);
+            let rarity = self.rarity(rows.len());
+            all += rarity;
+            for &(i, _) in rows {
+                held[i] += rarity;
+            }
+        }
+        if all > 0. {
+            for share in &mut held {
+                // Adding up in another order must not make a full match less.
+                *share = (*share / all * 1000.).round() / 1000.;
+            }
+        }
+        held
     }
 }
 pub struct Vectors {

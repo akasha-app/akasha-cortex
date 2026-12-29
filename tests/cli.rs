@@ -1315,3 +1315,70 @@ fn reword_and_merge_refuse_what_they_cannot_do_safely() {
     let count = run(d.path(), "inspect", json!({"aggregate":"count"}), true);
     assert_eq!(count, json!({"version":now(d.path()),"count":3}));
 }
+
+#[test]
+fn a_recall_tells_how_much_of_the_query_each_memory_holds() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[
+ {"op":"add","id":"all","text":"Frost uses reed stock."},
+ {"op":"add","id":"rare","text":"Reed bends."},
+ {"op":"add","id":"common","text":"The stock room is cold."},
+ {"op":"add","id":"other","text":"Order more stock."},
+ {"op":"add","id":"linked","text":"Allow drying."},
+ {"op":"link","id":"l","from":"all","to":"linked"}]}),
+        true,
+    );
+    let answer = run(d.path(), "recall", json!({"query":"reed stock"}), true);
+    let coverage = |id: &str| {
+        let items = answer["items"].as_array().unwrap();
+        let item = items.iter().find(|item| item["id"] == id).unwrap();
+        item["coverage"].as_f64().unwrap()
+    };
+    assert_eq!(coverage("all"), 1.);
+    // The rarer word says more about what was asked for.
+    assert!(coverage("rare") > 0.5 && coverage("rare") < 1.);
+    assert!(coverage("common") > 0. && coverage("common") < 0.5);
+    assert_eq!(coverage("linked"), 0.);
+}
+
+#[test]
+fn a_word_no_memory_holds_lowers_the_coverage() {
+    let d = tempfile::tempdir().unwrap();
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[{"op":"add","id":"a","text":"校正の下処理は試し刷りの乾燥と裁断を指す。"},{"op":"add","id":"b","text":"Frost"}]}),
+        true,
+    );
+    let coverage = |query: &str| {
+        let answer = run(d.path(), "recall", json!({"query":query}), true);
+        answer["items"][0]["coverage"].as_f64().unwrap()
+    };
+    assert!(coverage("Rust のエラー処理") < 0.25);
+    assert!(coverage("校正の下処理") > 0.8);
+}
+
+#[test]
+fn a_recall_tells_an_empty_store_from_one_without_a_match() {
+    let d = tempfile::tempdir().unwrap();
+    let ask = |request: Value| run(d.path(), "recall", request, true);
+    let empty = ask(json!({"query":"Frost"}));
+    assert_eq!(empty["items"], json!([]));
+    assert_eq!(empty["memories"], 0);
+    run(
+        d.path(),
+        "mutate",
+        json!({"changes":[{"op":"add","id":"a","text":"reed"},{"op":"add","id":"b","text":"stock"},{"op":"link","id":"l","from":"a","to":"b"}]}),
+        true,
+    );
+    let missed = ask(json!({"query":"Frost"}));
+    assert_eq!(missed["items"], json!([]));
+    assert_eq!(missed["memories"], 2);
+    assert_eq!(ask(json!({"query":"Frost","ids_only":true}))["memories"], 2);
+    let followed = ask(json!({"from":"a"}));
+    assert_eq!(followed["memories"], 2);
+    assert!(followed["items"][0].get("coverage").is_none());
+}

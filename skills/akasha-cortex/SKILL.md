@@ -24,7 +24,10 @@ or a short description of what changed. For example, send to `akasha-cortex reca
 
 Cortex ranks memories for the query and follows weighted associations automatically.
 Use `from` to continue from a specific memory. Even high-ranking results
-may be irrelevant.
+may be irrelevant. `coverage` tells what share of the query a memory holds.
+With a low share and no `via`, read it doubtfully. When nothing fits, try once
+more with other words, also in the other language the person uses. When
+`memories` is 0, nothing was ever recorded, which is not the same as no match.
 
 Look for an exception, prior mistake or commitment that affects the task.
 A result with `via` is an association. Check its conditions and verify

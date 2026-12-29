@@ -196,18 +196,21 @@ with different changes fails with `key_reused`. Such a batch takes no `base`.
 {
   "version": "7c1f90ab23d4e65f",
   "limited": false,
+  "memories": 3,
   "items": [
     {
       "id": "a",
       "type": "memory",
       "text": "PX-17 belongs to Frost.",
-      "source": "s1"
+      "source": "s1",
+      "coverage": 1.0
     },
     {
       "id": "b",
       "type": "memory",
       "text": "Frost uses reed stock.",
-      "via": { "from": "a", "link": "ab" }
+      "via": { "from": "a", "link": "ab" },
+      "coverage": 0.0
     }
   ]
 }
@@ -219,6 +222,14 @@ and non-ASCII bigrams. With [local resources](../design/local-search.md),
 the same request can use a Japanese dictionary and semantic evidence.
 A link that improves a rank appears in `via`. Check applicability at the
 source before acting. The examples assume no optional resources.
+
+`coverage` is the share of the query's words that the memory holds, from 0 to 1.
+A word that few memories hold counts for more. A result with a low share often
+has only a common word in common with the query. It says nothing about a memory
+that came by a link or by its meaning, which can matter with a share of 0.
+
+`memories` is how many there are to find. An empty `items` beside a 0 tells
+that nothing was ever recorded, not that nothing applies.
 
 ## Compare recall results
 
@@ -250,6 +261,7 @@ A `from` step returns explicit outgoing routes by weight and then memories shari
 {
   "version": "7c1f90ab23d4e65f",
   "limited": false,
+  "memories": 3,
   "items": [
     {
       "id": "c",
